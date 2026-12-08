@@ -5,11 +5,9 @@ import { StickyNavbar } from './components/StickyNavbar.tsx';
 import { ShowcaseCarousel } from './components/ShowcaseCarousel.tsx';
 import { VisionCard } from './components/VisionCard.tsx';
 import { Offerings } from './components/Offerings.tsx';
-import { AboutClub } from './components/AboutClub.tsx';
 import { Mission } from './components/Mission.tsx';
 import { Warehouse } from './components/Warehouse.tsx';
 import { Events } from './components/Events.tsx';
-import { EventGallery } from './components/EventGallery.tsx';
 import { Team } from './components/Team.tsx';
 import { DevControlPanel, DevCustomizerState } from './components/DevControlPanel.tsx';
 
@@ -123,13 +121,6 @@ export default function App() {
 
         {/*
           ========================================================================
-          SECTION 1b: ABOUT THE CLUB (who we are, focus areas, what members get)
-          ========================================================================
-        */}
-        <AboutClub />
-
-        {/*
-          ========================================================================
           SECTION 2: OUR OFFERINGS
           ========================================================================
         */}
@@ -155,13 +146,6 @@ export default function App() {
           ========================================================================
         */}
         <Events />
-
-        {/*
-          ========================================================================
-          SECTION 5b: MOMENTS — real event photo gallery (hardcoded, always live)
-          ========================================================================
-        */}
-        <EventGallery />
 
         {/* Section: Who Drives Our Club (Dynamic Team) */}
         <Team />
