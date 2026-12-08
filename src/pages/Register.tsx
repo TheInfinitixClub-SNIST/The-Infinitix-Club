@@ -25,7 +25,7 @@ import { supabase } from '../lib/supabase.ts';
    see `handlePay` for exactly where real Razorpay drops in.
    ========================================================================== */
 
-type Member = { name: string; email: string };
+type Member = { name: string; roll: string; email: string };
 type Step = 'details' | 'pay' | 'done';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -80,6 +80,7 @@ export const Register: React.FC = () => {
   const [step, setStep] = useState<Step>('details');
   const [teamName, setTeamName] = useState('');
   const [leaderName, setLeaderName] = useState('');
+  const [leaderRoll, setLeaderRoll] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [branch, setBranch] = useState('');
@@ -95,7 +96,7 @@ export const Register: React.FC = () => {
 
   const addMember = () => {
     if (members.length >= HACKATHON.teamSizeMax - 1) return;
-    setMembers((m) => [...m, { name: '', email: '' }]);
+    setMembers((m) => [...m, { name: '', roll: '', email: '' }]);
   };
   const updateMember = (i: number, key: keyof Member, val: string) =>
     setMembers((m) => m.map((mem, j) => (j === i ? { ...mem, [key]: val } : mem)));
@@ -105,6 +106,7 @@ export const Register: React.FC = () => {
     const e: Record<string, string> = {};
     if (!teamName.trim()) e.teamName = 'Team name is required';
     if (!leaderName.trim()) e.leaderName = 'Leader name is required';
+    if (!leaderRoll.trim()) e.leaderRoll = 'Roll number is required';
     if (!EMAIL_RE.test(email)) e.email = 'Enter a valid email';
     if (!/^\d{10}$/.test(phone.replace(/\D/g, ''))) e.phone = 'Enter a 10-digit phone number';
     if (!branch.trim()) e.branch = 'Branch is required';
@@ -112,7 +114,8 @@ export const Register: React.FC = () => {
     if (!psId) e.psId = 'Pick a problem statement';
     members.forEach((m, i) => {
       if (!m.name.trim()) e[`m${i}`] = 'Member name is required';
-      else if (m.email && !EMAIL_RE.test(m.email)) e[`m${i}`] = 'Invalid member email';
+      else if (!m.roll.trim()) e[`m${i}`] = 'Roll number is required';
+      else if (!EMAIL_RE.test(m.email)) e[`m${i}`] = 'Enter a valid email';
     });
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -137,6 +140,7 @@ export const Register: React.FC = () => {
         id,
         team_name: teamName,
         leader_name: leaderName,
+        leader_roll: leaderRoll,
         email,
         phone,
         branch,
@@ -238,6 +242,11 @@ export const Register: React.FC = () => {
                       {errors.leaderName && <p className="text-xs text-rose-400 mt-1">{errors.leaderName}</p>}
                     </div>
                     <div>
+                      <label className={label}>Roll number *</label>
+                      <input className={field} value={leaderRoll} onChange={(e) => setLeaderRoll(e.target.value)} placeholder="e.g. 23311A05XX" />
+                      {errors.leaderRoll && <p className="text-xs text-rose-400 mt-1">{errors.leaderRoll}</p>}
+                    </div>
+                    <div>
                       <label className={label}>Email *</label>
                       <input className={field} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@sreenidhi.edu.in" />
                       {errors.email && <p className="text-xs text-rose-400 mt-1">{errors.email}</p>}
@@ -277,32 +286,45 @@ export const Register: React.FC = () => {
 
                 {/* members */}
                 <div className="pt-1">
-                  <div className="flex items-center justify-between mb-3">
-                    <p className="text-xs font-bold uppercase tracking-wider text-cyan-300">
-                      Members <span className="text-slate-500 normal-case font-medium">(optional · up to {HACKATHON.teamSizeMax - 1} more)</span>
-                    </p>
+                  <div className="flex items-center justify-between mb-1">
+                    <p className="text-xs font-bold uppercase tracking-wider text-cyan-300">Team members</p>
+                    <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-white/[0.05] border border-white/10 text-slate-300">
+                      Team size {members.length + 1} / {HACKATHON.teamSizeMax}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mb-3">
+                    1 to {HACKATHON.teamSizeMax} members including you. Add every teammate’s name, roll number, and email.
+                  </p>
+                  <div className="space-y-3">
+                    {members.map((m, i) => (
+                      <div key={i} className="rounded-xl bg-white/[0.02] border border-white/10 p-4">
+                        <div className="flex items-center justify-between mb-3">
+                          <span className="text-xs font-semibold text-slate-300">Member {i + 2}</span>
+                          <button
+                            onClick={() => removeMember(i)}
+                            aria-label={`Remove member ${i + 2}`}
+                            className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-rose-400"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Remove
+                          </button>
+                        </div>
+                        <div className="grid sm:grid-cols-3 gap-3">
+                          <input className={field} value={m.name} onChange={(e) => updateMember(i, 'name', e.target.value)} placeholder="Full name *" />
+                          <input className={field} value={m.roll} onChange={(e) => updateMember(i, 'roll', e.target.value)} placeholder="Roll number *" />
+                          <input className={field} type="email" value={m.email} onChange={(e) => updateMember(i, 'email', e.target.value)} placeholder="Email *" />
+                        </div>
+                        {errors[`m${i}`] && <p className="text-xs text-rose-400 mt-2">{errors[`m${i}`]}</p>}
+                      </div>
+                    ))}
                     <button
                       onClick={addMember}
                       disabled={members.length >= HACKATHON.teamSizeMax - 1}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-300 hover:text-cyan-200 disabled:text-slate-600 disabled:cursor-not-allowed"
+                      className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-dashed border-white/15 text-xs font-semibold text-cyan-300 hover:text-cyan-200 hover:border-cyan-400/40 disabled:text-slate-600 disabled:border-white/10 disabled:cursor-not-allowed transition-colors"
                     >
-                      <Plus className="w-3.5 h-3.5" /> Add member
+                      <Plus className="w-3.5 h-3.5" />
+                      {members.length >= HACKATHON.teamSizeMax - 1 ? `Max ${HACKATHON.teamSizeMax} members reached` : 'Add a teammate'}
                     </button>
-                  </div>
-                  <div className="space-y-3">
-                    {members.map((m, i) => (
-                      <div key={i} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-start">
-                        <div>
-                          <input className={field} value={m.name} onChange={(e) => updateMember(i, 'name', e.target.value)} placeholder={`Member ${i + 2} name`} />
-                          {errors[`m${i}`] && <p className="text-xs text-rose-400 mt-1">{errors[`m${i}`]}</p>}
-                        </div>
-                        <input className={field} value={m.email} onChange={(e) => updateMember(i, 'email', e.target.value)} placeholder="Email (optional)" />
-                        <button onClick={() => removeMember(i)} aria-label="Remove member" className="h-[42px] w-10 flex items-center justify-center rounded-xl bg-white/[0.04] border border-white/10 text-slate-400 hover:text-rose-400 hover:border-rose-400/40">
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ))}
-                    {members.length === 0 && <p className="text-xs text-slate-500">Flying solo? You can add teammates on the floor too.</p>}
+                    {members.length === 0 && <p className="text-xs text-slate-500">Flying solo is fine — just you (1 member) also works.</p>}
                   </div>
                 </div>
 
