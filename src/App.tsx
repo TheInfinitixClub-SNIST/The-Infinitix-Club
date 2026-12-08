@@ -5,6 +5,7 @@ import { StickyNavbar } from './components/StickyNavbar.tsx';
 import { ShowcaseCarousel } from './components/ShowcaseCarousel.tsx';
 import { VisionCard } from './components/VisionCard.tsx';
 import { Offerings } from './components/Offerings.tsx';
+import { AboutClub } from './components/AboutClub.tsx';
 import { Mission } from './components/Mission.tsx';
 import { Warehouse } from './components/Warehouse.tsx';
 import { Events } from './components/Events.tsx';
@@ -119,6 +120,13 @@ export default function App() {
           ========================================================================
         */}
         <VisionCard />
+
+        {/*
+          ========================================================================
+          SECTION 1b: ABOUT THE CLUB (who we are, focus areas, what members get)
+          ========================================================================
+        */}
+        <AboutClub />
 
         {/*
           ========================================================================

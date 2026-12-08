@@ -1,27 +1,27 @@
 import React, { useRef } from 'react';
 import { motion } from 'motion/react';
-import { Users, FlaskConical, Rocket } from 'lucide-react';
+import { Users, Presentation, Trophy } from 'lucide-react';
 
 const stats = [
   {
-    number: '500+',
+    number: '170+',
     label: 'Active Members',
-    detail: 'Undergrads, research scholars, and data enthusiasts across all years',
+    detail: 'Working body & Groots across the DS, CSE, ECE and IT branches',
     icon: Users,
     color: 'from-cyan-400 to-blue-400',
   },
   {
-    number: '30+',
-    label: 'Hands-on Labs',
-    detail: 'Intensive code sprints, Kaggle teardowns, and architecture workshops',
-    icon: FlaskConical,
+    number: '15+',
+    label: 'Events & Sessions',
+    detail: 'Workshops, hackathons, project expos and masterclasses in AY 2025–26',
+    icon: Presentation,
     color: 'from-blue-400 to-purple-400',
   },
   {
-    number: '10+',
-    label: 'Real-world Projects Built',
-    detail: 'Full-stack AI systems, open-source repos, and deployed predictive apps',
-    icon: Rocket,
+    number: '234',
+    label: 'Hack-The-Matrix Entries',
+    detail: 'Participants at our flagship hackathon, run with the AI Club under Technidhi',
+    icon: Trophy,
     color: 'from-purple-400 to-pink-400',
   },
 ];
