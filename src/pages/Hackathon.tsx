@@ -35,7 +35,7 @@ export const HACKATHON = {
   name: 'GenAI & Autonomous Agent Hackfest',
   edition: '2027',
   tagline:
-    'A 36-hour flagship build sprint where student teams architect multimodal AI agents, autonomous tool-use workflows, and real-time enterprise systems — mentored by working AI researchers.',
+    'A 36-hour flagship hackathon where student teams design, build, and ship real projects — with mentors on the floor the whole time.',
   // ISO date-time of the opening ceremony. Set your real date here.
   startsAt: '2027-01-09T09:00:00+05:30',
   dateLabel: 'January 9–10, 2027',
@@ -62,7 +62,7 @@ export const HACKATHON = {
       icon: Brain,
       title: 'Generative AI & AI Agents',
       blurb:
-        'Multimodal agents, tool-use pipelines, planning loops, and RAG that does real work — not demos.',
+        'Chatbots, assistants, and smart tools that solve a real problem — not just a flashy demo.',
       accent: 'purple' as const,
     },
     {
