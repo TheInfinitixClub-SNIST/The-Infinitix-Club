@@ -1,42 +1,30 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
-import { supabase, HeroSlide } from '../lib/supabase';
-import hackathonImg from '../assets/images/infinitix_hackathon_1792077160334.jpg';
-import workshopImg from '../assets/images/infinitix_workshop_1792077162417.jpg';
-import teamImg from '../assets/images/infinitix_team_1792077160651.jpg';
-import orientationImg from '../assets/images/infinitix_orientation_1792077162224.jpg';
 
-const FALLBACK_SLIDES: HeroSlide[] = [
-  {
-    id: 'hackathon',
-    image_url: hackathonImg,
-    title: 'Infinitix Hackathon Showcase',
-    order_index: 1,
-  },
-  {
-    id: 'workshop',
-    image_url: workshopImg,
-    title: 'Infinitix AI Workshop',
-    order_index: 2,
-  },
-  {
-    id: 'team',
-    image_url: teamImg,
-    title: 'Infinitix Club Team',
-    order_index: 3,
-  },
-  {
-    id: 'orientation',
-    image_url: orientationImg,
-    title: 'Infinitix Orientation Day',
-    order_index: 4,
-  },
+/* Hero carousel content — real club events, served straight from the club Drive.
+   Curated in code (not the Supabase hero_slides table) so the real photos
+   always show. To add/swap a slide: share the photo "Anyone with the link" in
+   Drive and drop its file ID here. */
+const driveImg = (id: string) => `https://drive.google.com/thumbnail?id=${id}&sz=w1920`;
+
+interface Slide {
+  id: string;
+  image_url: string;
+  title: string;
+}
+
+const SLIDES: Slide[] = [
+  { id: 'hack-the-matrix', image_url: driveImg('18aFgklhKJJnZt7wjmGBpDarX4UMiiF0i'), title: 'Hack-The-Matrix' },
+  { id: 'project-expo', image_url: driveImg('1IFCzIXXyvuXlFZrGBWG7-ptorXoKh3kC'), title: 'Project Expo' },
+  { id: 'itc-kohenur', image_url: driveImg('1I-YnZP-JT2pPopMPr9AeGTK_t5AnZnVL'), title: 'Industrial Visit — ITC Kohenur' },
+  { id: 'sql-session', image_url: driveImg('1mIXJuGxfSresFxTtRVyUk5T5TOq2ZLlK'), title: 'SQL Session' },
+  { id: 'python-bootcamp', image_url: driveImg('1_pg0X85XQsf7JlUlG0cbnbT1BJZxdheD'), title: 'Python Bootcamp' },
 ];
 
 const SLIDE_DURATION_MS = 5500; // 5.5 seconds per slide
 
 export const ShowcaseCarousel: React.FC = () => {
-  const [slides, setSlides] = useState<HeroSlide[]>(FALLBACK_SLIDES);
+  const [slides] = useState<Slide[]>(SLIDES);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [progress, setProgress] = useState(0); // 0 to 100 for current slide
@@ -44,31 +32,6 @@ export const ShowcaseCarousel: React.FC = () => {
   const timerRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(Date.now());
   const elapsedBeforePauseRef = useRef<number>(0);
-
-  // Fetch dynamic hero slides from Supabase
-  useEffect(() => {
-    const fetchSlides = async () => {
-      try {
-        const { data, error } = await supabase
-          .from('hero_slides')
-          .select('*')
-          .order('order_index', { ascending: true, nullsFirst: false })
-          .order('created_at', { ascending: true });
-
-        if (error) throw error;
-        if (data && data.length > 0) {
-          setSlides(data as HeroSlide[]);
-        } else {
-          setSlides(FALLBACK_SLIDES);
-        }
-      } catch (err) {
-        console.warn('Failed to load hero slides from Supabase, using fallback:', err);
-        setSlides(FALLBACK_SLIDES);
-      }
-    };
-
-    fetchSlides();
-  }, []);
 
   // Reset index if slides change and index is out of bounds
   useEffect(() => {
