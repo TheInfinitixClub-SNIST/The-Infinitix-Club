@@ -168,7 +168,7 @@ export default function App() {
                 {/* Social Icons */}
                 <div className="flex items-center gap-4">
                   <a
-                    href="https://www.instagram.com/theinfinitixclub/"
+                    href="https://www.instagram.com/infinitix_club/"
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label="Infinitix Club Instagram"
@@ -177,7 +177,7 @@ export default function App() {
                     <Instagram className="w-4 h-4" />
                   </a>
                   <a
-                    href="https://www.linkedin.com/company/the-infinitix-club"
+                    href="https://www.linkedin.com/company/infinitix-club-snist/posts/"
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label="Infinitix Club LinkedIn"
@@ -186,7 +186,7 @@ export default function App() {
                     <Linkedin className="w-4 h-4" />
                   </a>
                   <a
-                    href="https://maps.app.goo.gl/sreenidhi-snist"
+                    href="https://www.google.com/maps/place/Sreenidhi+Institute+of+Science+%26+Technology+-+SNIST/@17.4549523,78.6654736,16.24z/data=!4m6!3m5!1s0x3bcb7612c2c68369:0x9ea4b426b7e3699!8m2!3d17.4553223!4d78.6664965!16s%2Fm%2F02r6jjw?entry=ttu&g_ep=EgoyMDI2MTIwMi4wIKXMDSoASAFQAw%3D%3D"
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label="Sreenidhi Institute of Science and Technology on Google Maps"

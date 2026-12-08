@@ -127,7 +127,7 @@ export const StickyNavbar: React.FC<StickyNavbarProps> = () => {
           {/* SNIST Logo Image Only (Clean image anchor, no extra text block) */}
           <a
             href="#home"
-            className="flex items-center group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-lg p-0.5 min-w-0 flex-1 md:flex-initial md:shrink-0 transition-transform duration-200 hover:scale-105"
+            className="flex items-center group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded-lg p-0.5 min-w-0 flex-1 md:flex-initial md:shrink-0 transition-transform duration-200 hover:scale-105"
             aria-label="SNIST Home"
           >
             <SnistLogo

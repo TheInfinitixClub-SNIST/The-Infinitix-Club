@@ -13,7 +13,7 @@ export const SnistLogo: React.FC<{ className?: string; showText?: boolean }> = (
       <img
         src="/SNIST.png"
         alt="SNIST"
-        className="h-8 sm:h-9 w-auto object-contain rounded-lg sm:rounded-xl shrink-0 shadow-[0_0_12px_rgba(245,158,11,0.2)] transition-transform duration-200 group-hover:scale-105"
+        className="h-8 sm:h-9 w-auto object-contain rounded-lg sm:rounded-xl shrink-0 transition-transform duration-200 group-hover:scale-105"
         loading="eager"
       />
 

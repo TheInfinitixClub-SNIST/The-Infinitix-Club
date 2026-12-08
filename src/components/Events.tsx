@@ -12,6 +12,9 @@ import {
   Clock,
   ChevronRight,
   Info,
+  Instagram,
+  Linkedin,
+  Images,
 } from 'lucide-react';
 import { supabase, ClubEvent, EventCategory } from '../lib/supabase';
 
@@ -85,36 +88,10 @@ const FALLBACK_EVENTS: ClubEvent[] = [
   },
 ];
 
-const containerVariants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.1,
-    },
-  },
-};
-
-const cardVariants = {
-  hidden: {
-    opacity: 0,
-    y: 30,
-    scale: 0.98,
-  },
-  visible: {
-    opacity: 1,
-    y: 0,
-    scale: 1,
-    transition: {
-      duration: 0.6,
-      ease: [0.16, 1, 0.3, 1] as [number, number, number, number],
-    },
-  },
-};
-
 export const Events: React.FC = () => {
   const [events, setEvents] = useState<ClubEvent[]>([]);
-  const [activeTab, setActiveTab] = useState<'all' | 'upcoming' | 'recent'>('all');
+  const [activeTab, setActiveTab] = useState<'events' | 'upcoming'>('events');
+  const [visibleCount, setVisibleCount] = useState<number>(3);
   const [selectedEvent, setSelectedEvent] = useState<ClubEvent | null>(null);
   const [isLiveSynced, setIsLiveSynced] = useState<boolean>(false);
 
@@ -163,12 +140,16 @@ export const Events: React.FC = () => {
   const upcomingEvents = events.filter((e) => e.category === 'upcoming');
   const recentEvents = events.filter((e) => e.category === 'recent');
 
-  const displayedEvents =
-    activeTab === 'upcoming'
-      ? upcomingEvents
-      : activeTab === 'recent'
-      ? recentEvents
-      : events;
+  const filteredEvents =
+    activeTab === 'upcoming' ? upcomingEvents : recentEvents;
+
+  const displayedEvents = filteredEvents.slice(0, visibleCount);
+  const hasMoreEvents = filteredEvents.length > visibleCount;
+
+  const handleTabChange = (tab: 'events' | 'upcoming') => {
+    setActiveTab(tab);
+    setVisibleCount(3);
+  };
 
   // Modal escape key handling
   useEffect(() => {
@@ -199,49 +180,34 @@ export const Events: React.FC = () => {
         </h2>
 
         {/* Tab Controls */}
-        <div className="flex items-center justify-center gap-2 mt-8 p-1.5 rounded-2xl bg-white/[0.04] border border-white/10 max-w-md mx-auto backdrop-blur-md">
+        <div className="flex items-center justify-center gap-2 mt-8 p-1.5 rounded-2xl bg-white/[0.04] border border-white/10 max-w-sm mx-auto backdrop-blur-md">
           <button
-            onClick={() => setActiveTab('all')}
-            className={`flex-1 py-2 px-3 rounded-xl text-xs font-semibold transition-all duration-300 cursor-pointer ${
-              activeTab === 'all'
-                ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 shadow-[0_0_15px_rgba(0,242,254,0.2)]'
-                : 'text-slate-400 hover:text-white border border-transparent'
+            onClick={() => handleTabChange('events')}
+            className={`flex-1 py-2 px-4 rounded-xl text-xs font-semibold transition-all duration-300 cursor-pointer ${
+              activeTab === 'events'
+                ? 'bg-cyan-500/20 text-white border border-cyan-400/50 shadow-[0_0_15px_rgba(0,242,254,0.2)]'
+                : 'text-slate-300 hover:text-white hover:bg-white/[0.04] border border-transparent'
             }`}
           >
-            All Events ({events.length})
+            Events ({recentEvents.length})
           </button>
 
           <button
-            onClick={() => setActiveTab('upcoming')}
-            className={`flex-1 py-2 px-3 rounded-xl text-xs font-semibold transition-all duration-300 flex items-center justify-center gap-1.5 cursor-pointer ${
+            onClick={() => handleTabChange('upcoming')}
+            className={`flex-1 py-2 px-4 rounded-xl text-xs font-semibold transition-all duration-300 flex items-center justify-center gap-1.5 cursor-pointer ${
               activeTab === 'upcoming'
-                ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 shadow-[0_0_15px_rgba(0,242,254,0.2)]'
-                : 'text-slate-400 hover:text-white border border-transparent'
+                ? 'bg-cyan-500/20 text-white border border-cyan-400/50 shadow-[0_0_15px_rgba(0,242,254,0.2)]'
+                : 'text-slate-300 hover:text-white hover:bg-white/[0.04] border border-transparent'
             }`}
           >
             <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
             Upcoming ({upcomingEvents.length})
           </button>
-
-          <button
-            onClick={() => setActiveTab('recent')}
-            className={`flex-1 py-2 px-3 rounded-xl text-xs font-semibold transition-all duration-300 cursor-pointer ${
-              activeTab === 'recent'
-                ? 'bg-purple-500/20 text-purple-200 border border-purple-400/40 shadow-[0_0_15px_rgba(138,43,226,0.2)]'
-                : 'text-slate-400 hover:text-white border border-transparent'
-            }`}
-          >
-            Recent ({recentEvents.length})
-          </button>
         </div>
       </div>
 
       {/* Events Grid */}
-      <motion.div
-        variants={containerVariants}
-        initial="hidden"
-        whileInView="visible"
-        viewport={{ once: true, amount: 0.2 }}
+      <div
         key={activeTab}
         className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-3 md:gap-7"
       >
@@ -252,7 +218,20 @@ export const Events: React.FC = () => {
             onSelect={() => setSelectedEvent(event)}
           />
         ))}
-      </motion.div>
+      </div>
+
+      {/* Progressive Pagination: Explore More Button */}
+      {hasMoreEvents && (
+        <div className="mt-10 flex justify-center">
+          <button
+            onClick={() => setVisibleCount((prev) => prev + 5)}
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-white/[0.05] hover:bg-cyan-500/15 border border-white/15 hover:border-cyan-400/50 text-sm font-semibold text-white transition-all duration-300 shadow-[0_0_20px_rgba(0,242,254,0.12)] hover:shadow-[0_0_25px_rgba(0,242,254,0.25)] cursor-pointer"
+          >
+            <span>Explore More</span>
+            <ChevronRight className="w-4 h-4 text-cyan-400" />
+          </button>
+        </div>
+      )}
 
       {/* Empty state if category has no events */}
       {displayedEvents.length === 0 && (
@@ -303,7 +282,9 @@ const EventCard: React.FC<EventCardProps> = ({ event, onSelect }) => {
   return (
     <motion.div
       ref={cardRef}
-      variants={cardVariants}
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4, ease: 'easeOut' }}
       onMouseMove={handleMouseMove}
       className={`group relative flex flex-col rounded-2xl bg-white/[0.03] backdrop-blur-xl border overflow-hidden transition-all duration-300 hover:-translate-y-2 shadow-[0_8px_32px_rgba(0,0,0,0.36)] ${
         isUpcoming
@@ -534,27 +515,65 @@ const EventModal: React.FC<EventModalProps> = ({ event, onClose }) => {
           </div>
 
           {/* Action Row */}
-          <div className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
-            {event.registration_link ? (
-              <a
-                href={event.registration_link}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-[#8a2be2] hover:from-cyan-400 hover:to-purple-500 text-white font-bold text-xs tracking-wide shadow-[0_0_20px_rgba(0,242,254,0.3)] transition-all cursor-pointer"
-              >
-                <Ticket className="w-4 h-4" />
-                <span>Register / Join Event</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            ) : (
-              <span className="text-xs text-slate-500 italic">
-                {isUpcoming ? 'Registration details coming soon' : 'Registration closed'}
-              </span>
-            )}
+          <div className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {isUpcoming && event.registration_link ? (
+                <a
+                  href={event.registration_link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-[#8a2be2] hover:from-cyan-400 hover:to-purple-500 text-white font-bold text-xs tracking-wide shadow-[0_0_20px_rgba(0,242,254,0.3)] transition-all cursor-pointer"
+                >
+                  <Ticket className="w-4 h-4" />
+                  <span>Register / Join Event</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              ) : isUpcoming ? (
+                <span className="text-xs text-slate-400 italic">
+                  Registration details coming soon
+                </span>
+              ) : null}
+
+              {event.instagram_url?.trim() && (
+                <a
+                  href={event.instagram_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="bg-gradient-to-r from-[#5851DB] via-[#C13584] to-[#FD1D1D] text-white px-4 py-2 rounded-lg text-xs font-medium flex items-center gap-2 hover:opacity-90 transition cursor-pointer"
+                >
+                  <Instagram className="w-4 h-4" />
+                  <span>Instagram</span>
+                </a>
+              )}
+
+              {event.linkedin_url?.trim() && (
+                <a
+                  href={event.linkedin_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="bg-[#0A66C2] text-white px-4 py-2 rounded-lg text-xs font-medium flex items-center gap-2 hover:bg-[#004182] transition cursor-pointer"
+                >
+                  <Linkedin className="w-4 h-4" />
+                  <span>LinkedIn</span>
+                </a>
+              )}
+
+              {event.photos_url?.trim() && (
+                <a
+                  href={event.photos_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="bg-gradient-to-r from-cyan-500 to-purple-500 text-white px-4 py-2 rounded-lg text-xs font-medium flex items-center gap-2 hover:opacity-90 transition cursor-pointer"
+                >
+                  <Images className="w-4 h-4" />
+                  <span>Photos</span>
+                </a>
+              )}
+            </div>
 
             <button
               onClick={onClose}
-              className="px-6 py-2.5 rounded-xl bg-white/[0.05] border border-white/15 text-slate-300 hover:text-white font-semibold text-xs tracking-wide transition-all cursor-pointer"
+              className="ml-auto px-6 py-2.5 rounded-xl bg-white/[0.05] border border-white/15 text-slate-300 hover:text-white font-semibold text-xs tracking-wide transition-all cursor-pointer"
             >
               Close
             </button>

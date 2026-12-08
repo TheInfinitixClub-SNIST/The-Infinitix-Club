@@ -330,6 +330,9 @@ export const AdminPortal: React.FC = () => {
       venue: '',
       cover_image_url: '',
       registration_link: '',
+      instagram_url: '',
+      linkedin_url: '',
+      photos_url: '',
       tags: [],
     });
     setTagsInput('');
@@ -363,6 +366,9 @@ export const AdminPortal: React.FC = () => {
         venue: editingEvent.venue || null,
         cover_image_url: editingEvent.cover_image_url || null,
         registration_link: editingEvent.registration_link || null,
+        instagram_url: editingEvent.instagram_url?.trim() || null,
+        linkedin_url: editingEvent.linkedin_url?.trim() || null,
+        photos_url: editingEvent.photos_url?.trim() || null,
         tags: parsedTags,
       };
 
@@ -1708,6 +1714,63 @@ export const AdminPortal: React.FC = () => {
                   <span className="text-[10px] text-slate-400 mt-1 block">
                     Shows prominent "Register Now" button on the upcoming event card.
                   </span>
+                </div>
+
+                {/* Instagram Post URL */}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Instagram Post URL (Optional)
+                  </label>
+                  <input
+                    type="url"
+                    value={editingEvent.instagram_url || ''}
+                    onChange={(e) =>
+                      setEditingEvent({
+                        ...editingEvent,
+                        instagram_url: e.target.value,
+                      })
+                    }
+                    placeholder="https://www.instagram.com/p/..."
+                    className="w-full px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/15 focus:border-cyan-400 text-white text-xs outline-none"
+                  />
+                </div>
+
+                {/* LinkedIn Post URL */}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    LinkedIn Post URL (Optional)
+                  </label>
+                  <input
+                    type="url"
+                    value={editingEvent.linkedin_url || ''}
+                    onChange={(e) =>
+                      setEditingEvent({
+                        ...editingEvent,
+                        linkedin_url: e.target.value,
+                      })
+                    }
+                    placeholder="https://www.linkedin.com/posts/..."
+                    className="w-full px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/15 focus:border-cyan-400 text-white text-xs outline-none"
+                  />
+                </div>
+
+                {/* Photos / Gallery Link */}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Photos / Gallery Link (Optional)
+                  </label>
+                  <input
+                    type="url"
+                    value={editingEvent.photos_url || ''}
+                    onChange={(e) =>
+                      setEditingEvent({
+                        ...editingEvent,
+                        photos_url: e.target.value,
+                      })
+                    }
+                    placeholder="Paste Facebook album or photo gallery URL..."
+                    className="w-full px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/15 focus:border-cyan-400 text-white text-xs outline-none"
+                  />
                 </div>
 
                 {/* Tags */}

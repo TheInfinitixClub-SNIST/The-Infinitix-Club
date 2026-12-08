@@ -43,6 +43,9 @@ export interface ClubEvent {
   tags?: string[] | null;
   cover_image_url?: string | null;
   registration_link?: string | null;
+  instagram_url?: string | null;
+  linkedin_url?: string | null;
+  photos_url?: string | null;
   created_at?: string;
 }
 
