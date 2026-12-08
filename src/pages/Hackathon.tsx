@@ -30,7 +30,7 @@ import { SnistLogo } from '../components/Logos.tsx';
    To make it live later, fetch this shape from a Supabase `hackathons` table
    the same way Events.tsx does, and fall back to this object.
    ========================================================================== */
-const HACKATHON = {
+export const HACKATHON = {
   name: 'GenAI & Autonomous Agent Hackfest',
   edition: '2027',
   tagline:
@@ -40,7 +40,9 @@ const HACKATHON = {
   dateLabel: 'March 14–15, 2027',
   venue: 'Main Campus Auditorium & AI Research Lab, SNIST',
   durationLabel: '36 Hours',
-  registerUrl: 'https://forms.gle/infinitix-agent-hackfest-2026', // replace with the real form
+  // Registration now happens in-site at /register. Fee is per team (INR).
+  fee: 199,
+  teamSizeMax: 4,
   stats: [
     { value: '36', unit: 'hrs', label: 'Non-stop build time' },
     { value: '₹1L+', unit: '', label: 'Total prize pool' },
@@ -216,16 +218,14 @@ const Countdown: React.FC<{ target: string }> = ({ target }) => {
 /* ---------------------------------------------------------------------------
    Primary / secondary buttons — one clear action hierarchy.
    --------------------------------------------------------------------------- */
-const RegisterButton: React.FC<{ href: string; children: React.ReactNode }> = ({ href, children }) => (
-  <a
-    href={href}
-    target="_blank"
-    rel="noopener noreferrer"
+const RegisterButton: React.FC<{ ps?: string | null; children: React.ReactNode }> = ({ ps, children }) => (
+  <Link
+    to={ps ? `/register?ps=${encodeURIComponent(ps)}` : '/register'}
     className="group inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[#00f2fe] to-[#8a2be2] text-slate-950 font-bold text-sm tracking-wide shadow-[0_8px_30px_rgba(0,242,254,0.25)] hover:shadow-[0_10px_40px_rgba(138,43,226,0.35)] hover:-translate-y-0.5 transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0d19]"
   >
     {children}
     <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
-  </a>
+  </Link>
 );
 
 /* ---------------------------------------------------------------------------
@@ -338,15 +338,13 @@ const ProblemStatements: React.FC<{ selected: string | null; onSelect: (id: stri
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <a
-              href={HACKATHON.registerUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+            <Link
+              to={`/register?ps=${encodeURIComponent(selectedPs.id)}`}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gradient-to-r from-[#00f2fe] to-[#8a2be2] text-slate-950 text-xs font-bold hover:-translate-y-0.5 transition-transform duration-300"
             >
               Register with this problem
               <ArrowRight className="w-3.5 h-3.5" />
-            </a>
+            </Link>
             <button
               onClick={() => onSelect(null)}
               className="text-xs text-slate-400 hover:text-white px-2 py-2"
@@ -478,15 +476,13 @@ const HackNav: React.FC = () => (
           </a>
         ))}
       </div>
-      <a
-        href={HACKATHON.registerUrl}
-        target="_blank"
-        rel="noopener noreferrer"
+      <Link
+        to="/register"
         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-[#00f2fe] to-[#8a2be2] text-slate-950 text-xs font-bold tracking-wide hover:-translate-y-0.5 transition-transform duration-300 shrink-0"
       >
         Register
         <ArrowRight className="w-3.5 h-3.5" />
-      </a>
+      </Link>
     </nav>
   </header>
 );
@@ -578,7 +574,7 @@ export const Hackathon: React.FC = () => {
           </motion.div>
 
           <motion.div variants={item} className="mt-8 flex flex-wrap items-center gap-3">
-            <RegisterButton href={HACKATHON.registerUrl}>Register your team</RegisterButton>
+            <RegisterButton>Register your team</RegisterButton>
             <a
               href="#tracks"
               className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white/[0.04] border border-white/10 text-sm font-semibold text-slate-200 hover:text-white hover:border-white/25 transition-all duration-300"
@@ -765,7 +761,7 @@ export const Hackathon: React.FC = () => {
                 ) : null;
               })()}
               <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
-                <RegisterButton href={HACKATHON.registerUrl}>Register now</RegisterButton>
+                <RegisterButton ps={selectedPs}>Register now</RegisterButton>
                 <a
                   href={`mailto:${HACKATHON.contactEmail}`}
                   className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white/[0.04] border border-white/10 text-sm font-semibold text-slate-200 hover:text-white hover:border-white/25 transition-all duration-300"
