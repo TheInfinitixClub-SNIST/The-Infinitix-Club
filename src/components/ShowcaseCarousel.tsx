@@ -15,7 +15,7 @@ interface Slide {
 
 const SLIDES: Slide[] = [
   { id: 'hack-the-matrix', image_url: driveImg('18aFgklhKJJnZt7wjmGBpDarX4UMiiF0i'), title: 'Hack-The-Matrix' },
-  { id: 'project-expo', image_url: driveImg('1uAQxp4ssGceQM5PfL4pcNJlfg7VD6wkU'), title: 'Project Expo' },
+  { id: 'project-expo', image_url: driveImg('19c70S6WMjNhdyBbQitU1jjdV7zzqhRGd'), title: 'Project Expo' },
   { id: 'itc-kohenur', image_url: driveImg('1I-YnZP-JT2pPopMPr9AeGTK_t5AnZnVL'), title: 'Industrial Visit — ITC Kohenur' },
   { id: 'open-session', image_url: driveImg('13Z3fT8XuJ7sym7H_0mJ8SuH5BFmX2Awk'), title: 'Open Session 2026' },
   { id: 'python-bootcamp', image_url: driveImg('1_pg0X85XQsf7JlUlG0cbnbT1BJZxdheD'), title: 'Python Bootcamp' },

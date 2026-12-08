@@ -24,7 +24,7 @@ const MOMENTS: Moment[] = [
   { id: '1I-YnZP-JT2pPopMPr9AeGTK_t5AnZnVL', title: 'Industrial Visit — ITC Kohenur', tag: 'Industry', date: 'August 2026', accent: 'purple' },
   { id: '1gORX0hXjHpAIrmRYLw7cW7M9BYPHcjej', title: 'Pandas Workshop', tag: 'Workshop', date: 'September 2026', accent: 'cyan' },
   { id: '1_pg0X85XQsf7JlUlG0cbnbT1BJZxdheD', title: 'Python Bootcamp', tag: 'Workshop', date: 'July 2026', accent: 'purple' },
-  { id: '1uAQxp4ssGceQM5PfL4pcNJlfg7VD6wkU', title: 'Project Expo', tag: 'Showcase', date: 'June 2025', accent: 'cyan' },
+  { id: '19c70S6WMjNhdyBbQitU1jjdV7zzqhRGd', title: 'Project Expo', tag: 'Showcase', date: 'June 2025', accent: 'cyan' },
   { id: '1r7UKuB30lpw9Tev11iCwMMiHh8sm00h9', title: 'Club Fun Session', tag: 'Community', date: 'October 2026', accent: 'purple' },
 ];
 
