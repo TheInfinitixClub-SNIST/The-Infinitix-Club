@@ -20,7 +20,7 @@ interface Moment {
 }
 
 const MOMENTS: Moment[] = [
-  { id: '18aFgklhKJJnZt7wjmGBpDarX4UMiiF0i', title: 'Hack-The-Matrix', tag: 'Hackathon', date: 'December 2026', accent: 'cyan', featured: true },
+  { id: '1ws5hLDiti9JREfgaB7wVGGaFR2amIeFG', title: 'Hack-The-Matrix', tag: 'Hackathon', date: 'December 2026', accent: 'cyan', featured: true },
   { id: '1I-YnZP-JT2pPopMPr9AeGTK_t5AnZnVL', title: 'Industrial Visit — ITC Kohenur', tag: 'Industry', date: 'August 2026', accent: 'purple' },
   { id: '1gORX0hXjHpAIrmRYLw7cW7M9BYPHcjej', title: 'Pandas Workshop', tag: 'Workshop', date: 'September 2026', accent: 'cyan' },
   { id: '1_pg0X85XQsf7JlUlG0cbnbT1BJZxdheD', title: 'Python Bootcamp', tag: 'Workshop', date: 'July 2026', accent: 'purple' },
