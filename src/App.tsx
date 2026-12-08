@@ -8,6 +8,7 @@ import { Offerings } from './components/Offerings.tsx';
 import { Mission } from './components/Mission.tsx';
 import { Warehouse } from './components/Warehouse.tsx';
 import { Events } from './components/Events.tsx';
+import { EventGallery } from './components/EventGallery.tsx';
 import { Team } from './components/Team.tsx';
 import { DevControlPanel, DevCustomizerState } from './components/DevControlPanel.tsx';
 
@@ -146,6 +147,13 @@ export default function App() {
           ========================================================================
         */}
         <Events />
+
+        {/*
+          ========================================================================
+          SECTION 5b: MOMENTS — real event photo gallery (hardcoded, always live)
+          ========================================================================
+        */}
+        <EventGallery />
 
         {/* Section: Who Drives Our Club (Dynamic Team) */}
         <Team />
