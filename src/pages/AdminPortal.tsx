@@ -873,20 +873,6 @@ export const AdminPortal: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3">
-            <button
-              onClick={handleSeedDatabase}
-              disabled={isSeeding}
-              className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.05] hover:bg-cyan-500/15 border border-white/10 hover:border-cyan-400/40 text-slate-300 hover:text-cyan-300 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
-              title="Populate Supabase tables with initial club team members, events, and hero slides"
-            >
-              {isSeeding ? (
-                <RefreshCw className="w-3.5 h-3.5 animate-spin text-cyan-400" />
-              ) : (
-                <Database className="w-3.5 h-3.5 text-cyan-400" />
-              )}
-              <span>{isSeeding ? 'Seeding...' : 'Seed Initial Data'}</span>
-            </button>
-
             {activeTab === 'team' ? (
               <button
                 onClick={handleOpenAddMember}

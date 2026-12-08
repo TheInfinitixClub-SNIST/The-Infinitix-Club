@@ -179,7 +179,7 @@ export const Team: React.FC = () => {
               initial="hidden"
               whileInView="visible"
               viewport={{ once: true, amount: 0.2 }}
-              className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 max-w-5xl mx-auto"
+              className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 md:gap-6 max-w-5xl mx-auto"
             >
               {steeringMembers.map((member) => (
                 <VerticalCard key={member.id} member={member} />
@@ -216,7 +216,7 @@ export const Team: React.FC = () => {
                     initial="hidden"
                     whileInView="visible"
                     viewport={{ once: true, amount: 0.2 }}
-                    className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6"
+                    className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 md:gap-6"
                   >
                     {techMembers.map((member) => (
                       <VerticalCard key={member.id} member={member} />
@@ -240,7 +240,7 @@ export const Team: React.FC = () => {
                     initial="hidden"
                     whileInView="visible"
                     viewport={{ once: true, amount: 0.2 }}
-                    className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6"
+                    className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 md:gap-6"
                   >
                     {nonTechMembers.map((member) => (
                       <VerticalCard key={member.id} member={member} />
@@ -345,10 +345,10 @@ const VerticalCard: React.FC<CardProps> = ({ member }) => {
   return (
     <motion.div
       variants={cardVariants}
-      className="bg-white/[0.03] backdrop-blur-xl border border-white/10 rounded-2xl p-5 flex flex-col items-center text-center group hover:border-purple-400/50 hover:shadow-[0_0_24px_rgba(138,43,226,0.25)] transition-all duration-500 hover:-translate-y-2"
+      className="bg-white/[0.03] backdrop-blur-xl border border-white/10 rounded-2xl p-3 md:p-5 flex flex-col items-center text-center group hover:border-purple-400/50 hover:shadow-[0_0_24px_rgba(138,43,226,0.25)] transition-all duration-500 hover:-translate-y-2"
     >
       {/* 1. Photo Container: Full rectangular/square photo with smooth rounded corners aspect-[4/5] */}
-      <div className="w-full aspect-[4/5] rounded-xl overflow-hidden ring-1 ring-white/10 bg-slate-900 mb-4 flex items-center justify-center">
+      <div className="w-full aspect-[4/5] rounded-xl overflow-hidden ring-1 ring-white/10 bg-slate-900 mb-2.5 md:mb-4 flex items-center justify-center">
         {member.image_url && !imgError ? (
           <img
             src={member.image_url}
@@ -358,33 +358,33 @@ const VerticalCard: React.FC<CardProps> = ({ member }) => {
             onError={() => setImgError(true)}
           />
         ) : (
-          <div className="w-full h-full bg-gradient-to-tr from-purple-500/25 via-cyan-500/20 to-purple-400/15 flex items-center justify-center text-cyan-200 font-bold text-2xl tracking-wider select-none">
+          <div className="w-full h-full bg-gradient-to-tr from-purple-500/25 via-cyan-500/20 to-purple-400/15 flex items-center justify-center text-cyan-200 font-bold text-xl md:text-2xl tracking-wider select-none">
             {initials}
           </div>
         )}
       </div>
 
       {/* 2. Member Info: Name in bold typography */}
-      <h4 className="text-lg font-bold text-white mt-1 tracking-tight">
+      <h4 className="text-sm md:text-lg font-bold text-white mt-0.5 md:mt-1 tracking-tight line-clamp-1">
         {member.name}
       </h4>
 
       {/* 3. Role / Designation: Uppercase cyan text */}
-      <p className="text-xs font-semibold tracking-wider text-cyan-400 mt-1 uppercase">
+      <p className="text-[10px] md:text-xs font-semibold tracking-wider text-cyan-400 mt-0.5 md:mt-1 uppercase line-clamp-2">
         {member.role}
       </p>
 
       {/* 4. Social Links: Centered row with Instagram and LinkedIn buttons */}
-      <div className="flex items-center justify-center gap-3 mt-3">
+      <div className="flex items-center justify-center gap-2 md:gap-3 mt-2 md:mt-3">
         {member.linkedin_url && (
           <a
             href={member.linkedin_url}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-9 h-9 rounded-full bg-white/5 border border-white/10 hover:bg-cyan-500/20 hover:border-cyan-400 flex items-center justify-center text-cyan-400 transition-colors shadow-sm"
+            className="w-7 h-7 md:w-9 md:h-9 rounded-full bg-white/5 border border-white/10 hover:bg-cyan-500/20 hover:border-cyan-400 flex items-center justify-center text-cyan-400 transition-colors shadow-sm"
             aria-label={`${member.name}'s LinkedIn profile`}
           >
-            <Linkedin className="w-4 h-4" />
+            <Linkedin className="w-3.5 h-3.5 md:w-4 md:h-4" />
           </a>
         )}
         {member.instagram_url && (
@@ -392,10 +392,10 @@ const VerticalCard: React.FC<CardProps> = ({ member }) => {
             href={member.instagram_url}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-9 h-9 rounded-full bg-white/5 border border-white/10 hover:bg-cyan-500/20 hover:border-cyan-400 flex items-center justify-center text-cyan-400 transition-colors shadow-sm"
+            className="w-7 h-7 md:w-9 md:h-9 rounded-full bg-white/5 border border-white/10 hover:bg-cyan-500/20 hover:border-cyan-400 flex items-center justify-center text-cyan-400 transition-colors shadow-sm"
             aria-label={`${member.name}'s Instagram profile`}
           >
-            <Instagram className="w-4 h-4" />
+            <Instagram className="w-3.5 h-3.5 md:w-4 md:h-4" />
           </a>
         )}
       </div>

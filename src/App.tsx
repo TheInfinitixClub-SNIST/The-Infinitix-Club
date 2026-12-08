@@ -18,7 +18,7 @@ const DEFAULT_CUSTOMIZER: DevCustomizerState = {
   customAngleDeg: 145,
   intensityPercent: 95,
   spreadAngleDeg: 42,
-  animationSpeedSec: 14,
+  animationSpeedSec: 11,
   particleCount: 88,
   twinkleRate: 1.0,
   idleMotion: true,
@@ -30,8 +30,12 @@ export default function App() {
   const [isIlluminated, setIsIlluminated] = useState(false);
 
   // Dev Live Customizer State
+  const [showLighting] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('lighting') === '1';
+  });
   const [customizer, setCustomizer] = useState<DevCustomizerState>(DEFAULT_CUSTOMIZER);
-  const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
+  const [isCustomizerOpen, setIsCustomizerOpen] = useState(showLighting);
 
   // Ref to track toggle button position for origin anchoring
   const toggleRef = useRef<HTMLButtonElement | null>(null);
@@ -243,22 +247,24 @@ export default function App() {
 
 
 
-      {/* Floating Customize Lighting Widget */}
-      <aside aria-label="Lighting controls" className="fixed bottom-6 right-6 z-50">
-        <button
-          onClick={() => setIsCustomizerOpen(true)}
-          className="group relative flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-slate-900/90 hover:bg-slate-900 border border-cyan-400/40 hover:border-cyan-300 text-slate-200 hover:text-white shadow-[0_0_25px_rgba(0,242,254,0.3)] backdrop-blur-xl transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-          aria-label="Open lighting customizer"
-        >
-          <div className="p-1 rounded-full bg-cyan-400/20 text-cyan-300 group-hover:rotate-45 transition-transform duration-300">
-            <Sliders className="w-3.5 h-3.5" />
-          </div>
-          <span className="text-xs font-semibold tracking-wide whitespace-nowrap">
-            Customize Lighting
-          </span>
-          <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-        </button>
-      </aside>
+      {/* Floating Customize Lighting Widget (hidden unless ?lighting=1) */}
+      {showLighting && (
+        <aside aria-label="Lighting controls" className="fixed bottom-6 right-6 z-50">
+          <button
+            onClick={() => setIsCustomizerOpen(true)}
+            className="group relative flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-slate-900/90 hover:bg-slate-900 border border-cyan-400/40 hover:border-cyan-300 text-slate-200 hover:text-white shadow-[0_0_25px_rgba(0,242,254,0.3)] backdrop-blur-xl transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            aria-label="Open lighting customizer"
+          >
+            <div className="p-1 rounded-full bg-cyan-400/20 text-cyan-300 group-hover:rotate-45 transition-transform duration-300">
+              <Sliders className="w-3.5 h-3.5" />
+            </div>
+            <span className="text-xs font-semibold tracking-wide whitespace-nowrap">
+              Customize Lighting
+            </span>
+            <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
+          </button>
+        </aside>
+      )}
 
       {/* Slide-out Customizer Drawer */}
       <DevControlPanel
