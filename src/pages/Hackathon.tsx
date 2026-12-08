@@ -37,9 +37,9 @@ export const HACKATHON = {
   tagline:
     'A 36-hour flagship build sprint where student teams architect multimodal AI agents, autonomous tool-use workflows, and real-time enterprise systems — mentored by working AI researchers.',
   // ISO date-time of the opening ceremony. Set your real date here.
-  startsAt: '2027-03-14T09:00:00+05:30',
-  dateLabel: 'March 14–15, 2027',
-  venue: 'Main Campus Auditorium & AI Research Lab, SNIST',
+  startsAt: '2027-01-09T09:00:00+05:30',
+  dateLabel: 'January 9–10, 2027',
+  venue: 'SNIST',
   durationLabel: '36 Hours',
   // Registration now happens in-site at /register. Fee is per team (INR).
   fee: 199,
