@@ -15,8 +15,9 @@ import {
   Sparkles,
   Brain,
   HeartPulse,
-  Building2,
-  Landmark,
+  Cloud,
+  Cpu,
+  ShieldCheck,
   Mail,
   Flag,
   Award,
@@ -51,52 +52,61 @@ export const HACKATHON = {
   ],
   tracks: [
     {
-      icon: Brain,
-      title: 'GenAI & Autonomous Agents',
+      icon: Cloud,
+      title: 'Cloud Computing & Innovation',
       blurb:
-        'Multi-agent systems, tool-use pipelines, planning loops, and RAG that does real work — not demos.',
+        'Serverless, containers, and cloud-native builds — scalable systems that deploy and survive real traffic.',
       accent: 'cyan' as const,
+    },
+    {
+      icon: Brain,
+      title: 'Generative AI & AI Agents',
+      blurb:
+        'Multimodal agents, tool-use pipelines, planning loops, and RAG that does real work — not demos.',
+      accent: 'purple' as const,
     },
     {
       icon: HeartPulse,
-      title: 'Healthcare AI',
+      title: 'HealthTech & MedTech',
       blurb:
-        'Diagnostics, triage assistants, and medical document intelligence built responsibly.',
-      accent: 'purple' as const,
-    },
-    {
-      icon: Building2,
-      title: 'Smart Campus Analytics',
-      blurb:
-        'Turn campus data into dashboards, predictions, and automation that students actually use.',
+        'Diagnostics, triage, and medical intelligence built responsibly for real care settings.',
       accent: 'cyan' as const,
     },
     {
-      icon: Landmark,
-      title: 'FinTech & Fraud Detection',
+      icon: Cpu,
+      title: 'Smart Cities & IoT',
       blurb:
-        'Real-time scoring, anomaly detection, and agentic financial copilots on live data streams.',
+        'Sensors, edge devices, and data pipelines that make campuses and cities measurably smarter.',
       accent: 'purple' as const,
+    },
+    {
+      icon: ShieldCheck,
+      title: 'Cybersecurity & Data Privacy',
+      blurb:
+        'Threat detection, secure-by-design systems, and privacy-first handling of real-world data.',
+      accent: 'cyan' as const,
     },
     {
       icon: Rocket,
       title: 'Open Innovation',
       blurb:
         'A wildcard track — bring the problem that keeps you up at night and solve it in 36 hours.',
-      accent: 'cyan' as const,
+      accent: 'purple' as const,
     },
   ],
   // Problem Statements. `track` must match a track title above. `level` is one
   // of 'beginner' | 'intermediate' | 'advanced'.
   problemStatements: [
-    { id: 'GAI-01', track: 'GenAI & Autonomous Agents', title: 'Autonomous Research Assistant', level: 'advanced' as const, desc: 'A multi-agent system that plans, searches the web, and returns a cited literature review from a single prompt — with sources it can defend.' },
-    { id: 'GAI-02', track: 'GenAI & Autonomous Agents', title: 'Tool-Using Campus Agent', level: 'intermediate' as const, desc: 'An assistant that answers student queries by actually calling campus APIs — timetables, results, library — not just RAG over static docs.' },
-    { id: 'HAI-01', track: 'Healthcare AI', title: 'Triage Copilot for Rural Clinics', level: 'advanced' as const, desc: 'Rank incoming patients by urgency from symptoms and vitals, with explainable output that works offline on low-end hardware.' },
-    { id: 'HAI-02', track: 'Healthcare AI', title: 'Plain-Language Report Reader', level: 'intermediate' as const, desc: 'Turn messy lab reports and prescriptions into a summary a patient can actually understand, flagging anything out of range.' },
-    { id: 'SCA-01', track: 'Smart Campus Analytics', title: 'Early Dropout & At-Risk Alerts', level: 'intermediate' as const, desc: 'Spot at-risk students weeks earlier from attendance and performance signals, and suggest a concrete intervention.' },
-    { id: 'SCA-02', track: 'Smart Campus Analytics', title: 'Live Campus Energy Dashboard', level: 'beginner' as const, desc: 'Visualize block-wise power usage in real time and forecast tomorrow’s load to cut waste.' },
-    { id: 'FIN-01', track: 'FinTech & Fraud Detection', title: 'Real-time Fraud Scoring', level: 'advanced' as const, desc: 'Score a live stream of transactions for fraud risk in under 100 ms using anomaly detection — keep the false positives sane.' },
-    { id: 'FIN-02', track: 'FinTech & Fraud Detection', title: 'Agentic Expense Copilot', level: 'intermediate' as const, desc: 'Categorize spends from raw statements and answer “where did my money go?” in plain language.' },
+    { id: 'CLD-01', track: 'Cloud Computing & Innovation', title: 'Auto-Scaling Cost Optimizer', level: 'advanced' as const, desc: 'A service that right-sizes cloud workloads in real time and cuts idle spend without hurting performance.' },
+    { id: 'CLD-02', track: 'Cloud Computing & Innovation', title: 'One-Click Deploy Platform', level: 'intermediate' as const, desc: 'A mini Heroku: push a repo, get a live URL with logs, autoscaling, and one-click rollbacks.' },
+    { id: 'GAI-01', track: 'Generative AI & AI Agents', title: 'Autonomous Research Assistant', level: 'advanced' as const, desc: 'A multi-agent system that plans, searches the web, and returns a cited literature review from a single prompt — with sources it can defend.' },
+    { id: 'GAI-02', track: 'Generative AI & AI Agents', title: 'Tool-Using Campus Agent', level: 'intermediate' as const, desc: 'An assistant that answers student queries by actually calling campus APIs — timetables, results, library — not just RAG over static docs.' },
+    { id: 'HMT-01', track: 'HealthTech & MedTech', title: 'Triage Copilot for Rural Clinics', level: 'advanced' as const, desc: 'Rank incoming patients by urgency from symptoms and vitals, with explainable output that works offline on low-end hardware.' },
+    { id: 'HMT-02', track: 'HealthTech & MedTech', title: 'Plain-Language Report Reader', level: 'intermediate' as const, desc: 'Turn messy lab reports and prescriptions into a summary a patient can actually understand, flagging anything out of range.' },
+    { id: 'SCT-01', track: 'Smart Cities & IoT', title: 'Live Energy & Crowd Map', level: 'intermediate' as const, desc: 'Fuse IoT sensor feeds into a real-time map of energy use and crowd density across campus, with short-term forecasts.' },
+    { id: 'SCT-02', track: 'Smart Cities & IoT', title: 'Smart Waste & Water Monitor', level: 'beginner' as const, desc: 'Low-cost sensors plus a dashboard that flag overflowing bins or water leaks before they become problems.' },
+    { id: 'SEC-01', track: 'Cybersecurity & Data Privacy', title: 'Phishing & Takeover Detector', level: 'advanced' as const, desc: 'Catch phishing and account-takeover attempts in real time, with explainable alerts a human can act on.' },
+    { id: 'SEC-02', track: 'Cybersecurity & Data Privacy', title: 'Privacy-First Data Vault', level: 'intermediate' as const, desc: 'Store and share student data with consent controls, encryption, and a clear, tamper-evident audit trail.' },
     { id: 'OPN-01', track: 'Open Innovation', title: 'Your Wildcard Build', level: 'beginner' as const, desc: 'Bring any problem you care about. Pitch it, scope it to 36 hours, and build it. Mentors help you shape it on Day 1.' },
   ],
   schedule: [
