@@ -35,17 +35,17 @@ export const HACKATHON = {
   name: 'GenAI & Autonomous Agent Hackfest',
   edition: '2027',
   tagline:
-    'A 36-hour flagship hackathon where student teams design, build, and ship real projects — with mentors on the floor the whole time.',
+    'A 24-hour flagship hackathon where student teams design, build, and ship real projects — with mentors on the floor the whole time.',
   // ISO date-time of the opening ceremony. Set your real date here.
   startsAt: '2027-01-08T09:00:00+05:30',
   dateLabel: 'January 8–9, 2027',
   venue: 'SNIST',
-  durationLabel: '36 Hours',
+  durationLabel: '24 Hours',
   // Registration now happens in-site at /register. Fee is per team (INR).
   fee: 199,
   teamSizeMax: 4,
   stats: [
-    { value: '36', unit: 'hrs', label: 'Non-stop build time' },
+    { value: '24', unit: 'hrs', label: 'Non-stop build time' },
     { value: '₹1L+', unit: '', label: 'Total prize pool' },
     { value: '50+', unit: '', label: 'Competing teams' },
     { value: '5', unit: '', label: 'Problem tracks' },
@@ -90,7 +90,7 @@ export const HACKATHON = {
       icon: Rocket,
       title: 'Open Innovation',
       blurb:
-        'A wildcard track — bring the problem that keeps you up at night and solve it in 36 hours.',
+        'A wildcard track — bring the problem that keeps you up at night and solve it in 24 hours.',
       accent: 'purple' as const,
     },
   ],
@@ -107,7 +107,7 @@ export const HACKATHON = {
     { id: 'SCT-02', track: 'Smart Cities & IoT', title: 'Smart Waste & Water Monitor', level: 'beginner' as const, desc: 'Low-cost sensors plus a dashboard that flag overflowing bins or water leaks before they become problems.' },
     { id: 'SEC-01', track: 'Cybersecurity & Data Privacy', title: 'Phishing & Takeover Detector', level: 'advanced' as const, desc: 'Catch phishing and account-takeover attempts in real time, with explainable alerts a human can act on.' },
     { id: 'SEC-02', track: 'Cybersecurity & Data Privacy', title: 'Privacy-First Data Vault', level: 'intermediate' as const, desc: 'Store and share student data with consent controls, encryption, and a clear, tamper-evident audit trail.' },
-    { id: 'OPN-01', track: 'Open Innovation', title: 'Your Wildcard Build', level: 'beginner' as const, desc: 'Bring any problem you care about. Pitch it, scope it to 36 hours, and build it. Mentors help you shape it on Day 1.' },
+    { id: 'OPN-01', track: 'Open Innovation', title: 'Your Wildcard Build', level: 'beginner' as const, desc: 'Bring any problem you care about. Pitch it, scope it to 24 hours, and build it. Mentors help you shape it on Day 1.' },
   ],
   schedule: [
     { day: 'Day 1', time: '09:00', title: 'Opening Ceremony & Keynote', detail: 'Problem statements revealed, rules walkthrough, mentor introductions.' },
@@ -138,7 +138,7 @@ export const HACKATHON = {
     { q: 'Is there a registration fee?', a: 'No. The Hackfest is free for all SNIST students.' },
     { q: 'What should I bring?', a: 'Your laptop, charger, student ID, and any hardware your idea needs. Food, Wi-Fi, and workspace are provided.' },
     { q: 'Do I need prior AI experience?', a: 'Not at all. We have a beginner-friendly track and mentors on the floor the entire time. Many winners started as first-timers.' },
-    { q: 'Will there be food and rest areas?', a: 'Yes — meals, snacks, caffeine, and a quiet rest zone are available across the full 36 hours.' },
+    { q: 'Will there be food and rest areas?', a: 'Yes — meals, snacks, caffeine, and a quiet rest zone are available across the full 24 hours.' },
   ],
   contactEmail: 'theinfinitixclub@gmail.com',
 };
@@ -634,7 +634,7 @@ export const Hackathon: React.FC = () => {
 
         {/* ============================ SCHEDULE ============================ */}
         <section id="schedule" className="mt-24 sm:mt-32 scroll-mt-28">
-          <SectionHeading lead="36-Hour" accent="Timeline" sub="From opening keynote to final demos — here is how the sprint unfolds." />
+          <SectionHeading lead="24-Hour" accent="Timeline" sub="From opening keynote to final demos — here is how the sprint unfolds." />
           <div className="relative max-w-3xl">
             {/* vertical spine */}
             <div className="absolute left-[7px] sm:left-[11px] top-2 bottom-2 w-px bg-gradient-to-b from-cyan-400/50 via-white/15 to-purple-400/50" aria-hidden="true" />
@@ -756,7 +756,7 @@ export const Hackathon: React.FC = () => {
             <div className="relative z-10 max-w-2xl mx-auto">
               <Zap className="w-8 h-8 text-cyan-300 mx-auto mb-5" />
               <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-                36 hours. One idea. Your shot.
+                24 hours. One idea. Your shot.
               </h2>
               <p className="mt-4 text-sm sm:text-base text-slate-400 leading-relaxed">
                 Grab your team and claim a spot before registrations close. Beginners welcome — we will help you find a team on the floor.
