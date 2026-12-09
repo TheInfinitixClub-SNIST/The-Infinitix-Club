@@ -86,6 +86,8 @@ export const Register: React.FC = () => {
   const [branch, setBranch] = useState('');
   const [year, setYear] = useState('');
   const [psId, setPsId] = useState(presetPs && HACKATHON.problemStatements.some((p) => p.id === presetPs) ? presetPs : '');
+  const [ideaTitle, setIdeaTitle] = useState('');
+  const [ideaDesc, setIdeaDesc] = useState('');
   const [members, setMembers] = useState<Member[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [paying, setPaying] = useState(false);
@@ -93,6 +95,7 @@ export const Register: React.FC = () => {
   const [copied, setCopied] = useState(false);
 
   const selectedPs = useMemo(() => HACKATHON.problemStatements.find((p) => p.id === psId) || null, [psId]);
+  const isWildcard = selectedPs?.track === 'Open Innovation';
 
   const addMember = () => {
     if (members.length >= HACKATHON.teamSizeMax - 1) return;
@@ -112,6 +115,10 @@ export const Register: React.FC = () => {
     if (!branch.trim()) e.branch = 'Branch is required';
     if (!year) e.year = 'Select your year';
     if (!psId) e.psId = 'Pick a problem statement';
+    if (isWildcard) {
+      if (!ideaTitle.trim()) e.ideaTitle = 'Give your idea a title';
+      if (!ideaDesc.trim()) e.ideaDesc = 'Describe your idea';
+    }
     members.forEach((m, i) => {
       if (!m.name.trim()) e[`m${i}`] = 'Member name is required';
       else if (!m.roll.trim()) e[`m${i}`] = 'Roll number is required';
@@ -131,7 +138,8 @@ export const Register: React.FC = () => {
   const persist = async (id: string) => {
     // ponytail: demo persistence. Create a `registrations` table in Supabase:
     //   id text pk, team_name text, leader_name text, email text, phone text,
-    //   branch text, year text, ps_id text, members jsonb, fee int,
+    //   branch text, year text, ps_id text, idea_title text, idea_desc text,
+    //   members jsonb, fee int,
     //   paid boolean, created_at timestamptz default now()
     // ...with an RLS policy allowing anon INSERT only. If the table is absent
     // this fails silently and the demo still completes.
@@ -146,6 +154,8 @@ export const Register: React.FC = () => {
         branch,
         year,
         ps_id: psId,
+        idea_title: isWildcard ? ideaTitle : null,
+        idea_desc: isWildcard ? ideaDesc : null,
         members,
         fee: HACKATHON.fee,
         paid: true,
@@ -282,6 +292,22 @@ export const Register: React.FC = () => {
                       {errors.psId && <p className="text-xs text-rose-400 mt-1">{errors.psId}</p>}
                     </div>
                   </div>
+
+                  {isWildcard && (
+                    <div className="mt-4 rounded-xl bg-cyan-500/[0.04] border border-cyan-400/20 p-4 space-y-3">
+                      <p className="text-xs font-semibold text-cyan-200">Wildcard — tell us your idea</p>
+                      <div>
+                        <label className={label}>Idea title *</label>
+                        <input className={field} value={ideaTitle} onChange={(e) => setIdeaTitle(e.target.value)} placeholder="e.g. Offline campus navigation for freshers" />
+                        {errors.ideaTitle && <p className="text-xs text-rose-400 mt-1">{errors.ideaTitle}</p>}
+                      </div>
+                      <div>
+                        <label className={label}>Describe your idea *</label>
+                        <textarea className={`${field} min-h-[96px] resize-y`} value={ideaDesc} onChange={(e) => setIdeaDesc(e.target.value)} placeholder="What problem does it solve, and what will you build in 24 hours?" />
+                        {errors.ideaDesc && <p className="text-xs text-rose-400 mt-1">{errors.ideaDesc}</p>}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* members */}
