@@ -31,7 +31,7 @@ import { SnistLogo } from '../components/Logos.tsx';
    the same way Events.tsx does, and fall back to this object.
    ========================================================================== */
 export const HACKATHON = {
-  name: 'GenAI & Autonomous Agent Hackfest',
+  name: 'INFINITHON',
   edition: '2027',
   tagline:
     'A 24-hour flagship hackathon where student teams design, build, and ship real projects — with mentors on the floor the whole time.',
@@ -134,7 +134,7 @@ export const HACKATHON = {
   faqs: [
     { q: 'Who can participate?', a: 'Any undergraduate student at SNIST, from any branch or year. You do not need to be an AI expert — curiosity and willingness to build are enough.' },
     { q: 'Do I need a team before registering?', a: 'No. You can register solo and we will run a team-matching session at the start. Teams are 2–4 people.' },
-    { q: 'Is there a registration fee?', a: 'No. The Hackfest is free for all SNIST students.' },
+    { q: 'Is there a registration fee?', a: 'No. INFINITHON is free for all SNIST students.' },
     { q: 'What should I bring?', a: 'Your laptop, charger, student ID, and any hardware your idea needs. Food, Wi-Fi, and workspace are provided.' },
     { q: 'Do I need prior AI experience?', a: 'Not at all. We have a beginner-friendly track and mentors on the floor the entire time. Many winners started as first-timers.' },
     { q: 'Will there be food and rest areas?', a: 'Yes — meals, snacks, caffeine, and a quiet rest zone are available across the full 24 hours.' },
@@ -541,6 +541,10 @@ export const Hackathon: React.FC = () => {
           variants={container}
           className="max-w-4xl"
         >
+          <motion.p variants={item} className="text-xs sm:text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300/80 mb-3">
+            Presented by The Infinitix Club
+          </motion.p>
+
           <motion.h1 variants={item} className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight leading-[1.05] text-white">
             {HACKATHON.name}{' '}
             <span className="bg-gradient-to-r from-[#00f2fe] via-cyan-300 to-[#8a2be2] bg-clip-text text-transparent">

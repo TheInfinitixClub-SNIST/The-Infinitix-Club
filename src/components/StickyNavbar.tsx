@@ -159,7 +159,7 @@ export const StickyNavbar: React.FC<StickyNavbarProps> = () => {
             to="/hackathon"
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-[#00f2fe] to-[#8a2be2] text-slate-950 text-xs font-bold tracking-wide hover:-translate-y-0.5 transition-transform duration-300"
           >
-            Hackfest {new Date().getFullYear() + 1}
+            INFINITHON {new Date().getFullYear() + 1}
           </Link>
         </div>
 
@@ -193,7 +193,7 @@ export const StickyNavbar: React.FC<StickyNavbarProps> = () => {
             onClick={() => setMobileMenuOpen(false)}
             className="mt-1 px-4 py-2.5 text-xs font-bold text-slate-950 bg-gradient-to-r from-[#00f2fe] to-[#8a2be2] rounded-xl text-center"
           >
-            Hackfest {new Date().getFullYear() + 1}
+            INFINITHON {new Date().getFullYear() + 1}
           </Link>
         </div>
       )}
