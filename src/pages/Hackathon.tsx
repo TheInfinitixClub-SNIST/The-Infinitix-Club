@@ -771,7 +771,6 @@ export const Hackathon: React.FC = () => {
                 ) : null;
               })()}
               <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
-                <RegisterButton ps={selectedPs}>Register now</RegisterButton>
                 <a
                   href={`mailto:${HACKATHON.contactEmail}`}
                   className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white/[0.04] border border-white/10 text-sm font-semibold text-slate-200 hover:text-white hover:border-white/25 transition-all duration-300"
