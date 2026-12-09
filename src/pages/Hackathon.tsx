@@ -12,7 +12,6 @@ import {
   ArrowLeft,
   ChevronDown,
   CheckCircle2,
-  Sparkles,
   Brain,
   HeartPulse,
   Cloud,
@@ -542,13 +541,6 @@ export const Hackathon: React.FC = () => {
           variants={container}
           className="max-w-4xl"
         >
-          <motion.div variants={item} className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.04] border border-white/10 mb-6">
-            <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
-            <span className="text-xs font-semibold tracking-wide text-slate-300">
-              The Infinitix Club · SNIST presents
-            </span>
-          </motion.div>
-
           <motion.h1 variants={item} className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight leading-[1.05] text-white">
             {HACKATHON.name}{' '}
             <span className="bg-gradient-to-r from-[#00f2fe] via-cyan-300 to-[#8a2be2] bg-clip-text text-transparent">
