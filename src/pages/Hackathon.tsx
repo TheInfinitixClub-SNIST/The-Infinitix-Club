@@ -37,8 +37,8 @@ export const HACKATHON = {
   tagline:
     'A 36-hour flagship hackathon where student teams design, build, and ship real projects — with mentors on the floor the whole time.',
   // ISO date-time of the opening ceremony. Set your real date here.
-  startsAt: '2027-01-09T09:00:00+05:30',
-  dateLabel: 'January 9–10, 2027',
+  startsAt: '2027-01-08T09:00:00+05:30',
+  dateLabel: 'January 8–9, 2027',
   venue: 'SNIST',
   durationLabel: '36 Hours',
   // Registration now happens in-site at /register. Fee is per team (INR).
