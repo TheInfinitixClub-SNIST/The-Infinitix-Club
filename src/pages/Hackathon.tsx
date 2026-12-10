@@ -119,8 +119,8 @@ export const HACKATHON = {
     { day: 'Day 2', time: '09:00', title: 'Closing Ceremony & Awards', detail: 'Winners, special mentions, and closing celebrations.' },
   ],
   prizes: [
-    { place: '2nd', title: 'First Runner-up', amount: '₹45,000', perks: ['Cash prize', 'Mentorship credits', 'Certificates'], tier: 'silver' as const },
     { place: '1st', title: 'Grand Champion', amount: '₹75,000', perks: ['Cash prize', 'Internship interviews', 'Cloud credits', 'Feature on our socials'], tier: 'gold' as const },
+    { place: '2nd', title: 'First Runner-up', amount: '₹45,000', perks: ['Cash prize', 'Mentorship credits', 'Certificates'], tier: 'silver' as const },
     { place: '3rd', title: 'Second Runner-up', amount: '₹30,000', perks: ['Cash prize', 'Swag kit', 'Certificates'], tier: 'bronze' as const },
   ],
   rules: [
@@ -666,7 +666,7 @@ export const Hackathon: React.FC = () => {
             initial="hidden"
             whileInView="visible"
             viewport={{ once: true, amount: 0.2 }}
-            className="grid grid-cols-1 md:grid-cols-3 gap-6 items-end"
+            className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch"
           >
             {HACKATHON.prizes.map((p) => {
               const gold = p.tier === 'gold';
@@ -677,7 +677,7 @@ export const Hackathon: React.FC = () => {
                   variants={item}
                   className={`relative flex flex-col rounded-2xl border p-6 sm:p-7 backdrop-blur-md ${
                     gold
-                      ? 'order-first md:order-none md:-mt-6 bg-gradient-to-b from-cyan-500/[0.12] to-purple-500/[0.08] border-cyan-400/40 shadow-[0_12px_50px_rgba(0,242,254,0.18)]'
+                      ? 'bg-gradient-to-b from-cyan-500/[0.12] to-purple-500/[0.08] border-cyan-400/40 shadow-[0_12px_50px_rgba(0,242,254,0.18)]'
                       : 'bg-white/[0.03] border-white/10'
                   }`}
                 >
