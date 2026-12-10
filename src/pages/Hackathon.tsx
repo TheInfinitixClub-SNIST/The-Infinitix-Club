@@ -466,7 +466,7 @@ const HackNav: React.FC = () => (
     <nav className="flex items-center justify-between gap-2 px-4 sm:px-6 py-2.5 rounded-full bg-[#0b0d19]/55 backdrop-blur-xl border border-white/15 shadow-[0_8px_32px_rgba(0,0,0,0.4)]">
       <Link to="/" aria-label="Back to Infinitix home" className="flex items-center gap-2 group shrink-0">
         <ArrowLeft className="w-4 h-4 text-slate-400 group-hover:text-cyan-300 transition-colors" />
-        <SnistLogo showText={false} className="[&_img]:h-7 [&_img]:sm:h-8" />
+        <SnistLogo showText={false} className="[&_img]:h-7 [&_img]:sm:h-8 [&_img]:max-w-[132px] [&_img]:sm:max-w-none" />
       </Link>
       <div className="hidden sm:flex items-center gap-6 lg:gap-8">
         {[
@@ -677,7 +677,7 @@ export const Hackathon: React.FC = () => {
                   variants={item}
                   className={`relative flex flex-col rounded-2xl border p-6 sm:p-7 backdrop-blur-md ${
                     gold
-                      ? 'md:-mt-6 bg-gradient-to-b from-cyan-500/[0.12] to-purple-500/[0.08] border-cyan-400/40 shadow-[0_12px_50px_rgba(0,242,254,0.18)]'
+                      ? 'order-first md:order-none md:-mt-6 bg-gradient-to-b from-cyan-500/[0.12] to-purple-500/[0.08] border-cyan-400/40 shadow-[0_12px_50px_rgba(0,242,254,0.18)]'
                       : 'bg-white/[0.03] border-white/10'
                   }`}
                 >
