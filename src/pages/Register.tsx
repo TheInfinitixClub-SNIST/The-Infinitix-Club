@@ -91,6 +91,7 @@ export const Register: React.FC = () => {
   const [members, setMembers] = useState<Member[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [paying, setPaying] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [regId, setRegId] = useState('');
   const [copied, setCopied] = useState(false);
 
@@ -128,11 +129,31 @@ export const Register: React.FC = () => {
     return Object.keys(e).length === 0;
   };
 
-  const goToPay = () => {
-    if (validate()) {
-      setStep('pay');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+  const goToPay = async () => {
+    if (!validate()) return;
+    // Reject a team name that's already registered (case-insensitive).
+    // ponytail: real guarantee is a unique index on lower(team_name); this
+    // read-check is the client-side guard. If the table is absent/unreachable
+    // the lookup is skipped so the demo still completes.
+    setChecking(true);
+    try {
+      const { data, error } = await supabase
+        .from('registrations')
+        .select('id')
+        .ilike('team_name', teamName.trim())
+        .limit(1);
+      if (!error && data && data.length > 0) {
+        setErrors((prev) => ({ ...prev, teamName: 'That team name is already taken — pick another.' }));
+        setChecking(false);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+    } catch {
+      /* table absent / unreachable — don't block registration */
     }
+    setChecking(false);
+    setStep('pay');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const persist = async (id: string) => {
@@ -356,9 +377,10 @@ export const Register: React.FC = () => {
 
                 <button
                   onClick={goToPay}
-                  className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[#00f2fe] to-[#8a2be2] text-slate-950 font-bold text-sm hover:-translate-y-0.5 transition-transform duration-300"
+                  disabled={checking}
+                  className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[#00f2fe] to-[#8a2be2] text-slate-950 font-bold text-sm hover:-translate-y-0.5 transition-transform duration-300 disabled:opacity-60 disabled:translate-y-0"
                 >
-                  Continue to payment <ArrowRight className="w-4 h-4" />
+                  {checking ? 'Checking team name…' : <>Continue to payment <ArrowRight className="w-4 h-4" /></>}
                 </button>
               </div>
             </motion.div>
