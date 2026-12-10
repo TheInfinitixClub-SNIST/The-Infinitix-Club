@@ -231,7 +231,7 @@ export const Register: React.FC = () => {
             <ArrowLeft className="w-4 h-4 text-slate-400 group-hover:text-cyan-300 transition-colors" />
             <SnistLogo showText={false} className="[&_img]:h-7" />
           </Link>
-          <span className="text-xs font-semibold text-slate-300">INFINITHON {HACKATHON.edition} · Registration</span>
+          <span className="text-xs font-semibold text-slate-300">HACK-INFI {HACKATHON.edition} · Registration</span>
         </nav>
       </header>
 
@@ -477,7 +477,7 @@ export const Register: React.FC = () => {
               </p>
               <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
                 <Link to="/hackathon" className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white/[0.04] border border-white/10 text-sm font-semibold text-slate-200 hover:text-white hover:border-white/25 transition-all">
-                  <ArrowLeft className="w-4 h-4" /> Back to INFINITHON
+                  <ArrowLeft className="w-4 h-4" /> Back to HACK-INFI
                 </Link>
               </div>
             </motion.div>
