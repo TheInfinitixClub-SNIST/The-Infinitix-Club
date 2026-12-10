@@ -116,6 +116,7 @@ export const Register: React.FC = () => {
     if (!branch.trim()) e.branch = 'Branch is required';
     if (!year) e.year = 'Select your year';
     if (!psId) e.psId = 'Pick a problem statement';
+    if (members.length < 1) e.teamMin = 'HACK-INFI teams are 2 to 3 — add at least one teammate.';
     if (isWildcard) {
       if (!ideaTitle.trim()) e.ideaTitle = 'Give your idea a title';
       if (!ideaDesc.trim()) e.ideaDesc = 'Describe your idea';
@@ -340,7 +341,7 @@ export const Register: React.FC = () => {
                     </span>
                   </div>
                   <p className="text-xs text-slate-500 mb-3">
-                    1 to {HACKATHON.teamSizeMax} members including you. Add every teammate’s name, roll number, and email.
+                    2 to {HACKATHON.teamSizeMax} members including you. Add every teammate’s name, roll number, and email.
                   </p>
                   <div className="space-y-3">
                     {members.map((m, i) => (
@@ -371,7 +372,11 @@ export const Register: React.FC = () => {
                       <Plus className="w-3.5 h-3.5" />
                       {members.length >= HACKATHON.teamSizeMax - 1 ? `Max ${HACKATHON.teamSizeMax} members reached` : 'Add a teammate'}
                     </button>
-                    {members.length === 0 && <p className="text-xs text-slate-500">Flying solo is fine — just you (1 member) also works.</p>}
+                    {errors.teamMin ? (
+                      <p className="text-xs text-rose-400">{errors.teamMin}</p>
+                    ) : members.length === 0 ? (
+                      <p className="text-xs text-slate-500">Teams are 2 to 3 — add at least one teammate.</p>
+                    ) : null}
                   </div>
                 </div>
 

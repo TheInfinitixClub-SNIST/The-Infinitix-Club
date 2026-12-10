@@ -36,18 +36,18 @@ export const HACKATHON = {
   tagline:
     'A 24-hour flagship hackathon where student teams design, build, and ship real projects — with mentors on the floor the whole time.',
   // ISO date-time of the opening ceremony. Set your real date here.
-  startsAt: '2027-01-08T09:00:00+05:30',
-  dateLabel: 'January 8–9, 2027',
-  venue: 'SNIST',
+  startsAt: '2027-01-09T09:00:00+05:30',
+  dateLabel: 'January 9–10, 2027',
+  venue: 'SNIST Campus',
   durationLabel: '24 Hours',
   // Registration now happens in-site at /register. Fee is per team (INR).
   fee: 199,
-  teamSizeMax: 4,
+  teamSizeMax: 3,
   stats: [
     { value: '24', unit: 'hrs', label: 'Non-stop build time' },
-    { value: '₹1L+', unit: '', label: 'Total prize pool' },
-    { value: '50+', unit: '', label: 'Competing teams' },
-    { value: '5', unit: '', label: 'Problem tracks' },
+    { value: '₹1.5L', unit: '', label: 'Total prize pool' },
+    { value: '100+', unit: '', label: 'Competing teams' },
+    { value: '6', unit: '', label: 'Problem tracks' },
   ],
   tracks: [
     {
@@ -119,27 +119,27 @@ export const HACKATHON = {
     { day: 'Day 2', time: '09:00', title: 'Closing Ceremony & Awards', detail: 'Winners, special mentions, and closing celebrations.' },
   ],
   prizes: [
-    { place: '2nd', title: 'First Runner-up', amount: '₹30,000', perks: ['Cash prize', 'Mentorship credits', 'Certificates'], tier: 'silver' as const },
-    { place: '1st', title: 'Grand Champion', amount: '₹50,000', perks: ['Cash prize', 'Internship interviews', 'Cloud credits', 'Feature on our socials'], tier: 'gold' as const },
-    { place: '3rd', title: 'Second Runner-up', amount: '₹20,000', perks: ['Cash prize', 'Swag kit', 'Certificates'], tier: 'bronze' as const },
+    { place: '2nd', title: 'First Runner-up', amount: '₹45,000', perks: ['Cash prize', 'Mentorship credits', 'Certificates'], tier: 'silver' as const },
+    { place: '1st', title: 'Grand Champion', amount: '₹75,000', perks: ['Cash prize', 'Internship interviews', 'Cloud credits', 'Feature on our socials'], tier: 'gold' as const },
+    { place: '3rd', title: 'Second Runner-up', amount: '₹30,000', perks: ['Cash prize', 'Swag kit', 'Certificates'], tier: 'bronze' as const },
   ],
   rules: [
-    'Teams of 2 to 4 members. Solo entries allowed but not recommended.',
-    'Open to all SNIST undergraduates across branches and years.',
+    'Teams of 2 to 3 members.',
+    'Open to B.Tech students; inter-college teams are welcome.',
     'All code must be written during the event. Pre-built libraries and APIs are fair game; pre-built solutions are not.',
     'Use any stack, model, or cloud. Bring your own API keys where needed.',
     'Code goes to a public (or judge-accessible) repo at freeze time.',
     'Judging: problem fit, technical depth, working demo, and originality.',
   ],
   faqs: [
-    { q: 'Who can participate?', a: 'Any undergraduate student at SNIST, from any branch or year. You do not need to be an AI expert — curiosity and willingness to build are enough.' },
-    { q: 'Do I need a team before registering?', a: 'No. You can register solo and we will run a team-matching session at the start. Teams are 2–4 people.' },
-    { q: 'Is there a registration fee?', a: 'No. HACK-INFI is free for all SNIST students.' },
+    { q: 'Who can participate?', a: 'Any B.Tech student — from SNIST or another college, since HACK-INFI is inter-college. You do not need to be an AI expert — curiosity and willingness to build are enough.' },
+    { q: 'Do I need a team before registering?', a: 'Teams are 2 to 3 people. If you do not have a full team yet, register and we will help with team-matching at the start.' },
+    { q: 'Is there a registration fee?', a: 'No. HACK-INFI is free for all participants.' },
     { q: 'What should I bring?', a: 'Your laptop, charger, student ID, and any hardware your idea needs. Food, Wi-Fi, and workspace are provided.' },
     { q: 'Do I need prior AI experience?', a: 'Not at all. We have a beginner-friendly track and mentors on the floor the entire time. Many winners started as first-timers.' },
     { q: 'Will there be food and rest areas?', a: 'Yes — meals, snacks, caffeine, and a quiet rest zone are available across the full 24 hours.' },
   ],
-  contactEmail: 'theinfinitixclub@gmail.com',
+  contactEmail: 'hackinfi@gmail.com',
 };
 
 /* --- shared motion variants (matched to the rest of the site) --- */
