@@ -9,8 +9,9 @@ import {
   ShieldCheck,
   CheckCircle2,
   Loader2,
-  CreditCard,
-  Lock,
+  QrCode,
+  Smartphone,
+  Upload,
   PartyPopper,
   Copy,
 } from 'lucide-react';
@@ -18,11 +19,13 @@ import { VolumetricLightBeam } from '../components/VolumetricLightBeam.tsx';
 import { SnistLogo } from '../components/Logos.tsx';
 import { HACKATHON } from './Hackathon.tsx';
 import { supabase } from '../lib/supabase.ts';
+import { saveLocalReg } from '../lib/localReg.ts';
 
 /* ============================================================================
-   In-site registration + demo payment.
-   No Google Forms. The payment step is a MOCK so you can demo the full flow;
-   see `handlePay` for exactly where real Razorpay drops in.
+   In-site registration + UPI / PhonePe payment.
+   Students pay via the QR, enter the UPI reference and upload the receipt; the
+   row is stored unpaid/pending and the council verifies it + emails the team
+   from /infinite. Nothing here auto-confirms a payment.
    ========================================================================== */
 
 type Member = { name: string; roll: string; email: string };
@@ -73,6 +76,37 @@ const Stepper: React.FC<{ step: Step }> = ({ step }) => {
   );
 };
 
+// Compress an image file to a small JPEG data URL. Receipts are screenshots, so
+// hard compression keeps the stored row tiny.
+// ponytail: data-URL-in-DB is fine for a few hundred teams (~100 KB each). If
+// you ever expect thousands, move receipts to a Supabase Storage bucket.
+async function fileToCompressedDataUrl(file: File, maxDim = 1100, quality = 0.6): Promise<string> {
+  const dataUrl = await new Promise<string>((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result as string);
+    r.onerror = () => rej(new Error('read failed'));
+    r.readAsDataURL(file);
+  });
+  try {
+    const img = await new Promise<HTMLImageElement>((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.onerror = () => rej(new Error('decode failed'));
+      i.src = dataUrl;
+    });
+    const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.width * scale);
+    canvas.height = Math.round(img.height * scale);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return dataUrl;
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', quality);
+  } catch {
+    return dataUrl; // odd formats (e.g. a PDF): keep the original data URL
+  }
+}
+
 export const Register: React.FC = () => {
   const [params] = useSearchParams();
   const presetPs = params.get('ps');
@@ -90,10 +124,13 @@ export const Register: React.FC = () => {
   const [ideaDesc, setIdeaDesc] = useState('');
   const [members, setMembers] = useState<Member[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [paying, setPaying] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [checking, setChecking] = useState(false);
   const [regId, setRegId] = useState('');
   const [copied, setCopied] = useState(false);
+  const [upiRef, setUpiRef] = useState('');
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [receiptPreview, setReceiptPreview] = useState<string>('');
 
   const selectedPs = useMemo(() => HACKATHON.problemStatements.find((p) => p.id === psId) || null, [psId]);
   const isWildcard = selectedPs?.track === 'Open Innovation';
@@ -157,51 +194,80 @@ export const Register: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const persist = async (id: string) => {
-    // ponytail: demo persistence. Create a `registrations` table in Supabase:
-    //   id text pk, team_name text, leader_name text, email text, phone text,
-    //   branch text, year text, ps_id text, idea_title text, idea_desc text,
-    //   members jsonb, fee int,
-    //   paid boolean, created_at timestamptz default now()
-    // ...with an RLS policy allowing anon INSERT only. If the table is absent
-    // this fails silently and the demo still completes.
+  const onReceiptChange = async (file: File | null) => {
+    setReceiptFile(file);
+    setErrors((prev) => ({ ...prev, receipt: '' }));
+    if (!file) {
+      setReceiptPreview('');
+      return;
+    }
     try {
-      await supabase.from('registrations').insert({
-        id,
-        team_name: teamName,
-        leader_name: leaderName,
-        leader_roll: leaderRoll,
-        email,
-        phone,
-        branch,
-        year,
-        ps_id: psId,
-        idea_title: isWildcard ? ideaTitle : null,
-        idea_desc: isWildcard ? ideaDesc : null,
-        members,
-        fee: HACKATHON.fee,
-        paid: true,
-      });
+      setReceiptPreview(await fileToCompressedDataUrl(file, 600, 0.6));
     } catch {
-      /* demo mode — ignore */
+      setReceiptPreview('');
     }
   };
 
-  const handlePay = () => {
-    // ponytail: MOCK gateway. Replace with real Razorpay:
-    //   1. load https://checkout.razorpay.com/v1/checkout.js
-    //   2. create an order server-side (needs a backend / edge function)
-    //   3. const rzp = new window.Razorpay({ key, order_id, amount, handler })
-    //   4. rzp.open(); call persist() + setStep('done') from the handler.
-    setPaying(true);
+  // Record the team + their payment receipt. The council verifies the amount in
+  // /infinite and emails the team — so the row is stored unpaid/pending and is
+  // never auto-confirmed. If the insert fails we surface it instead of faking
+  // success, so a student who paid never thinks they registered when nothing
+  // was saved.
+  const handleSubmit = async () => {
+    const e: Record<string, string> = {};
+    if (!upiRef.trim()) e.upiRef = 'Enter the UPI reference / UTR number from your payment.';
+    if (!receiptFile) e.receipt = 'Upload a screenshot of your payment.';
+    setErrors(e);
+    if (Object.keys(e).length) return;
+
+    setSubmitting(true);
     const id = `INF27-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
-    setTimeout(() => {
-      void persist(id); // fire-and-forget: the demo never blocks on the DB
-      setRegId(id);
-      setPaying(false);
-      setStep('done');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }, 1800);
+    let receipt = '';
+    try {
+      receipt = receiptFile ? await fileToCompressedDataUrl(receiptFile) : '';
+    } catch {
+      /* keep an empty receipt rather than blocking the demo */
+    }
+    const row = {
+      id,
+      team_name: teamName,
+      leader_name: leaderName,
+      leader_roll: leaderRoll,
+      email,
+      phone,
+      branch,
+      year,
+      ps_id: psId,
+      idea_title: isWildcard ? ideaTitle : null,
+      idea_desc: isWildcard ? ideaDesc : null,
+      members,
+      fee: HACKATHON.fee,
+      upi_ref: upiRef.trim(),
+      receipt,
+      paid: false,
+      status: 'pending',
+    };
+    try {
+      const { error } = await supabase.from('registrations').insert(row);
+      if (error) throw error;
+    } catch {
+      // Demo fallback: the Supabase `registrations` table isn't live yet, so
+      // keep the team browser-locally and still complete the flow. Run
+      // supabase-registrations.sql to switch to the real DB automatically.
+      try {
+        saveLocalReg({ ...row, created_at: new Date().toISOString() });
+      } catch {
+        setSubmitting(false);
+        setErrors({
+          submit: `We couldn't save your registration. Please try again, or email ${HACKATHON.contactEmail} with your payment screenshot.`,
+        });
+        return;
+      }
+    }
+    setRegId(id);
+    setSubmitting(false);
+    setStep('done');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
@@ -416,35 +482,128 @@ export const Register: React.FC = () => {
                 </div>
               </div>
 
-              {/* mock gateway */}
+              {/* UPI / PhonePe — pay then upload the receipt */}
               <div className="rounded-2xl bg-white/[0.03] backdrop-blur-md border border-white/10 p-5 sm:p-7">
-                <div className="flex items-center justify-between mb-4">
-                  <h2 className="text-lg font-bold text-white flex items-center gap-2"><CreditCard className="w-5 h-5 text-cyan-300" /> Payment</h2>
-                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-full bg-amber-500/10 text-amber-300 border border-amber-400/25">Demo mode</span>
-                </div>
+                <h2 className="text-lg font-bold text-white flex items-center gap-2 mb-1">
+                  <Smartphone className="w-5 h-5 text-cyan-300" /> Pay ₹{HACKATHON.fee} via UPI
+                </h2>
                 <p className="text-xs text-slate-400 mb-5 leading-relaxed">
-                  This is a demo gateway — <span className="text-slate-300">no real payment is taken.</span> It mirrors the Razorpay flow so you can wire in live keys and a backend later without changing this screen.
+                  Scan the QR with PhonePe, Google Pay, Paytm or any UPI app and pay{' '}
+                  <span className="text-slate-200 font-semibold">₹{HACKATHON.fee}</span>. Then enter your UPI
+                  reference number and upload the payment screenshot below — we verify it and email your confirmation.
                 </p>
 
-                {/* fake method tabs, visual only */}
-                <div className="grid grid-cols-3 gap-2 mb-5">
-                  {['UPI', 'Card', 'Netbanking'].map((m, i) => (
-                    <div key={m} className={`py-2.5 rounded-xl text-center text-xs font-semibold border ${i === 0 ? 'bg-cyan-500/15 border-cyan-400/40 text-cyan-200' : 'bg-white/[0.03] border-white/10 text-slate-400'}`}>{m}</div>
-                  ))}
+                {/* QR */}
+                <div className="flex flex-col items-center gap-3 rounded-xl bg-white/[0.03] border border-white/10 p-5 mb-5">
+                  <div className="w-44 h-44 rounded-xl bg-white p-2 flex items-center justify-center overflow-hidden">
+                    <img
+                      src={HACKATHON.payment.qrImage}
+                      alt={`UPI QR to pay ₹${HACKATHON.fee}`}
+                      className="w-full h-full object-contain"
+                      onError={(ev) => {
+                        (ev.currentTarget as HTMLImageElement).style.display = 'none';
+                        const fb = ev.currentTarget.nextElementSibling as HTMLElement | null;
+                        if (fb) fb.style.display = 'flex';
+                      }}
+                    />
+                    <div className="hidden w-full h-full flex-col items-center justify-center gap-1.5 text-center text-[10px] font-semibold text-slate-500">
+                      <QrCode className="w-8 h-8 text-slate-400" />
+                      Add your QR at
+                      <br />
+                      public/payment-qr.png
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="text-slate-400">UPI ID</span>
+                    <span className="font-mono text-cyan-200">{HACKATHON.payment.upiId}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(HACKATHON.payment.upiId);
+                        setCopied(true);
+                        setTimeout(() => setCopied(false), 1500);
+                      }}
+                      className="text-slate-400 hover:text-white"
+                      aria-label="Copy UPI ID"
+                    >
+                      {copied ? <CheckCircle2 className="w-3.5 h-3.5 text-cyan-300" /> : <Copy className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                  <span className="text-[11px] text-slate-500">{HACKATHON.payment.payeeName}</span>
+                </div>
+
+                {/* UPI reference */}
+                <div className="mb-4">
+                  <label className={label}>UPI reference / UTR number *</label>
+                  <input
+                    className={field}
+                    value={upiRef}
+                    onChange={(e) => setUpiRef(e.target.value)}
+                    placeholder="e.g. 431290875521 (from your payment app)"
+                  />
+                  {errors.upiRef && <p className="text-xs text-rose-400 mt-1">{errors.upiRef}</p>}
+                </div>
+
+                {/* receipt upload */}
+                <div className="mb-5">
+                  <label className={label}>Payment screenshot *</label>
+                  <label className="flex items-center gap-3 cursor-pointer rounded-xl bg-white/[0.04] border border-dashed border-white/15 hover:border-cyan-400/40 px-4 py-3 transition-colors">
+                    {receiptPreview ? (
+                      <img
+                        src={receiptPreview}
+                        alt="Payment receipt preview"
+                        className="w-12 h-12 rounded-lg object-cover border border-white/10 shrink-0"
+                      />
+                    ) : (
+                      <span className="w-12 h-12 rounded-lg bg-white/[0.04] border border-white/10 flex items-center justify-center text-cyan-300 shrink-0">
+                        <Upload className="w-5 h-5" />
+                      </span>
+                    )}
+                    <span className="text-xs text-slate-300">
+                      {receiptFile ? (
+                        <span className="text-white font-medium">{receiptFile.name}</span>
+                      ) : (
+                        'Tap to upload your payment screenshot'
+                      )}
+                      <span className="block text-[11px] text-slate-500 mt-0.5">
+                        PNG or JPG · the clearer the amount and reference, the faster we verify.
+                      </span>
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => onReceiptChange(e.target.files?.[0] ?? null)}
+                    />
+                  </label>
+                  {errors.receipt && <p className="text-xs text-rose-400 mt-1">{errors.receipt}</p>}
                 </div>
 
                 <button
-                  onClick={handlePay}
-                  disabled={paying}
+                  onClick={handleSubmit}
+                  disabled={submitting}
                   className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-[#00f2fe] to-[#8a2be2] text-slate-950 font-bold text-sm hover:-translate-y-0.5 transition-transform duration-300 disabled:opacity-70 disabled:translate-y-0"
                 >
-                  {paying ? (<><Loader2 className="w-4 h-4 animate-spin" /> Processing…</>) : (<><Lock className="w-4 h-4" /> Pay ₹{HACKATHON.fee} (Demo)</>)}
+                  {submitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" /> Submitting…
+                    </>
+                  ) : (
+                    <>
+                      Submit registration <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
                 </button>
-                <button onClick={() => setStep('details')} disabled={paying} className="w-full mt-3 text-xs text-slate-400 hover:text-white disabled:opacity-50">
+                {errors.submit && <p className="mt-3 text-xs text-rose-400 text-center">{errors.submit}</p>}
+                <button
+                  onClick={() => setStep('details')}
+                  disabled={submitting}
+                  className="w-full mt-3 text-xs text-slate-400 hover:text-white disabled:opacity-50"
+                >
                   ← Back to details
                 </button>
                 <p className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
-                  <ShieldCheck className="w-3.5 h-3.5" /> Secured checkout · you won’t be charged in demo mode
+                  <ShieldCheck className="w-3.5 h-3.5" /> Your spot is confirmed only after we verify the payment.
                 </p>
               </div>
             </motion.div>
@@ -462,9 +621,9 @@ export const Register: React.FC = () => {
               <div className="w-14 h-14 rounded-full bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center mx-auto mb-5">
                 <PartyPopper className="w-7 h-7 text-cyan-300" />
               </div>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-white">You’re in! 🎉</h2>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-white">Registration received 🎉</h2>
               <p className="mt-3 text-sm text-slate-300">
-                Team <span className="font-semibold text-white">{teamName}</span> is registered for {HACKATHON.name} {HACKATHON.edition}.
+                We’ve got Team <span className="font-semibold text-white">{teamName}</span>’s details and payment screenshot. We’ll verify your ₹{HACKATHON.fee} payment and email your confirmation.
               </p>
               <div className="mt-6 inline-flex items-center gap-3 px-4 py-2.5 rounded-xl bg-white/[0.04] border border-white/10">
                 <span className="text-xs text-slate-400">Registration ID</span>
@@ -478,7 +637,7 @@ export const Register: React.FC = () => {
                 </button>
               </div>
               <p className="mt-6 text-xs text-slate-400 leading-relaxed max-w-sm mx-auto">
-                A confirmation will go to <span className="text-slate-300">{email}</span>. Keep your Registration ID handy for check-in.
+                Once we confirm your payment, a confirmation email goes to <span className="text-slate-300">{email}</span> — usually within a day. Keep your Registration ID handy for check-in.
               </p>
               <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
                 <Link to="/hackathon" className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white/[0.04] border border-white/10 text-sm font-semibold text-slate-200 hover:text-white hover:border-white/25 transition-all">

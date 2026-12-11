@@ -38,6 +38,29 @@ import {
   EventCategory,
 } from '../lib/supabase';
 import { seedInitialData } from '../lib/seed';
+import { loadLocalRegs, updateLocalReg } from '../lib/localReg';
+
+interface Registration {
+  id: string;
+  team_name: string;
+  leader_name: string;
+  leader_roll?: string | null;
+  email: string;
+  phone: string;
+  branch?: string | null;
+  year?: string | null;
+  ps_id?: string | null;
+  idea_title?: string | null;
+  idea_desc?: string | null;
+  members?: { name: string; roll: string; email: string }[] | null;
+  fee?: number | null;
+  upi_ref?: string | null;
+  receipt?: string | null;
+  paid?: boolean | null;
+  status?: string | null;
+  created_at?: string;
+  _local?: boolean; // true = browser-local demo row (Supabase table not live yet)
+}
 
 export const AdminPortal: React.FC = () => {
   const [session, setSession] = useState<any>(null);
@@ -52,7 +75,7 @@ export const AdminPortal: React.FC = () => {
   const [isSubmittingAuth, setIsSubmittingAuth] = useState(false);
 
   // Admin Dashboard State
-  const [activeTab, setActiveTab] = useState<'team' | 'events' | 'slides'>('team');
+  const [activeTab, setActiveTab] = useState<'team' | 'events' | 'slides' | 'registrations'>('team');
 
   // Team state
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
@@ -80,6 +103,13 @@ export const AdminPortal: React.FC = () => {
   const [editingSlide, setEditingSlide] = useState<Partial<HeroSlide> | null>(null);
   const [isSlideModalOpen, setIsSlideModalOpen] = useState(false);
   const [slideToDelete, setSlideToDelete] = useState<HeroSlide | null>(null);
+
+  // Registrations state
+  const [registrations, setRegistrations] = useState<Registration[]>([]);
+  const [isRegLoading, setIsRegLoading] = useState(false);
+  const [regSearch, setRegSearch] = useState('');
+  const [regStatusFilter, setRegStatusFilter] = useState<'all' | 'pending' | 'verified'>('all');
+  const [viewingReceipt, setViewingReceipt] = useState<string | null>(null);
 
   // Action status toast
   const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -199,12 +229,63 @@ export const AdminPortal: React.FC = () => {
     }
   };
 
+  // Fetch registrations
+  const fetchRegistrations = async () => {
+    setIsRegLoading(true);
+    let remote: Registration[] = [];
+    try {
+      const { data, error } = await supabase
+        .from('registrations')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      remote = (data || []) as Registration[];
+    } catch (err: any) {
+      // Table not set up yet → demo mode: fall back to browser-local rows only.
+      console.warn('registrations table unavailable, using local demo store:', err?.message);
+    }
+    const local = loadLocalRegs()
+      .filter((l) => !remote.some((r) => r.id === l.id))
+      .map((l) => ({ ...(l as Registration), _local: true }));
+    setRegistrations([...local, ...remote]);
+    setIsRegLoading(false);
+  };
+
+  const handleVerifyReg = async (reg: Registration, verified: boolean) => {
+    const patch = { paid: verified, status: verified ? 'verified' : 'pending' };
+    if (reg._local) {
+      updateLocalReg(reg.id, patch);
+      showToast(verified ? `Marked ${reg.team_name} as paid (demo)` : `Reverted ${reg.team_name} to pending`);
+      fetchRegistrations();
+      return;
+    }
+    try {
+      const { error } = await supabase.from('registrations').update(patch).eq('id', reg.id);
+      if (error) throw error;
+      showToast(verified ? `Marked ${reg.team_name} as paid` : `Reverted ${reg.team_name} to pending`);
+      fetchRegistrations();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to update registration', 'error');
+    }
+  };
+
+  const mailtoConfirm = (reg: Registration) => {
+    const subject = `HACK-INFI — Registration confirmed for ${reg.team_name}`;
+    const body =
+      `Hi ${reg.leader_name},\n\n` +
+      `Your team "${reg.team_name}" is confirmed for HACK-INFI — we've verified your payment.\n\n` +
+      `Registration ID: ${reg.id}\n\n` +
+      `Keep this ID handy for check-in. See you there!\n\n— The Infinitix Club`;
+    return `mailto:${reg.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  };
+
   // Load data when authenticated
   useEffect(() => {
     if (session) {
       fetchTeam();
       fetchEvents();
       fetchSlides();
+      fetchRegistrations();
     }
   }, [session]);
 
@@ -686,6 +767,18 @@ export const AdminPortal: React.FC = () => {
     );
   });
 
+  const filteredRegistrations = registrations.filter((r) => {
+    const matchesStatus =
+      regStatusFilter === 'all' || (regStatusFilter === 'verified' ? !!r.paid : !r.paid);
+    const q = regSearch.toLowerCase();
+    const matchesSearch =
+      !q ||
+      r.team_name.toLowerCase().includes(q) ||
+      r.leader_name.toLowerCase().includes(q) ||
+      r.email.toLowerCase().includes(q);
+    return matchesStatus && matchesSearch;
+  });
+
   return (
     <div className="min-h-screen bg-[#0b0d19] text-slate-100 selection:bg-cyan-500/30 selection:text-cyan-200">
       {/* Toast Notification */}
@@ -876,6 +969,18 @@ export const AdminPortal: React.FC = () => {
               <ImageIcon className="w-4 h-4" />
               <span>Hero Slides ({slides.length})</span>
             </button>
+
+            <button
+              onClick={() => setActiveTab('registrations')}
+              className={`flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeTab === 'registrations'
+                  ? 'bg-gradient-to-r from-cyan-500/20 to-purple-500/20 text-cyan-300 border border-cyan-400/40 shadow-[0_0_15px_rgba(0,242,254,0.2)]'
+                  : 'text-slate-400 hover:text-white border border-transparent'
+              }`}
+            >
+              <Ticket className="w-4 h-4" />
+              <span>Registrations ({registrations.length})</span>
+            </button>
           </div>
 
           <div className="flex items-center gap-3">
@@ -895,13 +1000,21 @@ export const AdminPortal: React.FC = () => {
                 <Plus className="w-4 h-4" />
                 <span>Add Event</span>
               </button>
-            ) : (
+            ) : activeTab === 'slides' ? (
               <button
                 onClick={handleOpenAddSlide}
                 className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-[#8a2be2] hover:from-cyan-400 hover:to-purple-500 text-white font-bold text-xs tracking-wide shadow-[0_0_20px_rgba(0,242,254,0.3)] transition-all cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add Hero Slide</span>
+              </button>
+            ) : (
+              <button
+                onClick={fetchRegistrations}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.05] hover:bg-cyan-500/15 border border-white/10 hover:border-cyan-400/40 text-slate-200 font-bold text-xs tracking-wide transition-all cursor-pointer"
+              >
+                <RefreshCw className="w-4 h-4" />
+                <span>Refresh</span>
               </button>
             )}
           </div>
@@ -1329,7 +1442,161 @@ export const AdminPortal: React.FC = () => {
             )}
           </div>
         )}
+        {/* =========================================================================
+            TAB 4: HACK-INFI REGISTRATIONS
+           ========================================================================= */}
+        {activeTab === 'registrations' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row gap-4 justify-between">
+              <div className="flex items-center gap-2">
+                {(['all', 'pending', 'verified'] as const).map((s) => (
+                  <button
+                    key={s}
+                    onClick={() => setRegStatusFilter(s)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold capitalize transition-all cursor-pointer ${
+                      regStatusFilter === s
+                        ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 shadow-sm'
+                        : 'bg-white/[0.03] text-slate-400 hover:text-white border border-white/10'
+                    }`}
+                  >
+                    {s}
+                    {s !== 'all' && (
+                      <span className="ml-1.5 text-slate-500">
+                        {registrations.filter((r) => (s === 'verified' ? r.paid : !r.paid)).length}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative w-full sm:w-64">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Search team, leader, email..."
+                  value={regSearch}
+                  onChange={(e) => setRegSearch(e.target.value)}
+                  className="w-full pl-9 pr-4 py-2 rounded-xl bg-white/[0.04] border border-white/15 focus:border-cyan-400 text-white text-xs outline-none transition-all placeholder:text-slate-500"
+                />
+              </div>
+            </div>
+
+            {isRegLoading ? (
+              <div className="py-12 text-center text-cyan-400 flex items-center justify-center gap-2">
+                <RefreshCw className="w-5 h-5 animate-spin" />
+                <span className="text-xs">Fetching registrations from Supabase...</span>
+              </div>
+            ) : filteredRegistrations.length === 0 ? (
+              <div className="py-16 text-center rounded-3xl bg-white/[0.02] border border-white/10">
+                <Ticket className="w-10 h-10 text-slate-500 mx-auto mb-2" />
+                <p className="text-sm font-semibold text-white">No registrations yet</p>
+                <p className="text-xs text-slate-400 mt-1">
+                  Teams that register and upload a payment receipt show up here for you to verify.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {filteredRegistrations.map((reg) => (
+                  <div
+                    key={reg.id}
+                    className="flex flex-col lg:flex-row lg:items-center gap-4 p-4 rounded-2xl bg-white/[0.03] border border-white/10 hover:border-cyan-400/30 transition-all"
+                  >
+                    {/* receipt thumbnail */}
+                    <button
+                      onClick={() => reg.receipt && setViewingReceipt(reg.receipt)}
+                      className="shrink-0 w-16 h-16 rounded-xl overflow-hidden bg-slate-900 border border-white/10 flex items-center justify-center cursor-zoom-in"
+                      aria-label="View payment receipt"
+                    >
+                      {reg.receipt ? (
+                        <img src={reg.receipt} alt="Receipt" className="w-full h-full object-cover" />
+                      ) : (
+                        <ImageIcon className="w-5 h-5 text-slate-600" />
+                      )}
+                    </button>
+
+                    {/* details */}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h4 className="font-bold text-white text-sm truncate">{reg.team_name}</h4>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                            reg.paid
+                              ? 'bg-emerald-500/10 text-emerald-300 border-emerald-400/30'
+                              : 'bg-amber-500/10 text-amber-300 border-amber-400/30'
+                          }`}
+                        >
+                          {reg.paid ? 'Verified' : 'Pending'}
+                        </span>
+                        {reg._local && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border bg-white/[0.05] text-slate-400 border-white/15">
+                            demo
+                          </span>
+                        )}
+                        <span className="font-mono text-[11px] text-slate-500">{reg.id}</span>
+                      </div>
+                      <p className="text-xs text-slate-300 mt-1 truncate">
+                        {reg.leader_name} · {reg.email} · {reg.phone}
+                      </p>
+                      <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                        {reg.ps_id ? `${reg.ps_id} · ` : ''}
+                        {(reg.members?.length ?? 0) + 1} members · ₹{reg.fee ?? ''}
+                        {reg.upi_ref ? ` · UTR ${reg.upi_ref}` : ''}
+                      </p>
+                    </div>
+
+                    {/* actions */}
+                    <div className="flex items-center gap-2 shrink-0">
+                      <a
+                        href={mailtoConfirm(reg)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.05] hover:bg-cyan-500/15 border border-white/10 hover:border-cyan-400/40 text-xs font-semibold text-slate-200 hover:text-cyan-200 transition-all"
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Email team</span>
+                      </a>
+                      {reg.paid ? (
+                        <button
+                          onClick={() => handleVerifyReg(reg, false)}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.05] hover:bg-amber-500/15 border border-white/10 hover:border-amber-400/40 text-xs font-semibold text-slate-200 hover:text-amber-200 transition-all"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">Revert</span>
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleVerifyReg(reg, true)}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-[#8a2be2] text-white text-xs font-bold shadow-[0_0_15px_rgba(0,242,254,0.25)] transition-all"
+                        >
+                          <CheckCircle className="w-3.5 h-3.5" />
+                          <span>Verify paid</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </main>
+
+      {/* Receipt lightbox */}
+      <AnimatePresence>
+        {viewingReceipt && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setViewingReceipt(null)}
+            className="fixed inset-0 z-[60] flex items-center justify-center p-6 bg-black/85 backdrop-blur-md cursor-zoom-out"
+          >
+            <img
+              src={viewingReceipt}
+              alt="Payment receipt"
+              className="max-w-full max-h-full rounded-xl border border-white/15 shadow-2xl"
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* =========================================================================
           MODAL: ADD / EDIT TEAM MEMBER (With Live Avatar Preview)

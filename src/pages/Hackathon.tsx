@@ -21,6 +21,8 @@ import {
   Flag,
   Award,
   Medal,
+  Users,
+  Layers,
 } from 'lucide-react';
 import { VolumetricLightBeam } from '../components/VolumetricLightBeam.tsx';
 import { SnistLogo } from '../components/Logos.tsx';
@@ -43,11 +45,20 @@ export const HACKATHON = {
   // Registration now happens in-site at /register. Fee is per team (INR).
   fee: 199,
   teamSizeMax: 3,
+  // UPI / PhonePe manual payment. Students scan the QR and pay the fee in
+  // /register, then upload the receipt. The council verifies it in /infinite
+  // and mails the team. Replace these with your real details and drop your
+  // PhonePe QR image at public/payment-qr.png.
+  payment: {
+    upiId: 'REPLACE-WITH-YOUR-UPI-ID@upi',
+    payeeName: 'The Infinitix Club',
+    qrImage: '/payment-qr.png',
+  },
   stats: [
-    { value: '24', unit: 'hrs', label: 'Non-stop build time' },
-    { value: '₹1.5L', unit: '', label: 'Total prize pool' },
-    { value: '100+', unit: '', label: 'Competing teams' },
-    { value: '6', unit: '', label: 'Problem tracks' },
+    { icon: Clock, value: '24', unit: 'hrs', label: 'Non-stop build time' },
+    { icon: Trophy, value: '₹1.5L', unit: '', label: 'Total prize pool' },
+    { icon: Users, value: '100+', unit: '', label: 'Competing teams' },
+    { icon: Layers, value: '6', unit: '', label: 'Problem tracks' },
   ],
   tracks: [
     {
@@ -134,10 +145,15 @@ export const HACKATHON = {
   faqs: [
     { q: 'Who can participate?', a: 'Any B.Tech student — from SNIST or another college, since HACK-INFI is inter-college. You do not need to be an AI expert — curiosity and willingness to build are enough.' },
     { q: 'Do I need a team before registering?', a: 'Teams are 2 to 3 people. If you do not have a full team yet, register and we will help with team-matching at the start.' },
-    { q: 'Is there a registration fee?', a: 'No. HACK-INFI is free for all participants.' },
+    { q: 'Is there a registration fee?', a: 'Yes — ₹199 per team, paid once. During registration you scan our UPI / PhonePe QR, pay, and upload the payment screenshot. We verify it and email your team a confirmation.' },
     { q: 'What should I bring?', a: 'Your laptop, charger, student ID, and any hardware your idea needs. Food, Wi-Fi, and workspace are provided.' },
     { q: 'Do I need prior AI experience?', a: 'Not at all. We have a beginner-friendly track and mentors on the floor the entire time. Many winners started as first-timers.' },
     { q: 'Will there be food and rest areas?', a: 'Yes — meals, snacks, caffeine, and a quiet rest zone are available across the full 24 hours.' },
+  ],
+  sponsors: [
+    { tier: 'Title Sponsor', name: 'TBA' },
+    { tier: 'Powered by', name: 'The Infinitix Club' },
+    { tier: 'Venue Partner', name: 'SNIST' },
   ],
   contactEmail: 'hackinfi@gmail.com',
 };
@@ -598,15 +614,19 @@ export const Hackathon: React.FC = () => {
           viewport={{ once: true, amount: 0.3 }}
           className="mt-20 sm:mt-28 grid grid-cols-2 lg:grid-cols-4 gap-px rounded-2xl overflow-hidden bg-white/10 border border-white/10"
         >
-          {HACKATHON.stats.map((s) => (
-            <motion.div key={s.label} variants={item} className="bg-[#0b0d19] px-5 py-7 sm:py-8 text-center">
-              <div className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-                {s.value}
-                {s.unit && <span className="text-lg sm:text-xl text-cyan-300 ml-0.5">{s.unit}</span>}
-              </div>
-              <div className="mt-1.5 text-xs sm:text-sm text-slate-400">{s.label}</div>
-            </motion.div>
-          ))}
+          {HACKATHON.stats.map((s) => {
+            const Icon = s.icon;
+            return (
+              <motion.div key={s.label} variants={item} className="bg-[#0b0d19] px-5 py-7 sm:py-8 text-center">
+                <Icon className="w-5 h-5 text-cyan-300 mx-auto mb-2.5" aria-hidden="true" />
+                <div className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
+                  {s.value}
+                  {s.unit && <span className="text-lg sm:text-xl text-cyan-300 ml-0.5">{s.unit}</span>}
+                </div>
+                <div className="mt-1.5 text-xs sm:text-sm text-slate-400">{s.label}</div>
+              </motion.div>
+            );
+          })}
         </motion.section>
 
         {/* ============================ TRACKS ============================ */}
@@ -743,6 +763,29 @@ export const Hackathon: React.FC = () => {
               />
             ))}
           </div>
+        </section>
+
+        {/* ============================ SPONSORS ============================ */}
+        <section className="mt-24 sm:mt-32">
+          <SectionHeading lead="Our" accent="Sponsors" sub="Powered by the people backing student builders. Want to sponsor HACK-INFI? Reach out below." />
+          <motion.div
+            variants={container}
+            initial="hidden"
+            whileInView="visible"
+            viewport={{ once: true, amount: 0.3 }}
+            className="grid grid-cols-1 sm:grid-cols-3 gap-5"
+          >
+            {HACKATHON.sponsors.map((sp) => (
+              <motion.div
+                key={sp.tier}
+                variants={item}
+                className="flex flex-col items-center justify-center text-center rounded-2xl bg-white/[0.03] border border-white/10 px-6 py-8 backdrop-blur-md"
+              >
+                <span className="text-[11px] font-bold uppercase tracking-widest text-cyan-300/80">{sp.tier}</span>
+                <span className="mt-2 text-xl font-extrabold text-white tracking-tight">{sp.name}</span>
+              </motion.div>
+            ))}
+          </motion.div>
         </section>
 
         {/* ============================ FINAL CTA ============================ */}
