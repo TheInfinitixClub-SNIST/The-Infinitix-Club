@@ -135,6 +135,10 @@ export const Register: React.FC = () => {
   const selectedPs = useMemo(() => HACKATHON.problemStatements.find((p) => p.id === psId) || null, [psId]);
   const isWildcard = selectedPs?.track === 'Open Innovation';
 
+  // Fee is per head (leader + teammates), so a 2-person team pays 2 × ₹199.
+  const teamCount = members.length + 1;
+  const totalFee = teamCount * HACKATHON.fee;
+
   const addMember = () => {
     if (members.length >= HACKATHON.teamSizeMax - 1) return;
     setMembers((m) => [...m, { name: '', roll: '', email: '' }]);
@@ -241,7 +245,7 @@ export const Register: React.FC = () => {
       idea_title: isWildcard ? ideaTitle : null,
       idea_desc: isWildcard ? ideaDesc : null,
       members,
-      fee: HACKATHON.fee,
+      fee: totalFee,
       upi_ref: upiRef.trim(),
       receipt,
       paid: false,
@@ -477,19 +481,22 @@ export const Register: React.FC = () => {
                   <div className="flex justify-between"><dt className="text-slate-400">Members</dt><dd className="text-white font-medium">{members.length + 1}</dd></div>
                 </dl>
                 <div className="mt-4 pt-4 border-t border-white/10 flex justify-between items-baseline">
-                  <span className="text-sm text-slate-300">Registration fee</span>
-                  <span className="text-2xl font-extrabold text-white">₹{HACKATHON.fee}<span className="text-xs text-slate-500 font-medium"> / team</span></span>
+                  <span className="text-sm text-slate-300">
+                    Registration fee
+                    <span className="block text-xs text-slate-500">₹{HACKATHON.fee} × {teamCount} {teamCount === 1 ? 'member' : 'members'}</span>
+                  </span>
+                  <span className="text-2xl font-extrabold text-white">₹{totalFee}</span>
                 </div>
               </div>
 
               {/* UPI / PhonePe — pay then upload the receipt */}
               <div className="rounded-2xl bg-white/[0.03] backdrop-blur-md border border-white/10 p-5 sm:p-7">
                 <h2 className="text-lg font-bold text-white flex items-center gap-2 mb-1">
-                  <Smartphone className="w-5 h-5 text-cyan-300" /> Pay ₹{HACKATHON.fee} via UPI
+                  <Smartphone className="w-5 h-5 text-cyan-300" /> Pay ₹{totalFee} via UPI
                 </h2>
                 <p className="text-xs text-slate-400 mb-5 leading-relaxed">
                   Scan the QR with PhonePe, Google Pay, Paytm or any UPI app and pay{' '}
-                  <span className="text-slate-200 font-semibold">₹{HACKATHON.fee}</span>. Then enter your UPI
+                  <span className="text-slate-200 font-semibold">₹{totalFee}</span> (₹{HACKATHON.fee} × {teamCount}). Then enter your UPI
                   reference number and upload the payment screenshot below — we verify it and email your confirmation.
                 </p>
 
@@ -498,7 +505,7 @@ export const Register: React.FC = () => {
                   <div className="w-44 h-44 rounded-xl bg-white p-2 flex items-center justify-center overflow-hidden">
                     <img
                       src={HACKATHON.payment.qrImage}
-                      alt={`UPI QR to pay ₹${HACKATHON.fee}`}
+                      alt={`UPI QR to pay ₹${totalFee}`}
                       className="w-full h-full object-contain"
                       onError={(ev) => {
                         (ev.currentTarget as HTMLImageElement).style.display = 'none';
@@ -623,7 +630,7 @@ export const Register: React.FC = () => {
               </div>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-white">Registration received 🎉</h2>
               <p className="mt-3 text-sm text-slate-300">
-                We’ve got Team <span className="font-semibold text-white">{teamName}</span>’s details and payment screenshot. We’ll verify your ₹{HACKATHON.fee} payment and email your confirmation.
+                We’ve got Team <span className="font-semibold text-white">{teamName}</span>’s details and payment screenshot. We’ll verify your ₹{totalFee} payment and email your confirmation.
               </p>
               <div className="mt-6 inline-flex items-center gap-3 px-4 py-2.5 rounded-xl bg-white/[0.04] border border-white/10">
                 <span className="text-xs text-slate-400">Registration ID</span>

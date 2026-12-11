@@ -42,7 +42,8 @@ export const HACKATHON = {
   dateLabel: 'January 9–10, 2027',
   venue: 'SNIST Campus',
   durationLabel: '24 Hours',
-  // Registration now happens in-site at /register. Fee is per team (INR).
+  // Registration now happens in-site at /register. Fee is per person (INR) — a
+  // 2-member team pays 2 × this, a 3-member team pays 3 ×.
   fee: 199,
   teamSizeMax: 3,
   // UPI / PhonePe manual payment. Students scan the QR and pay the fee in
@@ -145,7 +146,7 @@ export const HACKATHON = {
   faqs: [
     { q: 'Who can participate?', a: 'Any B.Tech student — from SNIST or another college, since HACK-INFI is inter-college. You do not need to be an AI expert — curiosity and willingness to build are enough.' },
     { q: 'Do I need a team before registering?', a: 'Teams are 2 to 3 people. If you do not have a full team yet, register and we will help with team-matching at the start.' },
-    { q: 'Is there a registration fee?', a: 'Yes — ₹199 per team, paid once. During registration you scan our UPI / PhonePe QR, pay, and upload the payment screenshot. We verify it and email your team a confirmation.' },
+    { q: 'Is there a registration fee?', a: 'Yes — ₹199 per person (so ₹398 for a 2-member team, ₹597 for 3), paid once. During registration you scan our UPI / PhonePe QR, pay the total shown, and upload the payment screenshot. We verify it and email your team a confirmation.' },
     { q: 'What should I bring?', a: 'Your laptop, charger, student ID, and any hardware your idea needs. Food, Wi-Fi, and workspace are provided.' },
     { q: 'Do I need prior AI experience?', a: 'Not at all. We have a beginner-friendly track and mentors on the floor the entire time. Many winners started as first-timers.' },
     { q: 'Will there be food and rest areas?', a: 'Yes — meals, snacks, caffeine, and a quiet rest zone are available across the full 24 hours.' },
