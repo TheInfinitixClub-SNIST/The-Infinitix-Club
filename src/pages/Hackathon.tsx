@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { Link } from 'react-router-dom';
 import {
@@ -7,10 +7,8 @@ import {
   Clock,
   Trophy,
   Rocket,
-  Zap,
-  ArrowRight,
+  ArrowUpRight,
   ArrowLeft,
-  ChevronDown,
   CheckCircle2,
   Brain,
   HeartPulse,
@@ -18,14 +16,19 @@ import {
   Cpu,
   ShieldCheck,
   Mail,
-  Flag,
   Award,
   Medal,
   Users,
   Layers,
+  ChevronRight,
+  ListChecks,
+  CalendarDays,
+  MessageSquare,
+  Handshake,
+  ScrollText,
 } from 'lucide-react';
-import { VolumetricLightBeam } from '../components/VolumetricLightBeam.tsx';
-import { SnistLogo } from '../components/Logos.tsx';
+import { InfinitixEmblem } from '../components/Logos.tsx';
+import { HeroScene, PixelTree, PixelCloud, PixelSunset, PixelBush, Signpost } from '../components/PixelArt.tsx';
 
 /* ============================================================================
    HACKATHON CONFIG — edit everything here. No database required.
@@ -159,35 +162,45 @@ export const HACKATHON = {
   contactEmail: 'hackinfi@gmail.com',
 };
 
-/* --- shared motion variants (matched to the rest of the site) --- */
+/* --- palette (pixel theme) --- */
+const C = {
+  purple: '#b57bff',
+  cyan: '#5ff0e6',
+  gold: '#ffcb47',
+  muted: 'text-[#a49fcf]',
+};
+const TRACK_COLORS = ['#5ff0e6', '#b57bff', '#ff7ab6', '#7ee081', '#ffcb47', '#ff9f6b'];
+
+/* --- motion (subtle reveal) --- */
 const EASE = [0.16, 1, 0.3, 1] as [number, number, number, number];
-const container = {
-  hidden: { opacity: 0 },
-  visible: { opacity: 1, transition: { staggerChildren: 0.1 } },
-};
-const item = {
-  hidden: { opacity: 0, y: 24 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.6, ease: EASE } },
-};
+const container = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.08 } } };
+const item = { hidden: { opacity: 0, y: 16 }, visible: { opacity: 1, y: 0, transition: { duration: 0.5, ease: EASE } } };
+const reveal = { variants: container, initial: 'hidden', whileInView: 'visible', viewport: { once: true, amount: 0.15 } } as const;
+
+const pc = (color: string) => ({ ['--pc' as string]: color }) as React.CSSProperties;
 
 /* ---------------------------------------------------------------------------
-   Section heading, matched to Offerings/Events: "Word <gradient>Word</gradient>"
+   Section heading: pixel icon + "Lead <purple>Accent</purple>"
    --------------------------------------------------------------------------- */
-const SectionHeading: React.FC<{ lead: string; accent: string; sub?: string }> = ({ lead, accent, sub }) => (
-  <div className="max-w-3xl mb-10 sm:mb-14">
-    <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white tracking-tight">
-      {lead}{' '}
-      <span className="bg-gradient-to-r from-[#00f2fe] via-cyan-300 to-[#8a2be2] bg-clip-text text-transparent">
-        {accent}
+const SectionHeading: React.FC<{
+  icon: React.ComponentType<{ className?: string }>;
+  lead: string;
+  accent: string;
+  sub?: string;
+}> = ({ icon: Icon, lead, accent, sub }) => (
+  <div className="mb-8 sm:mb-10">
+    <h2 className="flex items-center gap-3 text-2xl sm:text-4xl font-bold tracking-wide text-[#ece8ff]">
+      <Icon className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 text-[#b57bff]" />
+      <span>
+        {lead} <span className="text-[#b57bff]">{accent}</span>
       </span>
     </h2>
-    {sub && <p className="mt-4 text-sm sm:text-base text-slate-400 leading-relaxed">{sub}</p>}
+    {sub && <p className={`mt-2 text-sm sm:text-base ${C.muted}`}>{sub}</p>}
   </div>
 );
 
 /* ---------------------------------------------------------------------------
-   Live countdown. Falls back to a "Registrations Open" state once the event
-   start is in the past, so it never shows negative numbers.
+   Countdown — falls back to "Registrations open" once the start has passed.
    --------------------------------------------------------------------------- */
 function useCountdown(target: string) {
   const [now, setNow] = useState(() => Date.now());
@@ -198,11 +211,13 @@ function useCountdown(target: string) {
   const diff = new Date(target).getTime() - now;
   if (isNaN(diff)) return null;
   if (diff <= 0) return { past: true as const };
-  const d = Math.floor(diff / 86_400_000);
-  const h = Math.floor((diff % 86_400_000) / 3_600_000);
-  const m = Math.floor((diff % 3_600_000) / 60_000);
-  const s = Math.floor((diff % 60_000) / 1000);
-  return { past: false as const, d, h, m, s };
+  return {
+    past: false as const,
+    d: Math.floor(diff / 86_400_000),
+    h: Math.floor((diff % 86_400_000) / 3_600_000),
+    m: Math.floor((diff % 3_600_000) / 60_000),
+    s: Math.floor((diff % 60_000) / 1000),
+  };
 }
 
 const Countdown: React.FC<{ target: string }> = ({ target }) => {
@@ -210,10 +225,9 @@ const Countdown: React.FC<{ target: string }> = ({ target }) => {
   if (!c) return null;
   if (c.past) {
     return (
-      <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-cyan-500/10 border border-cyan-400/30 text-cyan-200 text-sm font-semibold">
-        <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-        Registrations are open now
-      </div>
+      <span className="px inline-flex items-center gap-2 px-4 py-2 text-sm text-[#5ff0e6]" style={pc('#2f9e98')}>
+        <span className="w-2 h-2 bg-[#5ff0e6] animate-pulse" /> Registrations are open now
+      </span>
     );
   }
   const cells = [
@@ -223,171 +237,93 @@ const Countdown: React.FC<{ target: string }> = ({ target }) => {
     { v: c.s, l: 'Secs' },
   ];
   return (
-    <div className="flex items-center gap-2.5 sm:gap-3" role="timer" aria-label="Time until the hackathon begins">
-      {cells.map((cell, i) => (
-        <React.Fragment key={cell.l}>
-          <div className="flex flex-col items-center min-w-[58px] sm:min-w-[72px] py-3 px-2 rounded-xl bg-white/[0.04] border border-white/10 backdrop-blur-md">
-            <span className="text-2xl sm:text-3xl font-extrabold text-white tabular-nums tracking-tight">
-              {String(cell.v).padStart(2, '0')}
-            </span>
-            <span className="text-[10px] sm:text-xs font-medium text-slate-400 uppercase tracking-wider mt-0.5">
-              {cell.l}
-            </span>
-          </div>
-          {i < cells.length - 1 && <span className="text-slate-600 text-xl font-bold hidden sm:block">:</span>}
-        </React.Fragment>
+    <div className="flex items-center gap-3 sm:gap-4" role="timer" aria-label="Time until the hackathon begins">
+      {cells.map((cell) => (
+        <div key={cell.l} className="px flex flex-col items-center min-w-[60px] sm:min-w-[72px] py-2.5 px-2">
+          <span className="hk-title text-base sm:text-xl text-white tabular-nums">{String(cell.v).padStart(2, '0')}</span>
+          <span className={`text-[11px] uppercase tracking-wider mt-1.5 ${C.muted}`}>{cell.l}</span>
+        </div>
       ))}
     </div>
   );
 };
 
 /* ---------------------------------------------------------------------------
-   Primary / secondary buttons — one clear action hierarchy.
+   Buttons
    --------------------------------------------------------------------------- */
-const RegisterButton: React.FC<{ ps?: string | null; children: React.ReactNode }> = ({ ps, children }) => (
+const RegisterButton: React.FC<{ ps?: string | null; children: React.ReactNode; className?: string }> = ({ ps, children, className = '' }) => (
   <Link
     to={ps ? `/register?ps=${encodeURIComponent(ps)}` : '/register'}
-    className="group inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[#00f2fe] to-[#8a2be2] text-slate-950 font-bold text-sm tracking-wide shadow-[0_8px_30px_rgba(0,242,254,0.25)] hover:shadow-[0_10px_40px_rgba(138,43,226,0.35)] hover:-translate-y-0.5 transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0d19]"
+    className={`px-btn inline-flex items-center justify-center gap-2 px-6 py-3 text-base font-semibold tracking-wide ${className}`}
   >
     {children}
-    <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
+    <ArrowUpRight className="w-4 h-4" />
   </Link>
 );
 
 /* ---------------------------------------------------------------------------
-   Track card — reuses the mouse-follow spotlight pattern from Offerings.
+   Problem statements — browse by track and SELECT one to register against.
    --------------------------------------------------------------------------- */
-const TrackCard: React.FC<{ track: typeof HACKATHON.tracks[number] }> = ({ track }) => {
-  const ref = useRef<HTMLDivElement>(null);
-  const isCyan = track.accent === 'cyan';
-  const Icon = track.icon;
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!ref.current) return;
-    const r = ref.current.getBoundingClientRect();
-    ref.current.style.setProperty('--mouse-x', `${e.clientX - r.left}px`);
-    ref.current.style.setProperty('--mouse-y', `${e.clientY - r.top}px`);
-  };
-  return (
-    <motion.div
-      ref={ref}
-      variants={item}
-      onMouseMove={handleMouseMove}
-      className={`group relative flex flex-col rounded-2xl overflow-hidden bg-white/[0.03] backdrop-blur-md border border-white/10 p-6 transition-all duration-500 hover:-translate-y-1.5 shadow-[0_8px_32px_rgba(0,0,0,0.36)] ${
-        isCyan
-          ? 'hover:border-cyan-400/40 hover:shadow-[0_12px_40px_rgba(0,242,254,0.18)]'
-          : 'hover:border-purple-400/40 hover:shadow-[0_12px_40px_rgba(138,43,226,0.18)]'
-      }`}
-    >
-      <div
-        className={`pointer-events-none absolute -inset-px opacity-0 group-hover:opacity-100 transition-opacity duration-300 ${
-          isCyan
-            ? 'bg-[radial-gradient(400px_circle_at_var(--mouse-x,50%)_var(--mouse-y,50%),rgba(0,242,254,0.12),transparent_50%)]'
-            : 'bg-[radial-gradient(400px_circle_at_var(--mouse-x,50%)_var(--mouse-y,50%),rgba(138,43,226,0.12),transparent_50%)]'
-        }`}
-        aria-hidden="true"
-      />
-      <div
-        className={`relative z-10 w-11 h-11 rounded-xl flex items-center justify-center mb-4 border ${
-          isCyan ? 'bg-cyan-500/10 border-cyan-400/25 text-cyan-300' : 'bg-purple-500/10 border-purple-400/25 text-purple-300'
-        }`}
-      >
-        <Icon className="w-5 h-5" />
-      </div>
-      <h3 className="relative z-10 text-lg font-bold text-white tracking-tight mb-2">{track.title}</h3>
-      <p className="relative z-10 text-sm text-slate-400 leading-relaxed">{track.blurb}</p>
-    </motion.div>
-  );
+const DIFF: Record<string, { label: string; color: string }> = {
+  beginner: { label: 'Beginner', color: '#7ee081' },
+  intermediate: { label: 'Intermediate', color: '#ffcb47' },
+  advanced: { label: 'Advanced', color: '#ff7a8a' },
 };
 
-/* ---------------------------------------------------------------------------
-   Problem Statements — browse by track and SELECT one to register against.
-   Filter tabs reuse the Events tab language; cards reuse the glass surface.
-   --------------------------------------------------------------------------- */
-const DIFF: Record<string, { label: string; cls: string }> = {
-  beginner: { label: 'Beginner', cls: 'bg-emerald-500/10 text-emerald-300 border-emerald-400/25' },
-  intermediate: { label: 'Intermediate', cls: 'bg-amber-500/10 text-amber-300 border-amber-400/25' },
-  advanced: { label: 'Advanced', cls: 'bg-rose-500/10 text-rose-300 border-rose-400/25' },
-};
-
-const ProblemStatements: React.FC<{ selected: string | null; onSelect: (id: string | null) => void }> = ({
-  selected,
-  onSelect,
-}) => {
+const ProblemStatements: React.FC<{ selected: string | null; onSelect: (id: string | null) => void }> = ({ selected, onSelect }) => {
   const trackNames = ['All', ...HACKATHON.tracks.map((t) => t.title)];
   const [filter, setFilter] = useState('All');
-  const list =
-    filter === 'All'
-      ? HACKATHON.problemStatements
-      : HACKATHON.problemStatements.filter((p) => p.track === filter);
+  const list = filter === 'All' ? HACKATHON.problemStatements : HACKATHON.problemStatements.filter((p) => p.track === filter);
   const selectedPs = HACKATHON.problemStatements.find((p) => p.id === selected) || null;
 
   return (
-    <section id="problems" className="mt-24 sm:mt-32 scroll-mt-28">
+    <section id="problems" className="mt-24 sm:mt-28 scroll-mt-28">
       <SectionHeading
+        icon={ListChecks}
         lead="Problem"
         accent="Statements"
         sub="Pick the problem you want to solve, then register against it. You can change your mind any time before the deadline."
       />
 
-      {/* Filter tabs — horizontally scrollable on narrow screens */}
-      <div className="flex gap-2 overflow-x-auto pb-2 -mx-1 px-1 mb-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex gap-4 overflow-x-auto py-2 px-1 -mx-1 mb-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {trackNames.map((name) => {
-          const count =
-            name === 'All'
-              ? HACKATHON.problemStatements.length
-              : HACKATHON.problemStatements.filter((p) => p.track === name).length;
+          const count = name === 'All' ? HACKATHON.problemStatements.length : HACKATHON.problemStatements.filter((p) => p.track === name).length;
           const active = filter === name;
           return (
             <button
               key={name}
               onClick={() => setFilter(name)}
-              className={`shrink-0 py-2 px-4 rounded-full text-xs font-semibold whitespace-nowrap transition-all duration-300 border ${
-                active
-                  ? 'bg-cyan-500/20 text-white border-cyan-400/50 shadow-[0_0_15px_rgba(0,242,254,0.2)]'
-                  : 'bg-white/[0.04] text-slate-300 border-white/10 hover:text-white hover:border-white/25'
-              }`}
+              aria-pressed={active}
+              className={`px shrink-0 py-1.5 px-3.5 text-sm whitespace-nowrap transition-colors ${active ? 'text-white' : `${C.muted} hover:text-white px-hover`}`}
+              style={active ? { ...pc('#b57bff'), backgroundColor: '#3a2477' } : undefined}
             >
-              {name === 'All' ? 'All' : name}
-              <span className="ml-1.5 text-slate-500">{count}</span>
+              {name}
+              <span className="ml-1.5 opacity-60">{count}</span>
             </button>
           );
         })}
       </div>
 
-      {/* Selection banner → the actual "register against this PS" action */}
       {selectedPs && (
-        <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl bg-cyan-500/[0.08] border border-cyan-400/30 px-4 sm:px-5 py-3.5">
+        <div className="px mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-5 py-3.5" style={{ ...pc('#2f9e98'), backgroundColor: '#0f2430' }}>
           <div className="flex items-center gap-2.5 min-w-0">
-            <CheckCircle2 className="w-4 h-4 text-cyan-300 shrink-0" />
-            <span className="text-sm text-slate-200 truncate">
-              Selected <span className="font-mono font-semibold text-cyan-200">{selectedPs.id}</span> · {selectedPs.title}
+            <CheckCircle2 className="w-4 h-4 text-[#5ff0e6] shrink-0" />
+            <span className="text-sm text-[#ece8ff] truncate">
+              Selected <span className="font-semibold text-[#5ff0e6]">{selectedPs.id}</span> · {selectedPs.title}
             </span>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <Link
-              to={`/register?ps=${encodeURIComponent(selectedPs.id)}`}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gradient-to-r from-[#00f2fe] to-[#8a2be2] text-slate-950 text-xs font-bold hover:-translate-y-0.5 transition-transform duration-300"
-            >
-              Register with this problem
-              <ArrowRight className="w-3.5 h-3.5" />
+          <div className="flex items-center gap-3 shrink-0">
+            <Link to={`/register?ps=${encodeURIComponent(selectedPs.id)}`} className="px-btn inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold">
+              Register with this problem <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
-            <button
-              onClick={() => onSelect(null)}
-              className="text-xs text-slate-400 hover:text-white px-2 py-2"
-            >
+            <button onClick={() => onSelect(null)} className={`text-sm ${C.muted} hover:text-white px-2 py-2`}>
               Clear
             </button>
           </div>
         </div>
       )}
 
-      <motion.div
-        key={filter}
-        variants={container}
-        initial="hidden"
-        animate="visible"
-        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"
-      >
+      <motion.div key={filter} variants={container} initial="hidden" animate="visible" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {list.map((ps) => {
           const isSel = ps.id === selected;
           const diff = DIFF[ps.level];
@@ -395,31 +331,22 @@ const ProblemStatements: React.FC<{ selected: string | null; onSelect: (id: stri
             <motion.div
               key={ps.id}
               variants={item}
-              className={`group relative flex flex-col rounded-2xl p-5 bg-white/[0.03] backdrop-blur-md border transition-all duration-300 ${
-                isSel
-                  ? 'border-cyan-400/60 ring-1 ring-cyan-400/50 shadow-[0_8px_40px_rgba(0,242,254,0.18)]'
-                  : 'border-white/10 hover:border-white/25 hover:-translate-y-1'
-              }`}
+              className={`px flex flex-col p-5 ${isSel ? '' : 'px-hover'}`}
+              style={isSel ? pc('#5ff0e6') : undefined}
             >
               <div className="flex items-center justify-between gap-2 mb-3">
-                <span className="font-mono text-xs font-bold tracking-wider text-cyan-300 bg-cyan-500/10 border border-cyan-400/20 rounded-md px-2 py-1">
-                  {ps.id}
-                </span>
-                <span className={`text-[10px] font-semibold uppercase tracking-wider rounded-full border px-2.5 py-1 ${diff.cls}`}>
+                <span className="hk-title text-[10px] text-[#5ff0e6]">{ps.id}</span>
+                <span className="text-xs uppercase tracking-wider px-2 py-0.5" style={{ color: diff.color, backgroundColor: `${diff.color}1a` }}>
                   {diff.label}
                 </span>
               </div>
-              <span className="text-[11px] font-medium text-slate-500 mb-1">{ps.track}</span>
-              <h3 className="text-base font-bold text-white tracking-tight mb-2">{ps.title}</h3>
-              <p className="text-sm text-slate-400 leading-relaxed flex-1">{ps.desc}</p>
+              <span className={`text-xs mb-1 ${C.muted}`}>{ps.track}</span>
+              <h3 className="text-lg font-semibold text-white mb-2">{ps.title}</h3>
+              <p className={`text-sm leading-relaxed flex-1 ${C.muted}`}>{ps.desc}</p>
               <button
                 onClick={() => onSelect(isSel ? null : ps.id)}
                 aria-pressed={isSel}
-                className={`mt-4 inline-flex items-center justify-center gap-2 w-full py-2.5 rounded-lg text-xs font-semibold transition-all duration-300 border ${
-                  isSel
-                    ? 'bg-cyan-500/20 text-cyan-100 border-cyan-400/50'
-                    : 'bg-white/[0.04] text-slate-200 border-white/10 hover:border-cyan-400/40 hover:text-white'
-                }`}
+                className={`mt-5 inline-flex items-center justify-center gap-2 w-full py-2 text-sm font-semibold ${isSel ? 'px-btn' : 'px-ghost'}`}
               >
                 {isSel ? (
                   <>
@@ -438,28 +365,21 @@ const ProblemStatements: React.FC<{ selected: string | null; onSelect: (id: stri
 };
 
 /* ---------------------------------------------------------------------------
-   FAQ item — accessible disclosure. Animates grid-template-rows (not height),
-   keyboard operable, aria-expanded wired.
+   FAQ item — accessible disclosure.
    --------------------------------------------------------------------------- */
-const FaqItem: React.FC<{ q: string; a: string; open: boolean; onToggle: () => void; id: string }> = ({
-  q,
-  a,
-  open,
-  onToggle,
-  id,
-}) => (
-  <div className="rounded-2xl bg-white/[0.03] border border-white/10 overflow-hidden transition-colors duration-300 hover:border-white/20">
+const FaqItem: React.FC<{ q: string; a: string; open: boolean; onToggle: () => void; id: string }> = ({ q, a, open, onToggle, id }) => (
+  <div className="px px-hover" style={open ? pc('#9b6cff') : undefined}>
     <button
       onClick={onToggle}
       aria-expanded={open}
       aria-controls={`${id}-panel`}
       id={`${id}-trigger`}
-      className="w-full flex items-center justify-between gap-4 text-left px-5 sm:px-6 py-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-inset"
+      className="w-full flex items-center justify-between gap-4 text-left px-5 py-3.5"
     >
-      <span className="text-sm sm:text-base font-semibold text-white">{q}</span>
-      <ChevronDown
-        className={`w-5 h-5 shrink-0 text-cyan-300 transition-transform duration-300 ${open ? 'rotate-180' : ''}`}
-      />
+      <span className="text-base font-medium text-white">{q}</span>
+      <span className="hk-title text-sm text-[#b57bff] shrink-0" aria-hidden="true">
+        {open ? '−' : '+'}
+      </span>
     </button>
     <div
       id={`${id}-panel`}
@@ -469,45 +389,38 @@ const FaqItem: React.FC<{ q: string; a: string; open: boolean; onToggle: () => v
       style={{ gridTemplateRows: open ? '1fr' : '0fr' }}
     >
       <div className="overflow-hidden">
-        <p className="px-5 sm:px-6 pb-5 text-sm text-slate-400 leading-relaxed">{a}</p>
+        <p className={`px-5 pb-4 text-sm leading-relaxed ${C.muted}`}>{a}</p>
       </div>
     </div>
   </div>
 );
 
 /* ---------------------------------------------------------------------------
-   Lightweight top bar for the hackathon page (its own, not the homepage nav).
+   Top bar
    --------------------------------------------------------------------------- */
 const HackNav: React.FC = () => (
-  <header className="fixed top-4 inset-x-0 mx-auto w-[92%] max-w-6xl z-50 select-none">
-    <nav className="flex items-center justify-between gap-2 px-4 sm:px-6 py-2.5 rounded-full bg-[#0b0d19]/55 backdrop-blur-xl border border-white/15 shadow-[0_8px_32px_rgba(0,0,0,0.4)]">
-      <Link to="/" aria-label="Back to Infinitix home" className="flex items-center gap-2 group shrink-0">
-        <ArrowLeft className="w-4 h-4 text-slate-400 group-hover:text-cyan-300 transition-colors" />
-        <SnistLogo showText={false} className="[&_img]:h-7 [&_img]:sm:h-8 [&_img]:max-w-[132px] [&_img]:sm:max-w-none" />
+  <header className="fixed top-3 inset-x-0 mx-auto w-[94%] max-w-6xl z-50 select-none">
+    <nav className="px flex items-center justify-between gap-2 px-3 sm:px-5 py-2 backdrop-blur-md" style={{ backgroundColor: 'rgba(12,10,31,.85)' }}>
+      <Link to="/" aria-label="Back to Infinitix home" className="flex items-center gap-2 shrink-0 group">
+        <ArrowLeft className="w-4 h-4 text-[#a49fcf] group-hover:text-[#5ff0e6] transition-colors" />
+        <InfinitixEmblem className="w-10 h-6" />
+        <span className="hidden sm:inline text-lg font-semibold text-white">Infinitix</span>
       </Link>
-      <div className="hidden sm:flex items-center gap-6 lg:gap-8">
+      <div className="hidden md:flex items-center gap-6 lg:gap-8">
         {[
           { label: 'Tracks', href: '#tracks' },
           { label: 'Problems', href: '#problems' },
-          { label: 'Schedule', href: '#schedule' },
+          { label: 'Timeline', href: '#schedule' },
           { label: 'Prizes', href: '#prizes' },
           { label: 'FAQ', href: '#faq' },
         ].map((l) => (
-          <a
-            key={l.href}
-            href={l.href}
-            className="text-xs font-medium text-white/75 hover:text-cyan-300 transition-colors tracking-wide"
-          >
+          <a key={l.href} href={l.href} className="text-sm text-[#d6d1f5] hover:text-[#b57bff] transition-colors">
             {l.label}
           </a>
         ))}
       </div>
-      <Link
-        to="/register"
-        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-[#00f2fe] to-[#8a2be2] text-slate-950 text-xs font-bold tracking-wide hover:-translate-y-0.5 transition-transform duration-300 shrink-0"
-      >
-        Register
-        <ArrowRight className="w-3.5 h-3.5" />
+      <Link to="/register" className="px-ghost inline-flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-semibold shrink-0" style={pc('#b57bff')}>
+        Register <ArrowUpRight className="w-3.5 h-3.5" />
       </Link>
     </nav>
   </header>
@@ -524,198 +437,168 @@ export const Hackathon: React.FC = () => {
     document.title = `${HACKATHON.name} ${HACKATHON.edition} — The Infinitix Club`;
   }, []);
 
-  return (
-    <main className="relative min-h-screen w-full bg-[#0b0d19] text-slate-100 overflow-x-hidden selection:bg-cyan-500/30 selection:text-cyan-200">
-      <VolumetricLightBeam
-        isIlluminated={false}
-        coreColor="#00f2fe"
-        secondaryColor="#8a2be2"
-        backgroundColor="#0b0d19"
-        intensityMultiplier={0.7}
-        spreadAngleDeg={42}
-        customAngleDeg={135}
-        cycleDurationSec={12}
-        particleCount={70}
-        twinkleRate={1}
-        idleMotion
-        showParticles
-      />
+  const selected = HACKATHON.problemStatements.find((p) => p.id === selectedPs);
 
-      {/* Readability scrim: darkens the top band so hero copy never competes
-          with the brightest part of the beam. */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 h-[85vh] z-[5] bg-[linear-gradient(to_bottom,rgba(11,13,25,0.9),rgba(11,13,25,0.45)_45%,transparent)]"
-      />
+  return (
+    <main className="hk relative min-h-screen w-full overflow-x-hidden selection:bg-[#8b4dff]/40 selection:text-white">
+      {/* night sky */}
+      <div aria-hidden="true" className="px-stars pointer-events-none fixed inset-0 z-0 opacity-80" />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[720px] z-0 bg-[radial-gradient(900px_500px_at_75%_20%,rgba(122,69,216,.22),transparent_70%)]" />
+      <PixelCloud className="pointer-events-none absolute z-0 w-28 top-[880px] right-[4%] opacity-70" />
+      <PixelCloud className="pointer-events-none absolute z-0 w-36 top-[1700px] right-[6%] opacity-60" />
+      <PixelCloud className="pointer-events-none absolute z-0 w-24 top-[2700px] right-[30%] opacity-60" />
 
       <HackNav />
 
-      <div className="relative z-10 pt-28 sm:pt-32 pb-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+      <div className="relative z-10 pt-24 sm:pt-28 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
         {/* ============================ HERO ============================ */}
-        <motion.section
-          initial="hidden"
-          animate="visible"
-          variants={container}
-          className="max-w-4xl"
-        >
-          <motion.p variants={item} className="text-xs sm:text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300/80 mb-3">
-            Presented by The Infinitix Club
-          </motion.p>
+        <section className="grid lg:grid-cols-[1.05fr_1fr] gap-8 lg:gap-6 items-center">
+          <motion.div initial="hidden" animate="visible" variants={container}>
+            <motion.p variants={item} className="text-sm sm:text-base font-semibold uppercase tracking-[0.18em] text-[#b57bff] mb-4">
+              The Infinitix Club presents
+            </motion.p>
+            <motion.h1 variants={item} className="hk-title whitespace-nowrap text-[32px] leading-[1.25] sm:text-5xl sm:leading-[1.2] lg:text-[44px] xl:text-[56px] text-white [text-shadow:4px_4px_0_#3a2477]">
+              {HACKATHON.name}
+              <br />
+              <span className="text-[#b57bff]">'{HACKATHON.edition.slice(2)}</span>
+            </motion.h1>
+            <motion.p variants={item} className={`mt-6 text-base sm:text-lg leading-relaxed max-w-xl ${C.muted}`}>
+              {HACKATHON.tagline}
+            </motion.p>
 
-          <motion.h1 variants={item} className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight leading-[1.05] text-white">
-            {HACKATHON.name}{' '}
-            <span className="bg-gradient-to-r from-[#00f2fe] via-cyan-300 to-[#8a2be2] bg-clip-text text-transparent">
-              {HACKATHON.edition}
-            </span>
-          </motion.h1>
+            <motion.div variants={item} className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm sm:text-base text-[#ece8ff]">
+              {[
+                { icon: Calendar, text: HACKATHON.dateLabel },
+                { icon: Clock, text: HACKATHON.durationLabel },
+                { icon: MapPin, text: HACKATHON.venue },
+              ].map((chip) => (
+                <span key={chip.text} className="inline-flex items-center gap-2">
+                  <chip.icon className="w-4 h-4 text-[#b57bff] shrink-0" />
+                  {chip.text}
+                </span>
+              ))}
+            </motion.div>
 
-          <motion.p variants={item} className="mt-5 text-base sm:text-lg text-slate-400 leading-relaxed max-w-2xl">
-            {HACKATHON.tagline}
-          </motion.p>
+            <motion.div variants={item} className="mt-8">
+              <p className={`text-xs uppercase tracking-widest mb-3 ${C.muted}`}>Opening ceremony in</p>
+              <Countdown target={HACKATHON.startsAt} />
+            </motion.div>
 
-          {/* detail chips */}
-          <motion.div variants={item} className="mt-7 flex flex-wrap items-center gap-3">
-            {[
-              { icon: Calendar, text: HACKATHON.dateLabel },
-              { icon: Clock, text: HACKATHON.durationLabel },
-              { icon: MapPin, text: HACKATHON.venue },
-            ].map((chip) => (
-              <span
-                key={chip.text}
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/[0.04] border border-white/10 text-xs sm:text-sm text-slate-300"
-              >
-                <chip.icon className="w-4 h-4 text-cyan-300 shrink-0" />
-                {chip.text}
-              </span>
-            ))}
+            <motion.div variants={item} className="mt-9 flex flex-wrap items-center gap-5">
+              <RegisterButton>Register Now</RegisterButton>
+              <a href="#tracks" className="px-ghost inline-flex items-center gap-2 px-6 py-3 text-base font-semibold">
+                Explore tracks
+              </a>
+            </motion.div>
           </motion.div>
 
-          {/* countdown + CTAs */}
-          <motion.div variants={item} className="mt-9">
-            <p className="text-xs font-semibold uppercase tracking-widest text-slate-500 mb-3">Opening ceremony in</p>
-            <Countdown target={HACKATHON.startsAt} />
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease: EASE, delay: 0.2 }}>
+            <HeroScene className="max-w-[620px] mx-auto" />
           </motion.div>
+        </section>
 
-          <motion.div variants={item} className="mt-8 flex flex-wrap items-center gap-3">
-            <RegisterButton>Register your team</RegisterButton>
-            <a
-              href="#tracks"
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white/[0.04] border border-white/10 text-sm font-semibold text-slate-200 hover:text-white hover:border-white/25 transition-all duration-300"
-            >
-              Explore the tracks
-            </a>
-          </motion.div>
-        </motion.section>
-
-        {/* ============================ STATS BAND ============================ */}
-        <motion.section
-          variants={container}
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, amount: 0.3 }}
-          className="mt-20 sm:mt-28 grid grid-cols-2 lg:grid-cols-4 gap-px rounded-2xl overflow-hidden bg-white/10 border border-white/10"
-        >
-          {HACKATHON.stats.map((s) => {
+        {/* ============================ STATS ============================ */}
+        <motion.section {...reveal} className="px mt-14 sm:mt-16 grid grid-cols-2 lg:grid-cols-4" style={pc('#5b45b8')}>
+          {HACKATHON.stats.map((s, i) => {
             const Icon = s.icon;
             return (
-              <motion.div key={s.label} variants={item} className="bg-[#0b0d19] px-5 py-7 sm:py-8 text-center">
-                <Icon className="w-5 h-5 text-cyan-300 mx-auto mb-2.5" aria-hidden="true" />
-                <div className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-                  {s.value}
-                  {s.unit && <span className="text-lg sm:text-xl text-cyan-300 ml-0.5">{s.unit}</span>}
+              <motion.div
+                key={s.label}
+                variants={item}
+                className={`flex items-center gap-3 sm:gap-4 px-4 sm:px-6 py-5 sm:py-6 ${i % 2 === 1 ? 'border-l-2' : ''} ${i >= 2 ? 'border-t-2 lg:border-t-0' : ''} ${i === 2 ? 'lg:border-l-2' : ''} border-dashed border-[#3d2f85]`}
+              >
+                <Icon className="w-7 h-7 sm:w-9 sm:h-9 shrink-0" style={{ color: TRACK_COLORS[(i + 4) % TRACK_COLORS.length] }} />
+                <div>
+                  <div className="text-xl sm:text-2xl font-bold text-white leading-none">
+                    {s.value}
+                    {s.unit && <span className="text-base text-[#b57bff] ml-1">{s.unit}</span>}
+                  </div>
+                  <div className={`mt-1 text-xs sm:text-sm ${C.muted}`}>{s.label}</div>
                 </div>
-                <div className="mt-1.5 text-xs sm:text-sm text-slate-400">{s.label}</div>
               </motion.div>
             );
           })}
         </motion.section>
 
         {/* ============================ TRACKS ============================ */}
-        <section id="tracks" className="mt-24 sm:mt-32 scroll-mt-28">
-          <SectionHeading lead="Problem" accent="Tracks" sub="Pick one lane and go deep. Each track ships with real datasets and a mentor who has built in that space." />
-          <motion.div
-            variants={container}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, amount: 0.15 }}
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"
-          >
-            {HACKATHON.tracks.map((t) => (
-              <TrackCard key={t.title} track={t} />
-            ))}
+        <section id="tracks" className="mt-24 sm:mt-28 scroll-mt-28">
+          <SectionHeading icon={ChevronRight} lead="Problem" accent="Tracks" sub="Build for real-world impact across these domains." />
+          <motion.div {...reveal} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {HACKATHON.tracks.map((t, i) => {
+              const Icon = t.icon;
+              const color = TRACK_COLORS[i % TRACK_COLORS.length];
+              return (
+                <motion.div key={t.title} variants={item} className="px px-hover flex gap-4 p-5 transition-transform hover:-translate-y-1">
+                  <span className="w-11 h-11 shrink-0 flex items-center justify-center" style={{ color, backgroundColor: `${color}1a` }}>
+                    <Icon className="w-6 h-6" />
+                  </span>
+                  <div>
+                    <h3 className="text-lg font-semibold text-white leading-tight">{t.title}</h3>
+                    <p className={`mt-1.5 text-sm leading-relaxed ${C.muted}`}>{t.blurb}</p>
+                  </div>
+                </motion.div>
+              );
+            })}
           </motion.div>
         </section>
 
         {/* ============================ PROBLEM STATEMENTS ============================ */}
         <ProblemStatements selected={selectedPs} onSelect={setSelectedPs} />
 
-        {/* ============================ SCHEDULE ============================ */}
-        <section id="schedule" className="mt-24 sm:mt-32 scroll-mt-28">
-          <SectionHeading lead="24-Hour" accent="Timeline" sub="From opening keynote to final demos — here is how the sprint unfolds." />
-          <div className="relative max-w-3xl">
-            {/* vertical spine */}
-            <div className="absolute left-[7px] sm:left-[11px] top-2 bottom-2 w-px bg-gradient-to-b from-cyan-400/50 via-white/15 to-purple-400/50" aria-hidden="true" />
-            <motion.ol
-              variants={container}
-              initial="hidden"
-              whileInView="visible"
-              viewport={{ once: true, amount: 0.1 }}
-              className="space-y-6"
-            >
-              {HACKATHON.schedule.map((e, i) => (
-                <motion.li key={i} variants={item} className="relative pl-9 sm:pl-12">
-                  <span className="absolute left-0 top-1.5 w-3.5 h-3.5 sm:w-6 sm:h-6 rounded-full bg-[#0b0d19] border-2 border-cyan-400/60 sm:flex items-center justify-center">
-                    <span className="hidden sm:block w-1.5 h-1.5 rounded-full bg-cyan-300" />
-                  </span>
-                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <span className="text-xs font-bold uppercase tracking-wider text-cyan-300">{e.day}</span>
-                    <span className="text-xs font-mono text-slate-500">{e.time}</span>
-                  </div>
-                  <h3 className="mt-1 text-base sm:text-lg font-bold text-white">{e.title}</h3>
-                  <p className="mt-1 text-sm text-slate-400 leading-relaxed">{e.detail}</p>
-                </motion.li>
-              ))}
+        {/* ============================ TIMELINE ============================ */}
+        <section id="schedule" className="mt-24 sm:mt-28 scroll-mt-28">
+          <SectionHeading icon={CalendarDays} lead="24-Hour" accent="Timeline" sub="From opening keynote to final demos — here is how the sprint unfolds." />
+          <div className="overflow-x-auto -mx-4 px-4 pb-3 [scrollbar-width:thin]">
+            <motion.ol {...reveal} className="flex min-w-max lg:min-w-0">
+              {HACKATHON.schedule.map((e, i) => {
+                const last = i === HACKATHON.schedule.length - 1;
+                const color = e.day === 'Day 1' ? C.cyan : C.purple;
+                return (
+                  <motion.li key={i} variants={item} className="w-44 lg:w-auto lg:flex-1 shrink-0 px-2 text-center">
+                    <div className="hk-title text-xs" style={{ color }}>{e.time}</div>
+                    <div className={`text-xs uppercase tracking-wider mt-1.5 ${C.muted}`}>{e.day}</div>
+                    <div className="relative h-8 my-2 flex items-center justify-center">
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-1/2 border-t-2 border-dashed border-[#5f4bb8]"
+                        style={{ left: i === 0 ? '50%' : 0, right: last ? '50%' : 0 }}
+                      />
+                      <span className="relative w-3.5 h-3.5 px" style={{ ...pc(color), backgroundColor: '#0c0a1f' }} />
+                    </div>
+                    <h3 className="text-sm sm:text-base font-semibold text-white leading-snug">{e.title}</h3>
+                    <p className={`mt-1 text-xs leading-relaxed ${C.muted}`}>{e.detail}</p>
+                  </motion.li>
+                );
+              })}
             </motion.ol>
           </div>
         </section>
 
         {/* ============================ PRIZES ============================ */}
-        <section id="prizes" className="mt-24 sm:mt-32 scroll-mt-28">
-          <SectionHeading lead="Prizes &" accent="Glory" sub="More than cash — the top teams walk away with interviews, credits, and a spotlight." />
-          <motion.div
-            variants={container}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, amount: 0.2 }}
-            className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch"
-          >
+        <section id="prizes" className="mt-24 sm:mt-28 scroll-mt-28">
+          <SectionHeading icon={Trophy} lead="Prizes &" accent="Glory" sub="More than cash — the top teams walk away with interviews, credits, and a spotlight." />
+          <motion.div {...reveal} className="grid grid-cols-1 md:grid-cols-3 gap-7 items-stretch">
             {HACKATHON.prizes.map((p) => {
               const gold = p.tier === 'gold';
               const Icon = gold ? Trophy : p.tier === 'silver' ? Medal : Award;
+              const color = gold ? C.gold : p.tier === 'silver' ? '#cfd6ea' : '#e59a5c';
               return (
                 <motion.div
                   key={p.place}
                   variants={item}
-                  className={`relative flex flex-col rounded-2xl border p-6 sm:p-7 backdrop-blur-md ${
-                    gold
-                      ? 'bg-gradient-to-b from-cyan-500/[0.12] to-purple-500/[0.08] border-cyan-400/40 shadow-[0_12px_50px_rgba(0,242,254,0.18)]'
-                      : 'bg-white/[0.03] border-white/10'
-                  }`}
+                  className="px flex flex-col p-6"
+                  style={gold ? { ...pc(C.gold), backgroundColor: '#1e1838', boxShadow: undefined } : pc('#3d2f85')}
                 >
                   <div className="flex items-center justify-between mb-4">
-                    <span className={`text-xs font-bold uppercase tracking-widest ${gold ? 'text-cyan-300' : 'text-slate-400'}`}>
-                      {p.place} Place
-                    </span>
-                    <Icon className={`w-6 h-6 ${gold ? 'text-cyan-300' : 'text-slate-400'}`} />
+                    <span className="hk-title text-[11px]" style={{ color }}>{p.place} Place</span>
+                    <Icon className="w-7 h-7" style={{ color }} />
                   </div>
-                  <h3 className="text-xl font-bold text-white">{p.title}</h3>
-                  <div className={`mt-2 text-3xl sm:text-4xl font-extrabold tracking-tight ${gold ? 'bg-gradient-to-r from-[#00f2fe] to-[#8a2be2] bg-clip-text text-transparent' : 'text-white'}`}>
-                    {p.amount}
-                  </div>
-                  <ul className="mt-5 space-y-2.5">
+                  <h3 className="text-xl font-semibold text-white">{p.title}</h3>
+                  <div className="hk-title mt-3 text-2xl sm:text-[26px]" style={{ color: gold ? C.gold : '#fff' }}>{p.amount}</div>
+                  <ul className="mt-5 space-y-2">
                     {p.perks.map((perk) => (
-                      <li key={perk} className="flex items-start gap-2.5 text-sm text-slate-300">
-                        <CheckCircle2 className={`w-4 h-4 mt-0.5 shrink-0 ${gold ? 'text-cyan-300' : 'text-slate-500'}`} />
+                      <li key={perk} className="flex items-center gap-2.5 text-sm text-[#d6d1f5]">
+                        <span className="w-1.5 h-1.5 shrink-0" style={{ backgroundColor: color }} />
                         {perk}
                       </li>
                     ))}
@@ -727,113 +610,94 @@ export const Hackathon: React.FC = () => {
         </section>
 
         {/* ============================ RULES ============================ */}
-        <section className="mt-24 sm:mt-32">
-          <SectionHeading lead="Rules &" accent="Eligibility" />
-          <motion.ul
-            variants={container}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, amount: 0.2 }}
-            className="grid grid-cols-1 md:grid-cols-2 gap-4"
-          >
+        <section className="mt-24 sm:mt-28">
+          <SectionHeading icon={ScrollText} lead="Rules &" accent="Eligibility" />
+          <motion.ul {...reveal} className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {HACKATHON.rules.map((r, i) => (
-              <motion.li
-                key={i}
-                variants={item}
-                className="flex items-start gap-3 rounded-xl bg-white/[0.03] border border-white/10 px-5 py-4"
-              >
-                <Flag className="w-4 h-4 mt-0.5 shrink-0 text-cyan-300" />
-                <span className="text-sm text-slate-300 leading-relaxed">{r}</span>
+              <motion.li key={i} variants={item} className="px flex items-start gap-3 px-5 py-4">
+                <span className="hk-title text-[10px] text-[#b57bff] mt-1 shrink-0">{String(i + 1).padStart(2, '0')}</span>
+                <span className="text-sm sm:text-base text-[#d6d1f5] leading-relaxed">{r}</span>
               </motion.li>
             ))}
           </motion.ul>
         </section>
 
         {/* ============================ FAQ ============================ */}
-        <section id="faq" className="mt-24 sm:mt-32 scroll-mt-28">
-          <SectionHeading lead="Frequently Asked" accent="Questions" />
-          <div className="max-w-3xl space-y-3">
-            {HACKATHON.faqs.map((f, i) => (
-              <FaqItem
-                key={i}
-                id={`faq-${i}`}
-                q={f.q}
-                a={f.a}
-                open={openFaq === i}
-                onToggle={() => setOpenFaq((prev) => (prev === i ? null : i))}
-              />
-            ))}
+        <section id="faq" className="mt-24 sm:mt-28 scroll-mt-28">
+          <SectionHeading icon={MessageSquare} lead="Frequently Asked" accent="Questions" />
+          <div className="flex items-end gap-10">
+            <div className="flex-1 max-w-3xl space-y-5">
+              {HACKATHON.faqs.map((f, i) => (
+                <FaqItem key={i} id={`faq-${i}`} q={f.q} a={f.a} open={openFaq === i} onToggle={() => setOpenFaq((prev) => (prev === i ? null : i))} />
+              ))}
+            </div>
+            <Signpost className="hidden lg:block shrink-0 ml-auto" />
           </div>
         </section>
 
         {/* ============================ SPONSORS ============================ */}
-        <section className="mt-24 sm:mt-32">
-          <SectionHeading lead="Our" accent="Sponsors" sub="Powered by the people backing student builders. Want to sponsor HACK-INFI? Reach out below." />
-          <motion.div
-            variants={container}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, amount: 0.3 }}
-            className="grid grid-cols-1 sm:grid-cols-3 gap-5"
-          >
+        <section className="mt-24 sm:mt-28">
+          <SectionHeading icon={Handshake} lead="Our" accent="Sponsors" sub="Want to sponsor HACK-INFI? Reach out below." />
+          <motion.div {...reveal} className="grid grid-cols-1 sm:grid-cols-3 gap-7">
             {HACKATHON.sponsors.map((sp) => (
-              <motion.div
-                key={sp.tier}
-                variants={item}
-                className="flex flex-col items-center justify-center text-center rounded-2xl bg-white/[0.03] border border-white/10 px-6 py-8 backdrop-blur-md"
-              >
-                <span className="text-[11px] font-bold uppercase tracking-widest text-cyan-300/80">{sp.tier}</span>
-                <span className="mt-2 text-xl font-extrabold text-white tracking-tight">{sp.name}</span>
+              <motion.div key={sp.tier} variants={item} className="px px-hover flex flex-col items-center justify-center text-center px-6 py-7" style={pc('#5b45b8')}>
+                <span className={`text-sm ${C.muted}`}>{sp.tier}</span>
+                <span className="hk-title mt-3 text-sm sm:text-base text-white leading-relaxed">{sp.name}</span>
               </motion.div>
             ))}
           </motion.div>
         </section>
 
         {/* ============================ FINAL CTA ============================ */}
-        <section className="mt-24 sm:mt-32">
-          <div className="relative overflow-hidden rounded-3xl border border-cyan-400/25 bg-gradient-to-br from-cyan-500/[0.08] via-white/[0.02] to-purple-500/[0.08] px-6 sm:px-12 py-14 sm:py-16 text-center">
-            <div className="absolute inset-0 bg-[radial-gradient(600px_circle_at_50%_0%,rgba(0,242,254,0.1),transparent_60%)]" aria-hidden="true" />
-            <div className="relative z-10 max-w-2xl mx-auto">
-              <Zap className="w-8 h-8 text-cyan-300 mx-auto mb-5" />
-              <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-                24 hours. One idea. Your shot.
-              </h2>
-              <p className="mt-4 text-sm sm:text-base text-slate-400 leading-relaxed">
-                Grab your team and claim a spot before registrations close. Beginners welcome — we will help you find a team on the floor.
+        <section className="relative z-10 mt-24 sm:mt-28">
+          <div
+            className="px relative max-w-3xl mx-auto text-center px-6 sm:px-12 py-12"
+            style={{ ...pc('#9b6cff'), backgroundColor: 'rgba(19,16,52,.92)', filter: 'drop-shadow(0 0 30px rgba(139,77,255,.35))' }}
+          >
+            <h2 className="hk-title text-xl sm:text-3xl leading-[1.5] sm:leading-[1.5] text-white">
+              Ready to Build,
+              <br />
+              Hack, Innovate?
+            </h2>
+            <p className={`mt-5 text-sm sm:text-base leading-relaxed ${C.muted}`}>
+              Grab your team and claim a spot before registrations close. Beginners welcome — we will help you find a team on the floor.
+            </p>
+            {selected && (
+              <p className="mt-5 inline-flex items-center gap-2 text-sm text-[#5ff0e6]">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                Registering for <span className="font-semibold">{selected.id}</span> · {selected.title}
               </p>
-              {selectedPs && (() => {
-                const ps = HACKATHON.problemStatements.find((p) => p.id === selectedPs);
-                return ps ? (
-                  <div className="mt-6 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-cyan-500/10 border border-cyan-400/30 text-sm text-cyan-100">
-                    <CheckCircle2 className="w-4 h-4 text-cyan-300 shrink-0" />
-                    Registering for <span className="font-mono font-semibold">{ps.id}</span> · {ps.title}
-                  </div>
-                ) : null;
-              })()}
-              <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
-                <a
-                  href={`mailto:${HACKATHON.contactEmail}`}
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white/[0.04] border border-white/10 text-sm font-semibold text-slate-200 hover:text-white hover:border-white/25 transition-all duration-300"
-                >
-                  <Mail className="w-4 h-4 text-cyan-300" />
-                  Ask a question
-                </a>
-              </div>
+            )}
+            <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-5">
+              <a href={`mailto:${HACKATHON.contactEmail}`} className="px-ghost inline-flex items-center gap-2 px-6 py-3 text-base font-semibold">
+                <Mail className="w-4 h-4 text-[#5ff0e6]" />
+                Ask a question
+              </a>
             </div>
           </div>
         </section>
+      </div>
 
-        {/* ============================ MINI FOOTER ============================ */}
-        <footer className="mt-20 pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <Link to="/" className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-cyan-300 transition-colors">
+      {/* ============================ SUNSET SCENE (full-bleed) ============================ */}
+      <div aria-hidden="true" className="relative -mt-16 h-64 sm:h-80 overflow-hidden">
+        <PixelSunset className="absolute left-1/2 -translate-x-1/2 bottom-12 w-[320px] sm:w-[440px]" />
+        <PixelTree className="absolute -left-6 bottom-8 w-40 sm:w-56" />
+        <PixelTree className="absolute -right-8 bottom-8 w-44 sm:w-64" />
+        <PixelBush className="absolute left-[24%] bottom-11 w-12 hidden sm:block" />
+        <PixelBush className="absolute right-[26%] bottom-11 w-10 hidden sm:block" />
+        <div className="absolute inset-x-0 bottom-0 px-ground" />
+      </div>
+
+      {/* ============================ FOOTER ============================ */}
+      <footer className="relative z-10 bg-[#1a1433] px-4 sm:px-6 lg:px-8 pb-8">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+          <Link to="/" className="inline-flex items-center gap-2 text-sm text-[#a49fcf] hover:text-[#5ff0e6] transition-colors">
             <ArrowLeft className="w-4 h-4" />
             Back to The Infinitix Club
           </Link>
-          <p className="text-xs text-slate-500">
-            &copy; The Infinitix Club - SNIST, All Rights Reserved
-          </p>
-        </footer>
-      </div>
+          <p className="text-xs text-[#7d77a8]">&copy; The Infinitix Club - SNIST, All Rights Reserved</p>
+        </div>
+      </footer>
     </main>
   );
 };

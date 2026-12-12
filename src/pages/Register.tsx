@@ -15,8 +15,7 @@ import {
   PartyPopper,
   Copy,
 } from 'lucide-react';
-import { VolumetricLightBeam } from '../components/VolumetricLightBeam.tsx';
-import { SnistLogo } from '../components/Logos.tsx';
+import { InfinitixEmblem } from '../components/Logos.tsx';
 import { HACKATHON } from './Hackathon.tsx';
 import { supabase } from '../lib/supabase.ts';
 import { saveLocalReg } from '../lib/localReg.ts';
@@ -35,8 +34,10 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const YEARS = ['1st Year', '2nd Year', '3rd Year', '4th Year'];
 
 const field =
-  'w-full rounded-xl bg-white/[0.04] border border-white/10 px-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400/50 focus:ring-1 focus:ring-cyan-400/40 transition-colors';
-const label = 'block text-xs font-semibold text-slate-300 mb-1.5';
+  'w-full bg-[#0c0a1f] border-2 border-[#3d2f85] px-3.5 py-2.5 text-[15px] text-white placeholder:text-[#6f69a0] focus:outline-none focus:border-[#9b6cff] transition-colors';
+const label = 'block text-sm text-[#d6d1f5] mb-1.5';
+const card = 'px p-5 sm:p-7';
+const primaryBtn = 'px-btn w-full inline-flex items-center justify-center gap-2 px-6 py-3 font-semibold text-base';
 
 const Stepper: React.FC<{ step: Step }> = ({ step }) => {
   const steps: { key: Step; label: string }[] = [
@@ -54,12 +55,12 @@ const Stepper: React.FC<{ step: Step }> = ({ step }) => {
           <React.Fragment key={s.key}>
             <div className="flex items-center gap-2">
               <span
-                className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border transition-colors ${
+                className={`w-7 h-7 flex items-center justify-center text-xs font-bold border-2 transition-colors ${
                   done
-                    ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200'
+                    ? 'bg-[#0f2430] border-[#5ff0e6] text-[#5ff0e6]'
                     : active
-                    ? 'bg-gradient-to-r from-[#00f2fe] to-[#8a2be2] border-transparent text-slate-950'
-                    : 'bg-white/[0.04] border-white/10 text-slate-500'
+                    ? 'bg-[#8b4dff] border-[#d2b4ff] text-white'
+                    : 'bg-[#131034] border-[#3d2f85] text-[#6f69a0]'
                 }`}
               >
                 {done ? <CheckCircle2 className="w-4 h-4" /> : i + 1}
@@ -283,42 +284,25 @@ export const Register: React.FC = () => {
   };
 
   return (
-    <main className="relative min-h-screen w-full bg-[#0b0d19] text-slate-100 overflow-x-hidden selection:bg-cyan-500/30 selection:text-cyan-200">
-      <VolumetricLightBeam
-        isIlluminated={false}
-        coreColor="#00f2fe"
-        secondaryColor="#8a2be2"
-        backgroundColor="#0b0d19"
-        intensityMultiplier={0.55}
-        spreadAngleDeg={42}
-        customAngleDeg={135}
-        cycleDurationSec={12}
-        particleCount={55}
-        twinkleRate={1}
-        idleMotion
-        showParticles
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-[5] bg-[linear-gradient(to_bottom,rgba(11,13,25,0.85),rgba(11,13,25,0.55))]"
-      />
+    <main className="hk relative min-h-screen w-full overflow-x-hidden selection:bg-[#8b4dff]/40 selection:text-white">
+      <div aria-hidden="true" className="px-stars pointer-events-none fixed inset-0 z-0 opacity-80" />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[600px] z-0 bg-[radial-gradient(700px_400px_at_50%_0%,rgba(122,69,216,.22),transparent_70%)]" />
 
       {/* top bar */}
-      <header className="fixed top-4 inset-x-0 mx-auto w-[92%] max-w-3xl z-50">
-        <nav className="flex items-center justify-between px-4 sm:px-6 py-2.5 rounded-full bg-[#0b0d19]/60 backdrop-blur-xl border border-white/15 shadow-[0_8px_32px_rgba(0,0,0,0.4)]">
+      <header className="fixed top-3 inset-x-0 mx-auto w-[94%] max-w-3xl z-50">
+        <nav className="px flex items-center justify-between px-4 sm:px-5 py-2 backdrop-blur-md" style={{ backgroundColor: 'rgba(12,10,31,.85)' }}>
           <Link to="/hackathon" className="flex items-center gap-2 group">
-            <ArrowLeft className="w-4 h-4 text-slate-400 group-hover:text-cyan-300 transition-colors" />
-            <SnistLogo showText={false} className="[&_img]:h-7" />
+            <ArrowLeft className="w-4 h-4 text-[#a49fcf] group-hover:text-[#5ff0e6] transition-colors" />
+            <InfinitixEmblem className="w-10 h-6" />
           </Link>
-          <span className="text-xs font-semibold text-slate-300">HACK-INFI {HACKATHON.edition} · Registration</span>
+          <span className="text-sm text-[#d6d1f5]">HACK-INFI {HACKATHON.edition} · Registration</span>
         </nav>
       </header>
 
       <div className="relative z-10 pt-28 sm:pt-32 pb-20 px-4 sm:px-6 max-w-2xl mx-auto">
         <div className="text-center mb-8">
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
-            Register your{' '}
-            <span className="bg-gradient-to-r from-[#00f2fe] via-cyan-300 to-[#8a2be2] bg-clip-text text-transparent">team</span>
+          <h1 className="hk-title text-2xl sm:text-3xl leading-[1.4] text-white [text-shadow:3px_3px_0_#3a2477]">
+            Register your <span className="text-[#b57bff]">team</span>
           </h1>
           <p className="mt-2 text-sm text-slate-400">{HACKATHON.name} {HACKATHON.edition} · {HACKATHON.dateLabel}</p>
         </div>
@@ -334,7 +318,7 @@ export const Register: React.FC = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -16 }}
               transition={{ duration: 0.3 }}
-              className="rounded-2xl bg-white/[0.03] backdrop-blur-md border border-white/10 p-5 sm:p-7"
+              className={card}
             >
               <div className="space-y-5">
                 <div>
@@ -461,7 +445,7 @@ export const Register: React.FC = () => {
                 <button
                   onClick={goToPay}
                   disabled={checking}
-                  className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[#00f2fe] to-[#8a2be2] text-slate-950 font-bold text-sm hover:-translate-y-0.5 transition-transform duration-300 disabled:opacity-60 disabled:translate-y-0"
+                  className={primaryBtn}
                 >
                   {checking ? 'Checking team name…' : <>Continue to payment <ArrowRight className="w-4 h-4" /></>}
                 </button>
@@ -480,7 +464,7 @@ export const Register: React.FC = () => {
               className="space-y-5"
             >
               {/* order summary */}
-              <div className="rounded-2xl bg-white/[0.03] backdrop-blur-md border border-white/10 p-5 sm:p-7">
+              <div className={card}>
                 <h2 className="text-lg font-bold text-white mb-4">Order summary</h2>
                 <dl className="space-y-2.5 text-sm">
                   <div className="flex justify-between"><dt className="text-slate-400">Team</dt><dd className="text-white font-medium">{teamName}</dd></div>
@@ -498,7 +482,7 @@ export const Register: React.FC = () => {
               </div>
 
               {/* UPI / PhonePe — pay then upload the receipt */}
-              <div className="rounded-2xl bg-white/[0.03] backdrop-blur-md border border-white/10 p-5 sm:p-7">
+              <div className={card}>
                 <h2 className="text-lg font-bold text-white flex items-center gap-2 mb-1">
                   <Smartphone className="w-5 h-5 text-cyan-300" /> Pay ₹{totalFee} via UPI
                 </h2>
@@ -602,7 +586,7 @@ export const Register: React.FC = () => {
                 <button
                   onClick={handleSubmit}
                   disabled={submitting || !paymentReady}
-                  className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-[#00f2fe] to-[#8a2be2] text-slate-950 font-bold text-sm hover:-translate-y-0.5 transition-transform duration-300 disabled:opacity-70 disabled:translate-y-0"
+                  className={primaryBtn}
                 >
                   {submitting ? (
                     <>
@@ -636,7 +620,8 @@ export const Register: React.FC = () => {
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-              className="rounded-2xl bg-gradient-to-b from-cyan-500/[0.1] to-purple-500/[0.06] border border-cyan-400/30 p-7 sm:p-10 text-center"
+              className="px p-7 sm:p-10 text-center"
+              style={{ ['--pc' as string]: '#9b6cff', filter: 'drop-shadow(0 0 24px rgba(139,77,255,.3))' }}
             >
               <div className="w-14 h-14 rounded-full bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center mx-auto mb-5">
                 <PartyPopper className="w-7 h-7 text-cyan-300" />
