@@ -15,7 +15,7 @@ import {
   PartyPopper,
   Copy,
 } from 'lucide-react';
-import { InfinitixEmblem } from '../components/Logos.tsx';
+import { InfinitixBadge } from '../components/PixelArt.tsx';
 import { HACKATHON } from './Hackathon.tsx';
 import { supabase } from '../lib/supabase.ts';
 import { saveLocalReg } from '../lib/localReg.ts';
@@ -293,7 +293,7 @@ export const Register: React.FC = () => {
         <nav className="px flex items-center justify-between px-4 sm:px-5 py-2 backdrop-blur-md" style={{ backgroundColor: 'rgba(12,10,31,.85)' }}>
           <Link to="/hackathon" className="flex items-center gap-2 group">
             <ArrowLeft className="w-4 h-4 text-[#a49fcf] group-hover:text-[#5ff0e6] transition-colors" />
-            <InfinitixEmblem className="w-10 h-6" />
+            <InfinitixBadge showText={false} />
           </Link>
           <span className="text-sm text-[#d6d1f5]">HACK-INFI {HACKATHON.edition} · Registration</span>
         </nav>

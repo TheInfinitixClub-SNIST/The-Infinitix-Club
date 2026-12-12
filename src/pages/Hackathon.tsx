@@ -27,8 +27,7 @@ import {
   Handshake,
   ScrollText,
 } from 'lucide-react';
-import { InfinitixEmblem } from '../components/Logos.tsx';
-import { HeroScene, PixelTree, PixelCloud, PixelSunset, PixelBush, Signpost } from '../components/PixelArt.tsx';
+import { HeroScene, PixelTree, PixelCloud, PixelSunset, PixelBush, Signpost, InfinitixBadge } from '../components/PixelArt.tsx';
 
 /* ============================================================================
    HACKATHON CONFIG — edit everything here. No database required.
@@ -403,8 +402,7 @@ const HackNav: React.FC = () => (
     <nav className="px flex items-center justify-between gap-2 px-3 sm:px-5 py-2 backdrop-blur-md" style={{ backgroundColor: 'rgba(12,10,31,.85)' }}>
       <Link to="/" aria-label="Back to Infinitix home" className="flex items-center gap-2 shrink-0 group">
         <ArrowLeft className="w-4 h-4 text-[#a49fcf] group-hover:text-[#5ff0e6] transition-colors" />
-        <InfinitixEmblem className="w-10 h-6" />
-        <span className="hidden sm:inline text-lg font-semibold text-white">Infinitix</span>
+        <InfinitixBadge />
       </Link>
       <div className="hidden md:flex items-center gap-6 lg:gap-8">
         {[

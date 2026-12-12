@@ -179,6 +179,17 @@ export const PixelSunset: React.FC<{ className?: string }> = ({ className }) => 
   <Sprite rows={SUNSET} pal={SUNSET_PAL} className={className} style={{ filter: 'drop-shadow(0 0 30px rgba(255,122,138,.35))' }} />
 );
 
+/* Infinitix symbol on a white pixel chip (same logo file as the homepage
+   navbar) — its black arrow vanishes on a dark background otherwise. */
+export const InfinitixBadge: React.FC<{ showText?: boolean }> = ({ showText = true }) => (
+  <span className="flex items-center gap-2.5">
+    <span className="px flex items-center px-2 py-1" style={{ backgroundColor: '#fff', ['--pc' as string]: '#b57bff' }}>
+      <img src="/infinitix_logo_1.png" alt="The Infinitix Club" className="h-6 sm:h-7 w-auto" />
+    </span>
+    {showText && <span className="hk-px hidden sm:inline text-lg font-semibold text-white">Infinitix</span>}
+  </span>
+);
+
 /* Signpost pointing to SNIST, with a sleeping cat. */
 export const Signpost: React.FC<{ className?: string }> = ({ className = '' }) => (
   <div className={`relative w-40 h-48 select-none ${className}`} aria-hidden="true">
