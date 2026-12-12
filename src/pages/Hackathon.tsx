@@ -167,7 +167,7 @@ const C = {
   purple: '#b57bff',
   cyan: '#5ff0e6',
   gold: '#ffcb47',
-  muted: 'text-[#a49fcf]',
+  muted: 'text-[#bdb8e0]',
 };
 const TRACK_COLORS = ['#5ff0e6', '#b57bff', '#ff7ab6', '#7ee081', '#ffcb47', '#ff9f6b'];
 
@@ -336,7 +336,7 @@ const ProblemStatements: React.FC<{ selected: string | null; onSelect: (id: stri
             >
               <div className="flex items-center justify-between gap-2 mb-3">
                 <span className="hk-title text-[10px] text-[#5ff0e6]">{ps.id}</span>
-                <span className="text-xs uppercase tracking-wider px-2 py-0.5" style={{ color: diff.color, backgroundColor: `${diff.color}1a` }}>
+                <span className="hk-px text-xs uppercase tracking-wider px-2 py-0.5" style={{ color: diff.color, backgroundColor: `${diff.color}1a` }}>
                   {diff.label}
                 </span>
               </div>
@@ -454,7 +454,7 @@ export const Hackathon: React.FC = () => {
         {/* ============================ HERO ============================ */}
         <section className="grid lg:grid-cols-[1.05fr_1fr] gap-8 lg:gap-6 items-center">
           <motion.div initial="hidden" animate="visible" variants={container}>
-            <motion.p variants={item} className="text-sm sm:text-base font-semibold uppercase tracking-[0.18em] text-[#b57bff] mb-4">
+            <motion.p variants={item} className="hk-px text-sm sm:text-base font-semibold uppercase tracking-[0.18em] text-[#b57bff] mb-4">
               The Infinitix Club presents
             </motion.p>
             <motion.h1 variants={item} className="hk-title whitespace-nowrap text-[32px] leading-[1.25] sm:text-5xl sm:leading-[1.2] lg:text-[44px] xl:text-[56px] text-white [text-shadow:4px_4px_0_#3a2477]">
@@ -509,7 +509,7 @@ export const Hackathon: React.FC = () => {
               >
                 <Icon className="w-7 h-7 sm:w-9 sm:h-9 shrink-0" style={{ color: TRACK_COLORS[(i + 4) % TRACK_COLORS.length] }} />
                 <div>
-                  <div className="text-xl sm:text-2xl font-bold text-white leading-none">
+                  <div className="hk-px text-xl sm:text-2xl font-bold text-white leading-none">
                     {s.value}
                     {s.unit && <span className="text-base text-[#b57bff] ml-1">{s.unit}</span>}
                   </div>

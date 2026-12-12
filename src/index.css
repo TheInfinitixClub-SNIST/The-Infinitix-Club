@@ -3,10 +3,16 @@
 /* ---------------------------------------------------------------------------
    HACK-INFI pixel theme — used only by /hackathon and /register.
    --------------------------------------------------------------------------- */
+/* Body copy stays in a clean sans for readability; the pixel font is only for
+   headings, buttons, nav, labels and anything marked .hk-px. */
 .hk {
-  font-family: 'Pixelify Sans', ui-monospace, monospace;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
   background-color: #0c0a1f;
   color: #ece8ff;
+}
+.hk :is(h2, h3, button, nav, label, .px-btn, .px-ghost),
+.hk-px {
+  font-family: 'Pixelify Sans', ui-monospace, monospace;
 }
 .hk-title {
   font-family: 'Press Start 2P', 'Pixelify Sans', monospace;
