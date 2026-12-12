@@ -667,6 +667,7 @@ export const Hackathon: React.FC = () => {
               </p>
             )}
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-5">
+              <RegisterButton ps={selectedPs}>Register Now</RegisterButton>
               <a href={`mailto:${HACKATHON.contactEmail}`} className="px-ghost inline-flex items-center gap-2 px-6 py-3 text-base font-semibold">
                 <Mail className="w-4 h-4 text-[#5ff0e6]" />
                 Ask a question

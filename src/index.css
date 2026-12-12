@@ -14,7 +14,8 @@
 .hk-px {
   font-family: 'Pixelify Sans', ui-monospace, monospace;
 }
-.hk-title {
+.hk-title,
+.hk .hk-title {
   font-family: 'Press Start 2P', 'Pixelify Sans', monospace;
 }
 .hk a:focus-visible,
