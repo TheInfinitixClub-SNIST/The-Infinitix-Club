@@ -138,6 +138,8 @@ export const Register: React.FC = () => {
   // Fee is per head (leader + teammates), so a 2-person team pays 2 × ₹199.
   const teamCount = members.length + 1;
   const totalFee = teamCount * HACKATHON.fee;
+  // Don't take money until the real UPI ID is set in HACKATHON.payment.
+  const paymentReady = !HACKATHON.payment.upiId.startsWith('REPLACE') || import.meta.env.DEV;
 
   const addMember = () => {
     if (members.length >= HACKATHON.teamSizeMax - 1) return;
@@ -173,18 +175,14 @@ export const Register: React.FC = () => {
 
   const goToPay = async () => {
     if (!validate()) return;
-    // Reject a team name that's already registered (case-insensitive).
-    // ponytail: real guarantee is a unique index on lower(team_name); this
-    // read-check is the client-side guard. If the table is absent/unreachable
-    // the lookup is skipped so the demo still completes.
+    // Reject a team name that's already registered (case-insensitive) BEFORE
+    // the team pays. Anon can't read the table (RLS), so this goes through the
+    // team_name_taken() RPC; the unique index on lower(team_name) is the real
+    // guarantee and is handled again at insert time.
     setChecking(true);
     try {
-      const { data, error } = await supabase
-        .from('registrations')
-        .select('id')
-        .ilike('team_name', teamName.trim())
-        .limit(1);
-      if (!error && data && data.length > 0) {
+      const { data, error } = await supabase.rpc('team_name_taken', { n: teamName.trim() });
+      if (!error && data === true) {
         setErrors((prev) => ({ ...prev, teamName: 'That team name is already taken — pick another.' }));
         setChecking(false);
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -251,19 +249,29 @@ export const Register: React.FC = () => {
       paid: false,
       status: 'pending',
     };
+    let insertError: { code?: string } | null = null;
     try {
-      const { error } = await supabase.from('registrations').insert(row);
-      if (error) throw error;
-    } catch {
-      // Demo fallback: the Supabase `registrations` table isn't live yet, so
-      // keep the team browser-locally and still complete the flow. Run
-      // supabase-registrations.sql to switch to the real DB automatically.
-      try {
+      ({ error: insertError } = await supabase.from('registrations').insert(row));
+    } catch (err: any) {
+      insertError = err ?? {};
+    }
+    if (insertError) {
+      setSubmitting(false);
+      if (insertError.code === '23505') {
+        // unique index on lower(team_name): someone took the name meanwhile.
+        setErrors({ teamName: 'That team name was just taken — pick another, then submit again (no need to pay twice).' });
+        setStep('details');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      // Local dev only: no `registrations` table yet → keep the row in this
+      // browser so the flow can be demoed. In production a failed save must
+      // never look like success — the student has already paid.
+      if (import.meta.env.DEV) {
         saveLocalReg({ ...row, created_at: new Date().toISOString() });
-      } catch {
-        setSubmitting(false);
+      } else {
         setErrors({
-          submit: `We couldn't save your registration. Please try again, or email ${HACKATHON.contactEmail} with your payment screenshot.`,
+          submit: `We couldn't save your registration. Please try again, or email ${HACKATHON.contactEmail} with your payment screenshot and UPI reference.`,
         });
         return;
       }
@@ -586,9 +594,14 @@ export const Register: React.FC = () => {
                   {errors.receipt && <p className="text-xs text-rose-400 mt-1">{errors.receipt}</p>}
                 </div>
 
+                {!paymentReady && (
+                  <p className="mb-4 rounded-xl bg-amber-500/10 border border-amber-400/30 px-4 py-3 text-xs text-amber-200 leading-relaxed">
+                    Payments open shortly — please don’t pay yet. Check back soon or email {HACKATHON.contactEmail}.
+                  </p>
+                )}
                 <button
                   onClick={handleSubmit}
-                  disabled={submitting}
+                  disabled={submitting || !paymentReady}
                   className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-[#00f2fe] to-[#8a2be2] text-slate-950 font-bold text-sm hover:-translate-y-0.5 transition-transform duration-300 disabled:opacity-70 disabled:translate-y-0"
                 >
                   {submitting ? (

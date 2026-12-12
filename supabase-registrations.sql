@@ -30,10 +30,19 @@ create unique index if not exists registrations_team_name_lower
 
 alter table public.registrations enable row level security;
 
--- Anyone can submit a registration (anon INSERT only)...
+-- Anyone can submit a registration (anon INSERT only), but never as already
+-- paid/verified — only an admin can flip those.
 drop policy if exists "anon can register" on public.registrations;
 create policy "anon can register" on public.registrations
-  for insert to anon with check (true);
+  for insert to anon with check (paid = false and status = 'pending');
+
+-- Anon can't SELECT (PII), so the form asks this yes/no instead to block a
+-- duplicate team name before the team pays.
+create or replace function public.team_name_taken(n text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from registrations where lower(team_name) = lower(trim(n)));
+$$;
+grant execute on function public.team_name_taken(text) to anon, authenticated;
 
 -- ...but only a logged-in admin can read the PII and verify payments.
 drop policy if exists "admin can read" on public.registrations;
