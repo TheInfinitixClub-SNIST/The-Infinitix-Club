@@ -1,660 +1,518 @@
-import React, { useState, useMemo } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { motion, AnimatePresence } from 'motion/react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  ArrowLeft,
-  ArrowRight,
-  Plus,
-  Trash2,
-  ShieldCheck,
-  CheckCircle2,
-  Loader2,
-  QrCode,
-  Smartphone,
-  Upload,
-  PartyPopper,
-  Copy,
+  ArrowLeft, ArrowRight, Plus, Trash2, ShieldCheck, Loader2, Copy, Check, Download, Smartphone, Upload, FileText,
+  RefreshCw, Lock, AlertTriangle, CloudCheck, LogOut,
 } from 'lucide-react';
 import { InfinitixBadge } from '../components/PixelArt.tsx';
+import { QrImage } from '../components/QrImage.tsx';
 import { HACKATHON } from './Hackathon.tsx';
-import { supabase } from '../lib/supabase.ts';
-import { saveLocalReg } from '../lib/localReg.ts';
+import { api, upload, useApi, signInUrl, devSignInUrl, signOut, AUTH_ERRORS, inr, upiLink } from '../lib/hk.ts';
 
 /* ============================================================================
-   In-site registration + UPI / PhonePe payment.
-   Students pay via the QR, enter the UPI reference and upload the receipt; the
-   row is stored unpaid/pending and the council verifies it + emails the team
-   from /infinite. Nothing here auto-confirms a payment.
+   Registration: Google sign-in → team details (autosaved) → review → submit →
+   pay by UPI → upload receipt + UTR. Payment is verified by an organiser in
+   /claude — nothing here confirms a payment.
    ========================================================================== */
 
-type Member = { name: string; roll: string; email: string };
-type Step = 'details' | 'pay' | 'done';
+type MemberForm = { name: string; email: string; phone: string; college: string; branch: string; year: string };
+type Draft = { team_name: string; problem: string; members: MemberForm[] };
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const YEARS = ['1st Year', '2nd Year', '3rd Year', '4th Year'];
-
-const field =
-  'w-full bg-[#0c0a1f] border-2 border-[#3d2f85] px-3.5 py-2.5 text-[15px] text-white placeholder:text-[#6f69a0] focus:outline-none focus:border-[#9b6cff] transition-colors';
+const field = 'w-full bg-[#0c0a1f] border-2 border-[#3d2f85] px-3.5 py-2.5 text-[15px] text-white placeholder:text-[#6f69a0] focus:outline-none focus:border-[#9b6cff] transition-colors disabled:opacity-60 disabled:cursor-not-allowed';
 const label = 'block text-sm text-[#d6d1f5] mb-1.5';
 const card = 'px p-5 sm:p-7';
-const primaryBtn = 'px-btn w-full inline-flex items-center justify-center gap-2 px-6 py-3 font-semibold text-base';
+const primaryBtn = 'px-btn w-full inline-flex items-center justify-center gap-2 px-6 py-3 font-semibold text-base disabled:opacity-50 disabled:cursor-not-allowed';
+const ghostBtn = 'px-ghost inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold';
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const blankMember = (): MemberForm => ({ name: '', email: '', phone: '', college: '', branch: '', year: '' });
+const MAX_FILE = 10 * 1024 * 1024;
 
-const Stepper: React.FC<{ step: Step }> = ({ step }) => {
-  const steps: { key: Step; label: string }[] = [
-    { key: 'details', label: 'Team details' },
-    { key: 'pay', label: 'Payment' },
-    { key: 'done', label: 'Done' },
-  ];
-  const idx = steps.findIndex((s) => s.key === step);
+export const Shell: React.FC<{ children: React.ReactNode; user?: any }> = ({ children, user }) => (
+  <main className="hk px-stars min-h-screen text-white">
+    <nav className="px sticky top-0 z-30 mx-3 sm:mx-auto max-w-5xl mt-3 flex items-center justify-between px-4 py-2.5" style={{ ['--pc' as string]: '#3d2f85' }}>
+      <Link to="/hackathon" aria-label="Back to the hackathon page" className="flex items-center gap-2">
+        <ArrowLeft className="w-4 h-4 text-[#b57bff]" />
+        <InfinitixBadge showText={false} />
+      </Link>
+      <span className="hk-px text-sm text-[#d6d1f5]">{HACKATHON.name} {HACKATHON.edition}</span>
+      {user ? (
+        <button onClick={() => signOut('/register')} className="text-xs text-[#bdb8e0] hover:text-white inline-flex items-center gap-1.5">
+          <LogOut className="w-3.5 h-3.5" /> Sign out
+        </button>
+      ) : <span className="w-16" />}
+    </nav>
+    <div className="mx-auto max-w-3xl px-4 py-10 sm:py-14">{children}</div>
+  </main>
+);
+
+const Steps: React.FC<{ at: number }> = ({ at }) => {
+  const names = ['Sign in', 'Team details', 'Review', 'Payment'];
   return (
-    <div className="flex items-center justify-center gap-2 sm:gap-3 mb-10">
-      {steps.map((s, i) => {
-        const active = i === idx;
-        const done = i < idx;
-        return (
-          <React.Fragment key={s.key}>
-            <div className="flex items-center gap-2">
-              <span
-                className={`w-7 h-7 flex items-center justify-center text-xs font-bold border-2 transition-colors ${
-                  done
-                    ? 'bg-[#0f2430] border-[#5ff0e6] text-[#5ff0e6]'
-                    : active
-                    ? 'bg-[#8b4dff] border-[#d2b4ff] text-white'
-                    : 'bg-[#131034] border-[#3d2f85] text-[#6f69a0]'
-                }`}
-              >
-                {done ? <CheckCircle2 className="w-4 h-4" /> : i + 1}
-              </span>
-              <span className={`hidden sm:block text-xs font-medium ${active || done ? 'text-white' : 'text-slate-500'}`}>
-                {s.label}
-              </span>
-            </div>
-            {i < steps.length - 1 && <span className="w-6 sm:w-10 h-px bg-white/15" />}
-          </React.Fragment>
-        );
-      })}
+    <ol className="flex items-center justify-center gap-2 sm:gap-3 mb-10" aria-label="Registration progress">
+      {names.map((n, i) => (
+        <React.Fragment key={n}>
+          <li className="flex items-center gap-2" aria-current={i === at ? 'step' : undefined}>
+            <span className={`w-7 h-7 flex items-center justify-center text-xs font-bold border-2 ${i < at ? 'bg-[#0f2430] border-[#5ff0e6] text-[#5ff0e6]' : i === at ? 'bg-[#8b4dff] border-[#d2b4ff] text-white' : 'bg-[#131034] border-[#3d2f85] text-[#6f69a0]'}`}>
+              {i < at ? <Check className="w-4 h-4" /> : i + 1}
+            </span>
+            <span className={`hidden sm:block text-xs ${i <= at ? 'text-white' : 'text-slate-500'}`}>{n}</span>
+          </li>
+          {i < names.length - 1 && <span className="w-5 sm:w-9 h-px bg-white/15" aria-hidden />}
+        </React.Fragment>
+      ))}
+    </ol>
+  );
+};
+
+export const ErrorBox: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div role="alert" className="flex gap-2.5 border-2 border-rose-400/50 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
+    <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-rose-300" />
+    <div>{children}</div>
+  </div>
+);
+
+/* ---------- Sign in ---------- */
+export const GoogleButton: React.FC<{ href: string }> = ({ href }) => (
+  <a href={href} className="inline-flex w-full items-center justify-center gap-3 bg-white text-[#1f1f1f] font-semibold px-5 py-3 border-2 border-white hover:bg-[#f1f1f1] transition-colors">
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+    Continue with Google
+  </a>
+);
+
+const SignIn: React.FC<{ devLogin: boolean; error: string | null }> = ({ devLogin, error }) => {
+  const [devEmail, setDevEmail] = useState('');
+  return (
+    <div className={`${card} max-w-md mx-auto text-center`}>
+      <ShieldCheck className="w-10 h-10 mx-auto text-[#5ff0e6]" />
+      <h2 className="mt-4 text-2xl">Sign in to register</h2>
+      <p className="mt-2 text-sm text-[#bdb8e0]">We use your Google account so your registration, payment and entry pass stay linked to you. Sign in again any time to check your status.</p>
+      {error && <div className="mt-5 text-left"><ErrorBox>{AUTH_ERRORS[error] || 'Sign-in failed. Please try again.'}</ErrorBox></div>}
+      <div className="mt-6"><GoogleButton href={signInUrl('/register')} /></div>
+      <p className="mt-4 text-xs text-[#8f89bf]">We only read your name, email and profile photo.</p>
+      {devLogin && (
+        <form className="mt-6 border-t border-white/10 pt-5 text-left" onSubmit={(e) => { e.preventDefault(); if (devEmail) window.location.href = devSignInUrl(devEmail, '/register'); }}>
+          <p className="text-xs text-amber-300 mb-2">Local testing only (DEV_LOGIN) — never available on the live site.</p>
+          <div className="flex gap-2">
+            <input className={field} type="email" placeholder="test@student.test" value={devEmail} onChange={(e) => setDevEmail(e.target.value)} aria-label="Test email" />
+            <button className={ghostBtn}>Go</button>
+          </div>
+        </form>
+      )}
     </div>
   );
 };
 
-// Compress an image file to a small JPEG data URL. Receipts are screenshots, so
-// hard compression keeps the stored row tiny.
-// ponytail: data-URL-in-DB is fine for a few hundred teams (~100 KB each). If
-// you ever expect thousands, move receipts to a Supabase Storage bucket.
-async function fileToCompressedDataUrl(file: File, maxDim = 1100, quality = 0.6): Promise<string> {
-  const dataUrl = await new Promise<string>((res, rej) => {
-    const r = new FileReader();
-    r.onload = () => res(r.result as string);
-    r.onerror = () => rej(new Error('read failed'));
-    r.readAsDataURL(file);
-  });
-  try {
-    const img = await new Promise<HTMLImageElement>((res, rej) => {
-      const i = new Image();
-      i.onload = () => res(i);
-      i.onerror = () => rej(new Error('decode failed'));
-      i.src = dataUrl;
-    });
-    const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(img.width * scale);
-    canvas.height = Math.round(img.height * scale);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return dataUrl;
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', quality);
-  } catch {
-    return dataUrl; // odd formats (e.g. a PDF): keep the original data URL
-  }
-}
-
-export const Register: React.FC = () => {
-  const [params] = useSearchParams();
-  const presetPs = params.get('ps');
-
-  const [step, setStep] = useState<Step>('details');
-  const [teamName, setTeamName] = useState('');
-  const [leaderName, setLeaderName] = useState('');
-  const [leaderRoll, setLeaderRoll] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [branch, setBranch] = useState('');
-  const [year, setYear] = useState('');
-  const [psId, setPsId] = useState(presetPs && HACKATHON.problemStatements.some((p) => p.id === presetPs) ? presetPs : '');
-  const [ideaTitle, setIdeaTitle] = useState('');
-  const [ideaDesc, setIdeaDesc] = useState('');
-  const [members, setMembers] = useState<Member[]>([]);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [submitting, setSubmitting] = useState(false);
-  const [checking, setChecking] = useState(false);
-  const [regId, setRegId] = useState('');
-  const [copied, setCopied] = useState(false);
-  const [upiRef, setUpiRef] = useState('');
-  const [receiptFile, setReceiptFile] = useState<File | null>(null);
-  const [receiptPreview, setReceiptPreview] = useState<string>('');
-
-  const selectedPs = useMemo(() => HACKATHON.problemStatements.find((p) => p.id === psId) || null, [psId]);
-  const isWildcard = selectedPs?.track === 'Open Innovation';
-
-  // Fee is per head (leader + teammates), so a 2-person team pays 2 × ₹199.
-  const teamCount = members.length + 1;
-  const totalFee = teamCount * HACKATHON.fee;
-  // Don't take money until the real UPI ID is set in HACKATHON.payment.
-  const paymentReady = !HACKATHON.payment.upiId.startsWith('REPLACE') || import.meta.env.DEV;
-
-  const addMember = () => {
-    if (members.length >= HACKATHON.teamSizeMax - 1) return;
-    setMembers((m) => [...m, { name: '', roll: '', email: '' }]);
-  };
-  const updateMember = (i: number, key: keyof Member, val: string) =>
-    setMembers((m) => m.map((mem, j) => (j === i ? { ...mem, [key]: val } : mem)));
-  const removeMember = (i: number) => setMembers((m) => m.filter((_, j) => j !== i));
-
-  const validate = () => {
-    const e: Record<string, string> = {};
-    if (!teamName.trim()) e.teamName = 'Team name is required';
-    if (!leaderName.trim()) e.leaderName = 'Leader name is required';
-    if (!leaderRoll.trim()) e.leaderRoll = 'Roll number is required';
-    if (!EMAIL_RE.test(email)) e.email = 'Enter a valid email';
-    if (!/^\d{10}$/.test(phone.replace(/\D/g, ''))) e.phone = 'Enter a 10-digit phone number';
-    if (!branch.trim()) e.branch = 'Branch is required';
-    if (!year) e.year = 'Select your year';
-    if (!psId) e.psId = 'Pick a problem statement';
-    if (members.length < 1) e.teamMin = 'HACK-INFI teams are 2 to 3 — add at least one teammate.';
-    if (isWildcard) {
-      if (!ideaTitle.trim()) e.ideaTitle = 'Give your idea a title';
-      if (!ideaDesc.trim()) e.ideaDesc = 'Describe your idea';
-    }
-    members.forEach((m, i) => {
-      if (!m.name.trim()) e[`m${i}`] = 'Member name is required';
-      else if (!m.roll.trim()) e[`m${i}`] = 'Roll number is required';
-      else if (!EMAIL_RE.test(m.email)) e[`m${i}`] = 'Enter a valid email';
-    });
-    setErrors(e);
-    return Object.keys(e).length === 0;
-  };
-
-  const goToPay = async () => {
-    if (!validate()) return;
-    // Reject a team name that's already registered (case-insensitive) BEFORE
-    // the team pays. Anon can't read the table (RLS), so this goes through the
-    // team_name_taken() RPC; the unique index on lower(team_name) is the real
-    // guarantee and is handled again at insert time.
-    setChecking(true);
-    try {
-      const { data, error } = await supabase.rpc('team_name_taken', { n: teamName.trim() });
-      if (!error && data === true) {
-        setErrors((prev) => ({ ...prev, teamName: 'That team name is already taken — pick another.' }));
-        setChecking(false);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
-      }
-    } catch {
-      /* table absent / unreachable — don't block registration */
-    }
-    setChecking(false);
-    setStep('pay');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const onReceiptChange = async (file: File | null) => {
-    setReceiptFile(file);
-    setErrors((prev) => ({ ...prev, receipt: '' }));
-    if (!file) {
-      setReceiptPreview('');
-      return;
-    }
-    try {
-      setReceiptPreview(await fileToCompressedDataUrl(file, 600, 0.6));
-    } catch {
-      setReceiptPreview('');
-    }
-  };
-
-  // Record the team + their payment receipt. The council verifies the amount in
-  // /infinite and emails the team — so the row is stored unpaid/pending and is
-  // never auto-confirmed. If the insert fails we surface it instead of faking
-  // success, so a student who paid never thinks they registered when nothing
-  // was saved.
-  const handleSubmit = async () => {
-    const e: Record<string, string> = {};
-    if (!upiRef.trim()) e.upiRef = 'Enter the UPI reference / UTR number from your payment.';
-    if (!receiptFile) e.receipt = 'Upload a screenshot of your payment.';
-    setErrors(e);
-    if (Object.keys(e).length) return;
-
-    setSubmitting(true);
-    const id = `INF27-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
-    let receipt = '';
-    try {
-      receipt = receiptFile ? await fileToCompressedDataUrl(receiptFile) : '';
-    } catch {
-      /* keep an empty receipt rather than blocking the demo */
-    }
-    const row = {
-      id,
-      team_name: teamName,
-      leader_name: leaderName,
-      leader_roll: leaderRoll,
-      email,
-      phone,
-      branch,
-      year,
-      ps_id: psId,
-      idea_title: isWildcard ? ideaTitle : null,
-      idea_desc: isWildcard ? ideaDesc : null,
-      members,
-      fee: totalFee,
-      upi_ref: upiRef.trim(),
-      receipt,
-      paid: false,
-      status: 'pending',
-    };
-    let insertError: { code?: string } | null = null;
-    try {
-      ({ error: insertError } = await supabase.from('registrations').insert(row));
-    } catch (err: any) {
-      insertError = err ?? {};
-    }
-    if (insertError) {
-      setSubmitting(false);
-      if (insertError.code === '23505') {
-        // unique index on lower(team_name): someone took the name meanwhile.
-        setErrors({ teamName: 'That team name was just taken — pick another, then submit again (no need to pay twice).' });
-        setStep('details');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
-      }
-      // Local dev only: no `registrations` table yet → keep the row in this
-      // browser so the flow can be demoed. In production a failed save must
-      // never look like success — the student has already paid.
-      if (import.meta.env.DEV) {
-        saveLocalReg({ ...row, created_at: new Date().toISOString() });
-      } else {
-        setErrors({
-          submit: `We couldn't save your registration. Please try again, or email ${HACKATHON.contactEmail} with your payment screenshot and UPI reference.`,
-        });
-        return;
-      }
-    }
-    setRegId(id);
-    setSubmitting(false);
-    setStep('done');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
+/* ---------- Team details ---------- */
+const MemberFields: React.FC<{ m: MemberForm; i: number; locked?: boolean; onChange: (m: MemberForm) => void; onRemove?: () => void; err: Record<string, string> }> = ({ m, i, locked, onChange, onRemove, err }) => {
+  const set = (k: keyof MemberForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => onChange({ ...m, [k]: e.target.value });
+  const id = (k: string) => `m${i}-${k}`;
+  const msg = (k: string) => (err[`${i}.${k}`] ? <p className="mt-1 text-xs text-rose-300">{err[`${i}.${k}`]}</p> : null);
   return (
-    <main className="hk relative min-h-screen w-full overflow-x-hidden selection:bg-[#8b4dff]/40 selection:text-white">
-      <div aria-hidden="true" className="px-stars pointer-events-none fixed inset-0 z-0 opacity-80" />
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[600px] z-0 bg-[radial-gradient(700px_400px_at_50%_0%,rgba(122,69,216,.22),transparent_70%)]" />
-
-      {/* top bar */}
-      <header className="fixed top-3 inset-x-0 mx-auto w-[94%] max-w-3xl z-50">
-        <nav className="px flex items-center justify-between px-4 sm:px-5 py-2 backdrop-blur-md" style={{ backgroundColor: 'rgba(12,10,31,.85)' }}>
-          <Link to="/hackathon" className="flex items-center gap-2 group">
-            <ArrowLeft className="w-4 h-4 text-[#a49fcf] group-hover:text-[#5ff0e6] transition-colors" />
-            <InfinitixBadge showText={false} />
-          </Link>
-          <span className="text-sm text-[#d6d1f5]">HACK-INFI {HACKATHON.edition} · Registration</span>
-        </nav>
-      </header>
-
-      <div className="relative z-10 pt-28 sm:pt-32 pb-20 px-4 sm:px-6 max-w-2xl mx-auto">
-        <div className="text-center mb-8">
-          <h1 className="hk-title text-2xl sm:text-3xl leading-[1.4] text-white [text-shadow:3px_3px_0_#3a2477]">
-            Register your <span className="text-[#b57bff]">team</span>
-          </h1>
-          <p className="mt-2 text-sm text-slate-400">{HACKATHON.name} {HACKATHON.edition} · {HACKATHON.dateLabel}</p>
+    <fieldset className="border-2 border-[#2b2160] p-4 sm:p-5">
+      <legend className="px-2 text-sm text-[#b57bff]">{i === 0 ? 'Team leader (you)' : `Member ${i + 1}`}</legend>
+      {onRemove && (
+        <button type="button" onClick={onRemove} className="float-right -mt-1 text-xs text-[#bdb8e0] hover:text-rose-300 inline-flex items-center gap-1">
+          <Trash2 className="w-3.5 h-3.5" /> Remove
+        </button>
+      )}
+      <div className="grid sm:grid-cols-2 gap-4 clear-both">
+        <div>
+          <label className={label} htmlFor={id('name')}>Full name</label>
+          <input id={id('name')} className={field} value={m.name} onChange={set('name')} autoComplete={i === 0 ? 'name' : 'off'} />
+          {msg('name')}
         </div>
-
-        <Stepper step={step} />
-
-        <AnimatePresence mode="wait">
-          {/* ===================== STEP 1 — DETAILS ===================== */}
-          {step === 'details' && (
-            <motion.div
-              key="details"
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -16 }}
-              transition={{ duration: 0.3 }}
-              className={card}
-            >
-              <div className="space-y-5">
-                <div>
-                  <label className={label}>Team name *</label>
-                  <input className={field} value={teamName} onChange={(e) => setTeamName(e.target.value)} placeholder="e.g. Neural Nomads" />
-                  {errors.teamName && <p className="text-xs text-rose-400 mt-1">{errors.teamName}</p>}
-                </div>
-
-                <div className="pt-1">
-                  <p className="text-xs font-bold uppercase tracking-wider text-cyan-300 mb-3">Team leader</p>
-                  <div className="grid sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className={label}>Full name *</label>
-                      <input className={field} value={leaderName} onChange={(e) => setLeaderName(e.target.value)} placeholder="Your name" />
-                      {errors.leaderName && <p className="text-xs text-rose-400 mt-1">{errors.leaderName}</p>}
-                    </div>
-                    <div>
-                      <label className={label}>Roll number *</label>
-                      <input className={field} value={leaderRoll} onChange={(e) => setLeaderRoll(e.target.value)} placeholder="e.g. 23311A05XX" />
-                      {errors.leaderRoll && <p className="text-xs text-rose-400 mt-1">{errors.leaderRoll}</p>}
-                    </div>
-                    <div>
-                      <label className={label}>Email *</label>
-                      <input className={field} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@sreenidhi.edu.in" />
-                      {errors.email && <p className="text-xs text-rose-400 mt-1">{errors.email}</p>}
-                    </div>
-                    <div>
-                      <label className={label}>Phone *</label>
-                      <input className={field} inputMode="numeric" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile" />
-                      {errors.phone && <p className="text-xs text-rose-400 mt-1">{errors.phone}</p>}
-                    </div>
-                    <div>
-                      <label className={label}>Branch *</label>
-                      <input className={field} value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="e.g. CSE (Data Science)" />
-                      {errors.branch && <p className="text-xs text-rose-400 mt-1">{errors.branch}</p>}
-                    </div>
-                    <div>
-                      <label className={label}>Year *</label>
-                      <select className={field} value={year} onChange={(e) => setYear(e.target.value)}>
-                        <option value="" className="bg-[#0b0d19]">Select year</option>
-                        {YEARS.map((y) => (
-                          <option key={y} value={y} className="bg-[#0b0d19]">{y}</option>
-                        ))}
-                      </select>
-                      {errors.year && <p className="text-xs text-rose-400 mt-1">{errors.year}</p>}
-                    </div>
-                    <div>
-                      <label className={label}>Problem statement *</label>
-                      <select className={field} value={psId} onChange={(e) => setPsId(e.target.value)}>
-                        <option value="" className="bg-[#0b0d19]">Select a problem</option>
-                        {HACKATHON.problemStatements.map((p) => (
-                          <option key={p.id} value={p.id} className="bg-[#0b0d19]">{p.id} · {p.title}</option>
-                        ))}
-                      </select>
-                      {errors.psId && <p className="text-xs text-rose-400 mt-1">{errors.psId}</p>}
-                    </div>
-                  </div>
-
-                  {isWildcard && (
-                    <div className="mt-4 rounded-xl bg-cyan-500/[0.04] border border-cyan-400/20 p-4 space-y-3">
-                      <p className="text-xs font-semibold text-cyan-200">Wildcard — tell us your idea</p>
-                      <div>
-                        <label className={label}>Idea title *</label>
-                        <input className={field} value={ideaTitle} onChange={(e) => setIdeaTitle(e.target.value)} placeholder="e.g. Offline campus navigation for freshers" />
-                        {errors.ideaTitle && <p className="text-xs text-rose-400 mt-1">{errors.ideaTitle}</p>}
-                      </div>
-                      <div>
-                        <label className={label}>Describe your idea *</label>
-                        <textarea className={`${field} min-h-[96px] resize-y`} value={ideaDesc} onChange={(e) => setIdeaDesc(e.target.value)} placeholder="What problem does it solve, and what will you build in 24 hours?" />
-                        {errors.ideaDesc && <p className="text-xs text-rose-400 mt-1">{errors.ideaDesc}</p>}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* members */}
-                <div className="pt-1">
-                  <div className="flex items-center justify-between mb-1">
-                    <p className="text-xs font-bold uppercase tracking-wider text-cyan-300">Team members</p>
-                    <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-white/[0.05] border border-white/10 text-slate-300">
-                      Team size {members.length + 1} / {HACKATHON.teamSizeMax}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-500 mb-3">
-                    2 to {HACKATHON.teamSizeMax} members including you. Add every teammate’s name, roll number, and email.
-                  </p>
-                  <div className="space-y-3">
-                    {members.map((m, i) => (
-                      <div key={i} className="rounded-xl bg-white/[0.02] border border-white/10 p-4">
-                        <div className="flex items-center justify-between mb-3">
-                          <span className="text-xs font-semibold text-slate-300">Member {i + 2}</span>
-                          <button
-                            onClick={() => removeMember(i)}
-                            aria-label={`Remove member ${i + 2}`}
-                            className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-rose-400"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" /> Remove
-                          </button>
-                        </div>
-                        <div className="grid sm:grid-cols-3 gap-3">
-                          <input className={field} value={m.name} onChange={(e) => updateMember(i, 'name', e.target.value)} placeholder="Full name *" />
-                          <input className={field} value={m.roll} onChange={(e) => updateMember(i, 'roll', e.target.value)} placeholder="Roll number *" />
-                          <input className={field} type="email" value={m.email} onChange={(e) => updateMember(i, 'email', e.target.value)} placeholder="Email *" />
-                        </div>
-                        {errors[`m${i}`] && <p className="text-xs text-rose-400 mt-2">{errors[`m${i}`]}</p>}
-                      </div>
-                    ))}
-                    <button
-                      onClick={addMember}
-                      disabled={members.length >= HACKATHON.teamSizeMax - 1}
-                      className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-dashed border-white/15 text-xs font-semibold text-cyan-300 hover:text-cyan-200 hover:border-cyan-400/40 disabled:text-slate-600 disabled:border-white/10 disabled:cursor-not-allowed transition-colors"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      {members.length >= HACKATHON.teamSizeMax - 1 ? `Max ${HACKATHON.teamSizeMax} members reached` : 'Add a teammate'}
-                    </button>
-                    {errors.teamMin ? (
-                      <p className="text-xs text-rose-400">{errors.teamMin}</p>
-                    ) : members.length === 0 ? (
-                      <p className="text-xs text-slate-500">Teams are 2 to 3 — add at least one teammate.</p>
-                    ) : null}
-                  </div>
-                </div>
-
-                <button
-                  onClick={goToPay}
-                  disabled={checking}
-                  className={primaryBtn}
-                >
-                  {checking ? 'Checking team name…' : <>Continue to payment <ArrowRight className="w-4 h-4" /></>}
-                </button>
-              </div>
-            </motion.div>
-          )}
-
-          {/* ===================== STEP 2 — PAYMENT ===================== */}
-          {step === 'pay' && (
-            <motion.div
-              key="pay"
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -16 }}
-              transition={{ duration: 0.3 }}
-              className="space-y-5"
-            >
-              {/* order summary */}
-              <div className={card}>
-                <h2 className="text-lg font-bold text-white mb-4">Order summary</h2>
-                <dl className="space-y-2.5 text-sm">
-                  <div className="flex justify-between"><dt className="text-slate-400">Team</dt><dd className="text-white font-medium">{teamName}</dd></div>
-                  <div className="flex justify-between"><dt className="text-slate-400">Leader</dt><dd className="text-white font-medium">{leaderName}</dd></div>
-                  <div className="flex justify-between gap-6"><dt className="text-slate-400 shrink-0">Problem</dt><dd className="text-white font-medium text-right">{selectedPs?.id} · {selectedPs?.title}</dd></div>
-                  <div className="flex justify-between"><dt className="text-slate-400">Members</dt><dd className="text-white font-medium">{members.length + 1}</dd></div>
-                </dl>
-                <div className="mt-4 pt-4 border-t border-white/10 flex justify-between items-baseline">
-                  <span className="text-sm text-slate-300">
-                    Registration fee
-                    <span className="block text-xs text-slate-500">₹{HACKATHON.fee} × {teamCount} {teamCount === 1 ? 'member' : 'members'}</span>
-                  </span>
-                  <span className="text-2xl font-extrabold text-white">₹{totalFee}</span>
-                </div>
-              </div>
-
-              {/* UPI / PhonePe — pay then upload the receipt */}
-              <div className={card}>
-                <h2 className="text-lg font-bold text-white flex items-center gap-2 mb-1">
-                  <Smartphone className="w-5 h-5 text-cyan-300" /> Pay ₹{totalFee} via UPI
-                </h2>
-                <p className="text-xs text-slate-400 mb-5 leading-relaxed">
-                  Scan the QR with PhonePe, Google Pay, Paytm or any UPI app and pay{' '}
-                  <span className="text-slate-200 font-semibold">₹{totalFee}</span> (₹{HACKATHON.fee} × {teamCount}). Then enter your UPI
-                  reference number and upload the payment screenshot below — we verify it and email your confirmation.
-                </p>
-
-                {/* QR */}
-                <div className="flex flex-col items-center gap-3 rounded-xl bg-white/[0.03] border border-white/10 p-5 mb-5">
-                  <div className="w-44 h-44 rounded-xl bg-white p-2 flex items-center justify-center overflow-hidden">
-                    <img
-                      src={HACKATHON.payment.qrImage}
-                      alt={`UPI QR to pay ₹${totalFee}`}
-                      className="w-full h-full object-contain"
-                      onError={(ev) => {
-                        (ev.currentTarget as HTMLImageElement).style.display = 'none';
-                        const fb = ev.currentTarget.nextElementSibling as HTMLElement | null;
-                        if (fb) fb.style.display = 'flex';
-                      }}
-                    />
-                    <div className="hidden w-full h-full flex-col items-center justify-center gap-1.5 text-center text-[10px] font-semibold text-slate-500">
-                      <QrCode className="w-8 h-8 text-slate-400" />
-                      Add your QR at
-                      <br />
-                      public/payment-qr.png
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="text-slate-400">UPI ID</span>
-                    <span className="font-mono text-cyan-200">{HACKATHON.payment.upiId}</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(HACKATHON.payment.upiId);
-                        setCopied(true);
-                        setTimeout(() => setCopied(false), 1500);
-                      }}
-                      className="text-slate-400 hover:text-white"
-                      aria-label="Copy UPI ID"
-                    >
-                      {copied ? <CheckCircle2 className="w-3.5 h-3.5 text-cyan-300" /> : <Copy className="w-3.5 h-3.5" />}
-                    </button>
-                  </div>
-                  <span className="text-[11px] text-slate-500">{HACKATHON.payment.payeeName}</span>
-                </div>
-
-                {/* UPI reference */}
-                <div className="mb-4">
-                  <label className={label}>UPI reference / UTR number *</label>
-                  <input
-                    className={field}
-                    value={upiRef}
-                    onChange={(e) => setUpiRef(e.target.value)}
-                    placeholder="e.g. 431290875521 (from your payment app)"
-                  />
-                  {errors.upiRef && <p className="text-xs text-rose-400 mt-1">{errors.upiRef}</p>}
-                </div>
-
-                {/* receipt upload */}
-                <div className="mb-5">
-                  <label className={label}>Payment screenshot *</label>
-                  <label className="flex items-center gap-3 cursor-pointer rounded-xl bg-white/[0.04] border border-dashed border-white/15 hover:border-cyan-400/40 px-4 py-3 transition-colors">
-                    {receiptPreview ? (
-                      <img
-                        src={receiptPreview}
-                        alt="Payment receipt preview"
-                        className="w-12 h-12 rounded-lg object-cover border border-white/10 shrink-0"
-                      />
-                    ) : (
-                      <span className="w-12 h-12 rounded-lg bg-white/[0.04] border border-white/10 flex items-center justify-center text-cyan-300 shrink-0">
-                        <Upload className="w-5 h-5" />
-                      </span>
-                    )}
-                    <span className="text-xs text-slate-300">
-                      {receiptFile ? (
-                        <span className="text-white font-medium">{receiptFile.name}</span>
-                      ) : (
-                        'Tap to upload your payment screenshot'
-                      )}
-                      <span className="block text-[11px] text-slate-500 mt-0.5">
-                        PNG or JPG · the clearer the amount and reference, the faster we verify.
-                      </span>
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => onReceiptChange(e.target.files?.[0] ?? null)}
-                    />
-                  </label>
-                  {errors.receipt && <p className="text-xs text-rose-400 mt-1">{errors.receipt}</p>}
-                </div>
-
-                {!paymentReady && (
-                  <p className="mb-4 rounded-xl bg-amber-500/10 border border-amber-400/30 px-4 py-3 text-xs text-amber-200 leading-relaxed">
-                    Payments open shortly — please don’t pay yet. Check back soon or email {HACKATHON.contactEmail}.
-                  </p>
-                )}
-                <button
-                  onClick={handleSubmit}
-                  disabled={submitting || !paymentReady}
-                  className={primaryBtn}
-                >
-                  {submitting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" /> Submitting…
-                    </>
-                  ) : (
-                    <>
-                      Submit registration <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
-                {errors.submit && <p className="mt-3 text-xs text-rose-400 text-center">{errors.submit}</p>}
-                <button
-                  onClick={() => setStep('details')}
-                  disabled={submitting}
-                  className="w-full mt-3 text-xs text-slate-400 hover:text-white disabled:opacity-50"
-                >
-                  ← Back to details
-                </button>
-                <p className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
-                  <ShieldCheck className="w-3.5 h-3.5" /> Your spot is confirmed only after we verify the payment.
-                </p>
-              </div>
-            </motion.div>
-          )}
-
-          {/* ===================== STEP 3 — DONE ===================== */}
-          {step === 'done' && (
-            <motion.div
-              key="done"
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-              className="px p-7 sm:p-10 text-center"
-              style={{ ['--pc' as string]: '#9b6cff', filter: 'drop-shadow(0 0 24px rgba(139,77,255,.3))' }}
-            >
-              <div className="w-14 h-14 rounded-full bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center mx-auto mb-5">
-                <PartyPopper className="w-7 h-7 text-cyan-300" />
-              </div>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-white">Registration received 🎉</h2>
-              <p className="mt-3 text-sm text-slate-300">
-                We’ve got Team <span className="font-semibold text-white">{teamName}</span>’s details and payment screenshot. We’ll verify your ₹{totalFee} payment and email your confirmation.
-              </p>
-              <div className="mt-6 inline-flex items-center gap-3 px-4 py-2.5 rounded-xl bg-white/[0.04] border border-white/10">
-                <span className="text-xs text-slate-400">Registration ID</span>
-                <span className="font-mono font-bold text-cyan-200">{regId}</span>
-                <button
-                  onClick={() => { navigator.clipboard?.writeText(regId); setCopied(true); setTimeout(() => setCopied(false), 1500); }}
-                  className="text-slate-400 hover:text-white"
-                  aria-label="Copy registration ID"
-                >
-                  {copied ? <CheckCircle2 className="w-4 h-4 text-cyan-300" /> : <Copy className="w-4 h-4" />}
-                </button>
-              </div>
-              <p className="mt-6 text-xs text-slate-400 leading-relaxed max-w-sm mx-auto">
-                Once we confirm your payment, a confirmation email goes to <span className="text-slate-300">{email}</span> — usually within a day. Keep your Registration ID handy for check-in.
-              </p>
-              <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
-                <Link to="/hackathon" className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white/[0.04] border border-white/10 text-sm font-semibold text-slate-200 hover:text-white hover:border-white/25 transition-all">
-                  <ArrowLeft className="w-4 h-4" /> Back to HACK-INFI
-                </Link>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <div>
+          <label className={label} htmlFor={id('email')}>Email {locked && <Lock className="inline w-3 h-3 ml-1 text-[#8f89bf]" aria-label="locked" />}</label>
+          <input id={id('email')} className={field} type="email" value={m.email} onChange={set('email')} disabled={locked} />
+          {locked ? <p className="mt-1 text-xs text-[#8f89bf]">From your Google account — can't be changed.</p> : msg('email')}
+        </div>
+        <div>
+          <label className={label} htmlFor={id('phone')}>Mobile number</label>
+          <input id={id('phone')} className={field} inputMode="numeric" placeholder="10 digits" value={m.phone} onChange={set('phone')} autoComplete={i === 0 ? 'tel-national' : 'off'} />
+          {msg('phone')}
+        </div>
+        <div>
+          <label className={label} htmlFor={id('college')}>College</label>
+          <input id={id('college')} className={field} value={m.college} onChange={set('college')} placeholder="e.g. SNIST" />
+          {msg('college')}
+        </div>
+        <div>
+          <label className={label} htmlFor={id('branch')}>Branch</label>
+          <input id={id('branch')} className={field} value={m.branch} onChange={set('branch')} placeholder="e.g. CSE-DS" />
+          {msg('branch')}
+        </div>
+        <div>
+          <label className={label} htmlFor={id('year')}>Year of study</label>
+          <select id={id('year')} className={field} value={m.year} onChange={set('year')}>
+            <option value="">Select…</option>
+            {[1, 2, 3, 4].map((y) => <option key={y} value={y}>{['1st', '2nd', '3rd', '4th'][y - 1]} year</option>)}
+          </select>
+          {msg('year')}
+        </div>
       </div>
-    </main>
+    </fieldset>
   );
 };
 
-export default Register;
+function check(d: Draft, s: any) {
+  const e: Record<string, string> = {};
+  if (s.teamMode === 'team' && d.team_name.trim().length < 2) e.team_name = 'Enter a team name.';
+  d.members.forEach((m, i) => {
+    if (m.name.trim().length < 2) e[`${i}.name`] = 'Enter the full name.';
+    if (!EMAIL_RE.test(m.email.trim())) e[`${i}.email`] = 'Enter a valid email.';
+    if (!/^(\+?91)?[6-9]\d{9}$/.test(m.phone.replace(/[\s-]/g, ''))) e[`${i}.phone`] = 'Enter a 10-digit mobile number.';
+    if (m.college.trim().length < 2) e[`${i}.college`] = 'Enter the college.';
+    if (!m.branch.trim()) e[`${i}.branch`] = 'Enter the branch.';
+    if (!m.year) e[`${i}.year`] = 'Choose the year.';
+  });
+  const emails = d.members.map((m) => m.email.trim().toLowerCase());
+  emails.forEach((em, i) => { if (em && emails.indexOf(em) !== i) e[`${i}.email`] = 'Each member needs a different email.'; });
+  return e;
+}
+
+const DetailsForm: React.FC<{ s: any; user: any; initial: Partial<Draft> | null; onReview: (d: Draft) => void }> = ({ s, user, initial, onReview }) => {
+  const [params] = useSearchParams();
+  const minM = s.teamMode === 'individual' ? 1 : s.teamMin;
+  const maxM = s.teamMode === 'individual' ? 1 : s.teamMax;
+  const [d, setD] = useState<Draft>(() => {
+    const members = (initial?.members?.length ? initial.members : [blankMember()]).map((m) => ({ ...blankMember(), ...m }));
+    members[0] = { ...members[0], email: user.email, name: members[0].name || user.name || '' };
+    while (members.length < minM) members.push(blankMember());
+    return { team_name: initial?.team_name || '', problem: initial?.problem || params.get('ps') || '', members: members.slice(0, maxM) };
+  });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saved, setSaved] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const first = useRef(true);
+
+  // Autosave 700 ms after the last keystroke, so a refresh or a later sign-in resumes here.
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    setSaved('saving');
+    const t = setTimeout(() => api('/student/draft', { method: 'PUT', body: d }).then(() => setSaved('saved')).catch(() => setSaved('error')), 700);
+    return () => clearTimeout(t);
+  }, [d]);
+
+  const setMember = (i: number) => (m: MemberForm) => setD((x) => ({ ...x, members: x.members.map((o, j) => (j === i ? m : o)) }));
+
+  return (
+    <form className="space-y-6" noValidate onSubmit={(e) => {
+      e.preventDefault();
+      const errs = check(d, s);
+      setErrors(errs);
+      const firstKey = Object.keys(errs)[0];
+      if (firstKey) { document.getElementById(firstKey === 'team_name' ? 'team_name' : `m${firstKey.replace('.', '-')}`)?.focus(); return; }
+      onReview(d);
+    }}>
+      <div className={card}>
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="text-xl">Team details</h2>
+          <span className="text-xs text-[#8f89bf] inline-flex items-center gap-1.5" aria-live="polite">
+            {saved === 'saving' && <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving…</>}
+            {saved === 'saved' && <><CloudCheck className="w-3.5 h-3.5 text-[#5ff0e6]" /> Saved</>}
+            {saved === 'error' && <span className="text-rose-300">Not saved — check your connection</span>}
+          </span>
+        </div>
+        <div className="mt-5 grid sm:grid-cols-2 gap-4">
+          {s.teamMode === 'team' && (
+            <div>
+              <label className={label} htmlFor="team_name">Team name</label>
+              <input id="team_name" className={field} value={d.team_name} maxLength={40} onChange={(e) => setD({ ...d, team_name: e.target.value })} />
+              {errors.team_name && <p className="mt-1 text-xs text-rose-300">{errors.team_name}</p>}
+            </div>
+          )}
+          <div>
+            <label className={label} htmlFor="problem">Problem statement <span className="text-[#8f89bf]">(optional)</span></label>
+            <select id="problem" className={field} value={d.problem} onChange={(e) => setD({ ...d, problem: e.target.value })}>
+              <option value="">Decide later</option>
+              {HACKATHON.problemStatements.map((p) => <option key={p.id} value={p.id}>{p.id} · {p.title}</option>)}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {d.members.map((m, i) => (
+        <MemberFields key={i} m={m} i={i} locked={i === 0} err={errors} onChange={setMember(i)}
+          onRemove={i >= minM ? () => setD({ ...d, members: d.members.filter((_, j) => j !== i) }) : undefined} />
+      ))}
+
+      {d.members.length < maxM && (
+        <button type="button" onClick={() => setD({ ...d, members: [...d.members, blankMember()] })} className={`${ghostBtn} w-full`}>
+          <Plus className="w-4 h-4" /> Add team member ({d.members.length}/{maxM})
+        </button>
+      )}
+
+      <div className="flex items-center justify-between gap-4 border-2 border-[#2b2160] px-4 py-3">
+        <span className="text-sm text-[#bdb8e0]">Registration fee{s.feeMode === 'per_member' && ` (${inr(s.fee)} × ${d.members.length})`}</span>
+        <span className="text-xl font-extrabold tabular-nums">{inr(s.feeMode === 'per_team' ? s.fee : s.fee * d.members.length)}</span>
+      </div>
+      <button className={primaryBtn}>Review details <ArrowRight className="w-4 h-4" /></button>
+    </form>
+  );
+};
+
+const Review: React.FC<{ d: Draft; s: any; onBack: () => void; onSubmitted: () => void }> = ({ d, s, onBack, onSubmitted }) => {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const fee = s.feeMode === 'per_team' ? s.fee : s.fee * d.members.length;
+  const submit = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      await api('/student/draft', { method: 'PUT', body: d });
+      await api('/student/submit', { method: 'POST' });
+      onSubmitted();
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="space-y-6">
+      <div className={card}>
+        <h2 className="text-xl">Check everything</h2>
+        <p className="mt-1 text-sm text-[#bdb8e0]">After you submit, changes go through the organisers.</p>
+        <dl className="mt-5 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
+          {s.teamMode === 'team' && <><dt className="text-[#8f89bf]">Team</dt><dd className="font-semibold">{d.team_name}</dd></>}
+          <dt className="text-[#8f89bf]">Problem</dt><dd>{d.problem || 'Decide later'}</dd>
+          <dt className="text-[#8f89bf]">Fee</dt><dd className="font-bold">{inr(fee)}</dd>
+        </dl>
+        <div className="mt-5 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="text-left text-[#8f89bf]"><th className="py-2 pr-3 font-normal">Name</th><th className="pr-3 font-normal">Email</th><th className="pr-3 font-normal">Phone</th><th className="pr-3 font-normal">College</th><th className="font-normal">Branch · Year</th></tr></thead>
+            <tbody>{d.members.map((m, i) => (
+              <tr key={i} className="border-t border-white/10"><td className="py-2 pr-3">{m.name}{i === 0 && <span className="ml-1.5 text-[10px] text-[#5ff0e6]">LEADER</span>}</td><td className="pr-3 break-all">{m.email}</td><td className="pr-3">{m.phone}</td><td className="pr-3">{m.college}</td><td>{m.branch} · {m.year}</td></tr>
+            ))}</tbody>
+          </table>
+        </div>
+      </div>
+      {err && <ErrorBox>{err}</ErrorBox>}
+      <div className="grid sm:grid-cols-[auto_1fr] gap-3">
+        <button onClick={onBack} className={ghostBtn}><ArrowLeft className="w-4 h-4" /> Edit</button>
+        <button onClick={submit} disabled={busy} className={primaryBtn}>{busy && <Loader2 className="w-4 h-4 animate-spin" />} Submit & proceed to pay</button>
+      </div>
+    </div>
+  );
+};
+
+/* ---------- Payment ---------- */
+const CopyBtn: React.FC<{ text: string; label: string }> = ({ text, label: what }) => {
+  const [ok, setOk] = useState(false);
+  return (
+    <button type="button" onClick={() => navigator.clipboard.writeText(text).then(() => { setOk(true); setTimeout(() => setOk(false), 1500); })}
+      className="inline-flex items-center gap-1 text-xs text-[#5ff0e6] hover:underline" aria-label={`Copy ${what}`}>
+      {ok ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />} {ok ? 'Copied' : 'Copy'}
+    </button>
+  );
+};
+
+async function shrinkIfHuge(file: File): Promise<File> {
+  // Receipts over 2 MB (phone photos) are re-encoded to a readable JPEG; small files and PDFs are untouched.
+  if (!file.type.startsWith('image/') || file.size <= 2 * 1024 * 1024) return file;
+  const bmp = await createImageBitmap(file).catch(() => null);
+  if (!bmp) return file;
+  const scale = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * scale);
+  c.height = Math.round(bmp.height * scale);
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+  const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.85));
+  return blob ? new File([blob], file.name.replace(/\.\w+$/, '.jpg'), { type: 'image/jpeg' }) : file;
+}
+
+const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () => void }> = ({ s, reg, lastPayment, onDone }) => {
+  const amount = reg.fee_expected as number;
+  const [qrUrl, setQrUrl] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState('');
+  const [drag, setDrag] = useState(false);
+  const [utr, setUtr] = useState('');
+  const [claimed, setClaimed] = useState(String(amount));
+  const [paidOn, setPaidOn] = useState(() => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10));
+  const [progress, setProgress] = useState<number | null>(null);
+  const [err, setErr] = useState('');
+  const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad/i.test(navigator.userAgent);
+  const link = s.upiId ? upiLink(s, amount, reg.ref) : '';
+
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+
+  const pick = (f: File | undefined | null) => {
+    setErr('');
+    if (!f) return;
+    if (!/^(image\/(png|jpe?g|webp)|application\/pdf)$/.test(f.type)) return setErr('Use a PNG, JPG, WEBP or PDF file.');
+    if (f.size > MAX_FILE) return setErr('That file is over 10 MB.');
+    setFile(f);
+    setPreview(URL.createObjectURL(f));
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr('');
+    if (!file) return setErr('Attach your payment screenshot or PDF receipt.');
+    const u = utr.replace(/\s/g, '').toUpperCase();
+    if (!/^[A-Z0-9]{8,35}$/.test(u)) return setErr('Enter the UPI transaction ID / UTR (letters and numbers, as shown in your app).');
+    try {
+      setProgress(0);
+      const up = await upload<{ fileId: string }>('/student/receipt', await shrinkIfHuge(file), setProgress);
+      await api('/student/payment', { method: 'POST', body: { fileId: up.fileId, utr: u, amount: Number(claimed), paidOn } });
+      onDone();
+    } catch (e: any) {
+      setErr(e.message);
+      setProgress(null);
+    }
+  };
+
+  if (!s.paymentsOpen) return <div className={card}><h2 className="text-xl">Payments are closed right now</h2><p className="mt-2 text-sm text-[#bdb8e0]">Your registration {reg.ref} is saved. We'll email you when payments open.</p></div>;
+
+  return (
+    <div className="space-y-6">
+      {lastPayment && ['rejected', 'resubmit'].includes(lastPayment.status) && (
+        <ErrorBox><b>{lastPayment.status === 'rejected' ? 'Your last payment was not verified.' : 'Please resubmit your payment details.'}</b> {lastPayment.reason}{lastPayment.status === 'resubmit' && ' You do not need to pay again — just upload a clear receipt with the correct details.'}</ErrorBox>
+      )}
+      <div className={card}>
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <h2 className="text-xl">Pay {inr(amount)}</h2>
+          <span className="text-sm text-[#bdb8e0]">Registration ID <b className="text-white font-mono">{reg.ref}</b> <CopyBtn text={reg.ref} label="registration ID" /></span>
+        </div>
+        <div className="mt-5 grid md:grid-cols-2 gap-6 items-start">
+          <div className="text-center">
+            {link && (
+              <>
+                <div className="inline-block bg-white p-3"><QrImage data={link} size={200} alt={`UPI QR for ${inr(amount)}`} onReady={setQrUrl} /></div>
+                <p className="mt-2 text-xs text-[#8f89bf]">This QR already has the exact amount and your registration ID.</p>
+                <div className="mt-3 flex flex-wrap justify-center gap-2">
+                  {isMobile && <a href={link} className={ghostBtn}><Smartphone className="w-4 h-4" /> Open UPI app</a>}
+                  {qrUrl && <a href={qrUrl} download={`HACK-INFI-${reg.ref}-pay.png`} className={ghostBtn}><Download className="w-4 h-4" /> Download QR</a>}
+                </div>
+              </>
+            )}
+            {s.qrFileId && (
+              <div className={link ? 'mt-6 pt-5 border-t border-white/10' : ''}>
+                <p className="text-xs text-[#bdb8e0] mb-2">{link ? 'Or scan our official QR and type the amount:' : 'Scan our official QR and pay exactly this amount:'}</p>
+                <img src={`/api/files/${s.qrFileId}`} alt="Official Infinitix payment QR" className="inline-block w-52 h-auto bg-white p-2" />
+                <div className="mt-2"><a href={`/api/files/${s.qrFileId}?download=1`} className="text-xs text-[#5ff0e6] hover:underline inline-flex items-center gap-1"><Download className="w-3.5 h-3.5" /> Download QR</a></div>
+              </div>
+            )}
+            {!link && !s.qrFileId && <p className="text-sm text-amber-200">The payment QR hasn't been published yet. Please check back soon.</p>}
+          </div>
+          <div className="space-y-3 text-sm">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
+              <dt className="text-[#8f89bf]">Amount</dt><dd className="font-extrabold text-lg">{inr(amount)}</dd>
+              <dt className="text-[#8f89bf]">Pay to</dt><dd>{s.upiName}</dd>
+              {s.upiId && <><dt className="text-[#8f89bf]">UPI ID</dt><dd className="font-mono break-all">{s.upiId} <CopyBtn text={s.upiId} label="UPI ID" /></dd></>}
+              <dt className="text-[#8f89bf]">Note</dt><dd className="font-mono">HACK-INFI {reg.ref}</dd>
+            </dl>
+            <ol className="list-decimal pl-5 space-y-1.5 text-[#d6d1f5]">
+              <li>Scan with PhonePe, Google Pay, Paytm or any UPI app.</li>
+              <li>Pay <b>exactly {inr(amount)}</b>. Some apps let you edit the amount — please don't.</li>
+              <li>Add <b className="font-mono">{reg.ref}</b> in the payment note if your app allows it.</li>
+              <li>Screenshot the success screen and upload it below with the UTR.</li>
+            </ol>
+            <p className="text-xs text-[#8f89bf]">An organiser matches every receipt against our account before confirming. Edited or reused screenshots are rejected.</p>
+          </div>
+        </div>
+      </div>
+
+      <form onSubmit={submit} className={`${card} space-y-5`}>
+        <h2 className="text-xl">Upload your payment proof</h2>
+        <div
+          onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
+          onDragLeave={() => setDrag(false)}
+          onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files?.[0]); }}
+          className={`border-2 border-dashed ${drag ? 'border-[#5ff0e6] bg-[#5ff0e6]/5' : 'border-[#3d2f85]'} p-5 text-center`}
+        >
+          <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" className="sr-only" id="receipt" onChange={(e) => pick(e.target.files?.[0])} />
+          {!file ? (
+            <label htmlFor="receipt" className="cursor-pointer block py-4">
+              <Upload className="w-8 h-8 mx-auto text-[#b57bff]" />
+              <span className="mt-2 block font-semibold">Drop the screenshot here, or tap to choose</span>
+              <span className="block text-xs text-[#8f89bf] mt-1">PNG, JPG, WEBP or PDF · up to 10 MB · gallery works on phones</span>
+            </label>
+          ) : (
+            <div className="space-y-3">
+              {file.type === 'application/pdf'
+                ? <object data={preview} type="application/pdf" className="w-full h-72 bg-white" aria-label="PDF preview"><p className="flex items-center justify-center gap-2 py-6"><FileText className="w-5 h-5" /> {file.name}</p></object>
+                : <img src={preview} alt="Receipt preview" className="mx-auto max-h-80 w-auto" />}
+              <div className="flex items-center justify-center gap-3 text-xs text-[#bdb8e0]">
+                <span className="truncate max-w-[60%]">{file.name} · {(file.size / 1024 / 1024).toFixed(2)} MB</span>
+                <label htmlFor="receipt" className="cursor-pointer text-[#5ff0e6] hover:underline inline-flex items-center gap-1"><RefreshCw className="w-3.5 h-3.5" /> Replace</label>
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="grid sm:grid-cols-3 gap-4">
+          <div className="sm:col-span-3">
+            <label className={label} htmlFor="utr">UPI transaction ID / UTR</label>
+            <input id="utr" className={`${field} font-mono uppercase`} value={utr} onChange={(e) => setUtr(e.target.value)} placeholder="e.g. 412345678901" autoComplete="off" />
+          </div>
+          <div>
+            <label className={label} htmlFor="amt">Amount paid (₹)</label>
+            <input id="amt" className={field} inputMode="numeric" value={claimed} onChange={(e) => setClaimed(e.target.value.replace(/\D/g, ''))} />
+          </div>
+          <div className="sm:col-span-2">
+            <label className={label} htmlFor="paidon">Payment date</label>
+            <input id="paidon" type="date" className={`${field} [color-scheme:dark]`} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
+          </div>
+        </div>
+        {claimed && Number(claimed) !== amount && <p className="text-xs text-amber-200">That's different from {inr(amount)}. If you paid a different amount, an organiser will contact you.</p>}
+        {err && <ErrorBox>{err}</ErrorBox>}
+        {progress !== null && (
+          <div aria-live="polite">
+            <div className="h-2 bg-white/10"><div className="h-2 bg-[#5ff0e6] transition-all" style={{ width: `${progress}%` }} /></div>
+            <p className="mt-1 text-xs text-[#8f89bf]">{progress < 100 ? `Uploading… ${progress}%` : 'Saving…'}</p>
+          </div>
+        )}
+        <button className={primaryBtn} disabled={progress !== null}>Submit payment for verification</button>
+      </form>
+    </div>
+  );
+};
+
+/* ---------- Page ---------- */
+export const Register: React.FC = () => {
+  const nav = useNavigate();
+  const [params] = useSearchParams();
+  const auth = useApi('/auth/me');
+  const settings = useApi('/public/settings');
+  const user = auth.data?.user;
+  const me = useApi(user ? '/student/me' : null, [user?.id]);
+  const [view, setView] = useState<'form' | 'review'>('form');
+  const [review, setReview] = useState<Draft | null>(null);
+  const reg = me.data?.registration;
+  const s = settings.data;
+
+  useEffect(() => { document.title = `Register — ${HACKATHON.name} ${HACKATHON.edition}`; }, []);
+  useEffect(() => {
+    // Anything past payment, or a team member's view, lives on the dashboard.
+    if (me.data?.asMember || (reg && (['pending', 'under_review', 'approved', 'refunded'].includes(reg.payment_status) || reg.status === 'cancelled'))) nav('/hackathon/me', { replace: true });
+  }, [me.data, reg, nav]);
+
+  const loading = auth.loading || settings.loading || (user && !me.data && !me.error);
+  const failed = auth.error || settings.error || me.error;
+
+  let body: React.ReactNode;
+  let step = 0;
+  if (loading) body = <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-[#b57bff]" aria-label="Loading" /></div>;
+  else if (failed) body = <ErrorBox>{(failed as Error).message} <button className="underline ml-1" onClick={() => { auth.reload(); settings.reload(); me.reload(); }}>Retry</button></ErrorBox>;
+  else if (!user) body = <SignIn devLogin={!!auth.data?.devLogin} error={params.get('auth_error')} />;
+  else if (!reg || reg.status === 'draft') {
+    if (!s.window.open && !reg) body = <div className={card}><h2 className="text-xl">{s.window.reason}</h2><p className="mt-2 text-sm text-[#bdb8e0]">Questions? {s.contactEmail}</p></div>;
+    else if (view === 'review' && review) { step = 2; body = <Review d={review} s={s} onBack={() => setView('form')} onSubmitted={() => { setView('form'); me.reload(); }} />; }
+    else { step = 1; body = <DetailsForm s={s} user={user} initial={reg?.draft || null} onReview={(d) => { setReview(d); setView('review'); window.scrollTo(0, 0); }} />; }
+  } else if (reg.status === 'waitlisted') {
+    step = 3;
+    body = <div className={card}><h2 className="text-xl">You're on the waiting list</h2><p className="mt-2 text-sm text-[#bdb8e0]">All {s.maxTeams} team slots are taken. Your registration <b className="font-mono text-white">{reg.ref}</b> is saved — please <b>don't pay yet</b>. We'll email you if a slot opens.</p><Link to="/hackathon/me" className={`${ghostBtn} mt-5`}>Open my dashboard</Link></div>;
+  } else {
+    step = 3;
+    body = <PayStep s={s} reg={reg} lastPayment={me.data?.payments?.[0]} onDone={() => nav('/hackathon/me')} />;
+  }
+
+  return (
+    <Shell user={user}>
+      <h1 className="hk-title text-center text-xl sm:text-3xl leading-snug">Register your team</h1>
+      {s?.demoMode && <p className="mt-3 text-center text-xs text-amber-300">Demo mode — registrations here are test data.</p>}
+      <div className="mt-8"><Steps at={user ? step : 0} /></div>
+      {body}
+    </Shell>
+  );
+};

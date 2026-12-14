@@ -1,0 +1,135 @@
+// Email: Gmail SMTP (app password) via nodemailer. Without SMTP settings every send is logged as "mock" —
+// the email is rendered and stored for preview, and nothing claims it was delivered.
+import nodemailer from 'nodemailer';
+import { env, pool, Settings } from './core';
+
+const transport = env.smtp.host && env.smtp.user && env.smtp.pass
+  ? nodemailer.createTransport({
+      host: env.smtp.host,
+      port: env.smtp.port,
+      secure: env.smtp.port === 465,
+      auth: { user: env.smtp.user, pass: env.smtp.pass },
+    })
+  : null;
+export const mailReady = () => !!transport;
+
+const esc = (s: unknown) =>
+  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+/** Branded wrapper: same dark navy + cyan→purple as the website, table layout for mail clients. */
+export function layout(s: Settings, title: string, inner: string, cta?: { label: string; url: string }) {
+  return `<!doctype html><html><body style="margin:0;background:#eef0f6;font-family:Arial,Helvetica,sans-serif;color:#1b1d2a">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef0f6;padding:24px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden">
+<tr><td style="background:#0b0d19;padding:22px 28px">
+  <div style="font-size:12px;letter-spacing:2px;color:#00f2fe;font-weight:bold">THE INFINITIX CLUB · SNIST</div>
+  <div style="font-size:24px;font-weight:bold;color:#ffffff;margin-top:6px">${esc(s.name)} ${esc(s.edition)}</div>
+</td></tr>
+<tr><td style="height:4px;background:linear-gradient(90deg,#00f2fe,#b57bff);background-color:#7a8cff"></td></tr>
+<tr><td style="padding:28px">
+  <h1 style="margin:0 0 14px;font-size:20px;color:#0b0d19">${esc(title)}</h1>
+  ${inner}
+  ${cta ? `<p style="margin:26px 0 6px"><a href="${esc(cta.url)}" style="display:inline-block;background:#6d3fe0;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:8px">${esc(cta.label)}</a></p>` : ''}
+</td></tr>
+<tr><td style="padding:18px 28px;background:#f6f7fb;font-size:12px;color:#6a6f85">
+  ${esc(s.venue)} · ${esc(s.dateLabel)}<br>Questions? Reply to this email or write to ${esc(s.contactEmail)}${s.contactPhone ? ` · ${esc(s.contactPhone)}` : ''}
+</td></tr></table></td></tr></table></body></html>`;
+}
+
+const p = (t: string) => `<p style="margin:0 0 12px;font-size:15px;line-height:1.55">${t}</p>`;
+const kvTable = (rows: [string, unknown][]) =>
+  `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin:8px 0 16px;border-collapse:collapse">${rows
+    .map(([k, v]) => `<tr><td style="padding:7px 0;border-bottom:1px solid #eceef5;font-size:13px;color:#6a6f85;width:42%">${esc(k)}</td><td style="padding:7px 0;border-bottom:1px solid #eceef5;font-size:14px;font-weight:bold">${esc(v)}</td></tr>`)
+    .join('')}</table>`;
+
+export interface Mail { subject: string; html: string; text: string }
+const dash = () => `${env.appBaseUrl}/hackathon/me`;
+
+export const templates = {
+  registration_received: (s: Settings, r: { name: string; ref: string; team: string | null; fee: number }): Mail => ({
+    subject: `Registration received – ${s.name} ${s.edition}`,
+    html: layout(s, 'We have your registration', p(`Hi ${esc(r.name)},`) + p('Your registration is saved. Next step: pay the fee and upload your payment receipt from your dashboard.') +
+      kvTable([['Registration ID', r.ref], ['Team', r.team || 'Individual'], ['Amount to pay', `Rs. ${r.fee}`]]), { label: 'Open my dashboard', url: dash() }),
+    text: `Hi ${r.name}, your registration ${r.ref} is saved. Pay Rs. ${r.fee} and upload the receipt at ${dash()}`,
+  }),
+  payment_submitted: (s: Settings, r: { name: string; ref: string; utr: string; amount: number }): Mail => ({
+    subject: `Payment receipt received – ${r.ref}`,
+    html: layout(s, 'Payment submitted for verification', p(`Hi ${esc(r.name)},`) + p('We received your receipt. An organiser will match it against our account and email you once it is verified.') +
+      kvTable([['Registration ID', r.ref], ['Transaction ID / UTR', r.utr], ['Amount you entered', `Rs. ${r.amount}`]]), { label: 'Track status', url: dash() }),
+    text: `Hi ${r.name}, we received your payment receipt (UTR ${r.utr}) for ${r.ref}. We'll email you once it is verified.`,
+  }),
+  payment_approved: (s: Settings, r: { name: string; ref: string; team: string | null; amount: number; passes: { name: string; code: string; cid: string }[] }): Mail => ({
+    subject: 'Payment Confirmed – Your Hackathon Entry Pass',
+    html: layout(s, 'Payment confirmed – you are in!', p(`Hi ${esc(r.name)},`) +
+      p(`Your payment is verified and your place at <b>${esc(s.name)} ${esc(s.edition)}</b> is confirmed.`) +
+      kvTable([['Registration ID', r.ref], ['Team', r.team || 'Individual'], ['Verified amount', `Rs. ${r.amount}`], ['Date', s.dateLabel], ['Time', s.timeLabel], ['Venue', s.venue]]) +
+      `<h2 style="font-size:16px;margin:18px 0 8px">Entry passes</h2>` +
+      p('Each person has their own pass. Show the QR at the gate; if it will not scan, read out the backup code. Carry your college ID — volunteers check that it matches the pass.') +
+      r.passes.map((x) => `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border:1px solid #e3e5f0;border-radius:10px;margin:0 0 12px"><tr>
+        <td style="padding:12px;width:150px"><img src="cid:${x.cid}" width="140" height="140" alt="Entry QR for ${esc(x.name)}" style="display:block"></td>
+        <td style="padding:12px"><div style="font-size:15px;font-weight:bold">${esc(x.name)}</div>
+        <div style="font-size:11px;color:#6a6f85;margin-top:10px;letter-spacing:1px">BACKUP CODE</div>
+        <div style="font-family:'Courier New',monospace;font-size:22px;font-weight:bold;letter-spacing:3px">${esc(x.code)}</div></td></tr></table>`).join('') +
+      p('The PDF passes are attached. You can also open them any time from your dashboard.'), { label: 'Download entry pass', url: dash() }),
+    text: `Hi ${r.name}, your payment for ${r.ref} is confirmed. Backup codes: ${r.passes.map((x) => `${x.name}: ${x.code}`).join(', ')}. Passes: ${dash()}`,
+  }),
+  payment_rejected: (s: Settings, r: { name: string; ref: string; reason: string }): Mail => ({
+    subject: `Payment not verified – ${r.ref}`,
+    html: layout(s, 'We could not verify your payment', p(`Hi ${esc(r.name)},`) + p(`Reason: <b>${esc(r.reason)}</b>`) + p('If you think this is a mistake, reply to this email with your transaction details.'), { label: 'Open my dashboard', url: dash() }),
+    text: `Hi ${r.name}, we could not verify the payment for ${r.ref}. Reason: ${r.reason}`,
+  }),
+  payment_resubmit: (s: Settings, r: { name: string; ref: string; reason: string }): Mail => ({
+    subject: `Please re-upload your payment receipt – ${r.ref}`,
+    html: layout(s, 'Please resubmit your payment details', p(`Hi ${esc(r.name)},`) + p(`We need a clearer receipt or corrected details: <b>${esc(r.reason)}</b>`) + p('Upload it again from your dashboard. No need to pay twice.'), { label: 'Resubmit receipt', url: dash() }),
+    text: `Hi ${r.name}, please re-upload your payment receipt for ${r.ref}: ${r.reason}. ${dash()}`,
+  }),
+  checked_in: (s: Settings, r: { name: string }): Mail => ({
+    subject: `Checked in – welcome to ${s.name}!`,
+    html: layout(s, `Welcome, ${r.name}!`, p(`You're checked in at ${esc(s.name)} ${esc(s.edition)}. Have a great hack!`)),
+    text: `Welcome ${r.name}, you're checked in.`,
+  }),
+  custom: (s: Settings, r: { name: string; subject: string; body: string }): Mail => ({
+    subject: r.subject,
+    html: layout(s, r.subject, p(`Hi ${esc(r.name)},`) + r.body.split(/\n{2,}/).map((para) => p(esc(para).replace(/\n/g, '<br>'))).join('')),
+    text: `Hi ${r.name},\n\n${r.body}`,
+  }),
+};
+export type TemplateName = keyof typeof templates;
+
+/** Sends (or, without SMTP, records as mock) and logs every attempt. */
+export async function sendMail(opts: {
+  to: string;
+  mail: Mail;
+  template: string;
+  registrationId: string | null;
+  by: string;
+  attachments?: { filename: string; content: Buffer | Uint8Array; cid?: string; contentType?: string }[];
+}): Promise<{ status: 'sent' | 'mock' | 'failed'; error?: string }> {
+  let status: 'sent' | 'mock' | 'failed' = 'mock';
+  let error: string | undefined;
+  let providerId: string | undefined;
+  if (transport) {
+    try {
+      const info = await transport.sendMail({
+        from: env.smtp.from,
+        to: opts.to,
+        replyTo: env.smtp.user,
+        subject: opts.mail.subject,
+        html: opts.mail.html,
+        text: opts.mail.text,
+        attachments: opts.attachments?.map((a) => ({ ...a, content: Buffer.from(a.content) })),
+      });
+      status = 'sent';
+      providerId = info.messageId;
+    } catch (err: any) {
+      status = 'failed';
+      error = String(err.message || err).slice(0, 500);
+    }
+  }
+  await pool.query(
+    `insert into hk_email_log (registration_id, to_email, subject, template, status, error, provider_id, html, sent_by)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [opts.registrationId, opts.to, opts.mail.subject, opts.template, status, error || null, providerId || null, opts.mail.html, opts.by],
+  );
+  return { status, error };
+}

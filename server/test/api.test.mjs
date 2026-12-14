@@ -1,0 +1,263 @@
+// End-to-end API test against a throwaway local Postgres DB + Redis. Run: npm run build:server && npm run test:api
+// Needs: local Postgres (createdb allowed) and redis on :6390 (or TEST_REDIS_URL). Uses DEV_LOGIN instead of Google.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, execSync } from 'node:child_process';
+
+const PORT = 8799;
+const BASE = `http://localhost:${PORT}`;
+const DB = 'infinitix_hk_test';
+let server;
+
+before(async () => {
+  execSync(`dropdb --if-exists ${DB} && createdb ${DB}`);
+  server = spawn('node', ['server-dist/index.cjs'], {
+    env: { ...process.env, PORT: String(PORT), DATABASE_URL: `postgres://localhost/${DB}`, REDIS_URL: process.env.TEST_REDIS_URL || 'redis://localhost:6390', REDIS_DB: '3',
+      DEV_LOGIN: '1', NODE_ENV: 'test', APP_BASE_URL: BASE, ADMIN_EMAIL: 'boss@club.test' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  server.stderr.on('data', (d) => process.stderr.write(`[server] ${d}`));
+  execSync('redis-cli -p 6390 -n 3 flushdb');
+  for (let i = 0; i < 50; i++) {
+    try { if ((await fetch(`${BASE}/api/health`)).ok) return; } catch {}
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error('server did not start');
+});
+after(() => server?.kill());
+
+/** A signed-in browser: keeps the session cookie and sends the CSRF header. */
+async function login(email) {
+  const r = await fetch(`${BASE}/api/auth/dev?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email.split('@')[0])}`, { redirect: 'manual' });
+  const cookie = r.headers.get('set-cookie').split(';')[0];
+  const call = async (method, path, body, headers = {}) => {
+    const isBuf = body instanceof Uint8Array;
+    const res = await fetch(`${BASE}/api${path}`, {
+      method,
+      headers: { cookie, 'x-hk': '1', ...(body && !isBuf ? { 'content-type': 'application/json' } : {}), ...headers },
+      body: body ? (isBuf ? body : JSON.stringify(body)) : undefined,
+    });
+    const ct = res.headers.get('content-type') || '';
+    return { status: res.status, body: ct.includes('json') ? await res.json() : Buffer.from(await res.arrayBuffer()), headers: res.headers };
+  };
+  return { cookie, get: (p) => call('GET', p), post: (p, b, h) => call('POST', p, b, h), put: (p, b) => call('PUT', p, b), patch: (p, b) => call('PATCH', p, b), del: (p) => call('DELETE', p) };
+}
+
+const member = (i, email, extra = {}) => ({ name: `Student ${i}`, email, phone: `98765432${10 + i}`, college: 'SNIST', branch: 'CSE-DS', year: 2, ...extra });
+const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da6364f8ffff3f0005fe02fea7d6a6e60000000049454e44ae426082', 'hex');
+const pngVariant = (n) => Buffer.concat([PNG, Buffer.from([n])]);
+
+let A, B, boss, gate, stranger, regA, payA, payB, passes;
+
+test('unauthenticated and non-admin access is refused', async () => {
+  assert.equal((await fetch(`${BASE}/api/student/me`)).status, 401);
+  assert.equal((await fetch(`${BASE}/api/admin/overview`)).status, 401);
+  stranger = await login('random@student.test');
+  assert.equal((await stranger.get('/admin/overview')).status, 403);
+  assert.equal((await stranger.get('/admin/payments')).status, 403);
+});
+
+test('CSRF: state-changing request without our header or from another origin is refused', async () => {
+  A = await login('leader.a@student.test');
+  const noHeader = await fetch(`${BASE}/api/student/draft`, { method: 'PUT', headers: { cookie: A.cookie, 'content-type': 'application/json' }, body: '{}' });
+  assert.equal(noHeader.status, 403);
+  const evil = await fetch(`${BASE}/api/student/draft`, { method: 'PUT', headers: { cookie: A.cookie, 'x-hk': '1', origin: 'https://evil.example', 'content-type': 'application/json' }, body: '{}' });
+  assert.equal(evil.status, 403);
+});
+
+test('draft autosave, validation and submit', async () => {
+  assert.equal((await A.put('/student/draft', { team_name: 'Byte Benders', members: [member(1, 'ignored@x.test')] })).status, 200);
+  const me = await A.get('/student/me');
+  assert.equal(me.body.registration.status, 'draft');
+  assert.match(me.body.registration.ref, /^HI-[A-HJ-NP-Z2-9]{6}$/);
+  // Team of 1 is below the 2-member minimum.
+  const tooSmall = await A.post('/student/submit');
+  assert.equal(tooSmall.status, 400);
+  assert.match(tooSmall.body.error, /2–3 members/);
+  await A.put('/student/draft', { team_name: 'Byte Benders', members: [member(1, 'whatever@x.test'), member(2, 'bad-email')] });
+  assert.match((await A.post('/student/submit')).body.error, /valid email/);
+  await A.put('/student/draft', { team_name: 'Byte Benders', problem: 'PS-03', members: [member(1, 'whatever@x.test'), member(2, 'member.a2@student.test')] });
+  const ok = await A.post('/student/submit');
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.status, 'submitted');
+  const me2 = await A.get('/student/me');
+  regA = me2.body.registration;
+  assert.equal(regA.fee_expected, 398);
+  // Leader email is always the Google account, whatever was typed.
+  assert.equal(me2.body.members[0].email, 'leader.a@student.test');
+  // Draft is locked after submit.
+  assert.equal((await A.put('/student/draft', {})).status, 409);
+});
+
+test('duplicates: team name and a member already on another team', async () => {
+  B = await login('leader.b@student.test');
+  await B.put('/student/draft', { team_name: 'byte benders', members: [member(3, ''), member(4, 'member.b2@student.test')] });
+  const r1 = await B.post('/student/submit');
+  assert.equal(r1.status, 409);
+  assert.match(r1.body.error, /team name is taken/);
+  await B.put('/student/draft', { team_name: 'Null Pointers', members: [member(3, ''), member(4, 'member.a2@student.test')] });
+  const r2 = await B.post('/student/submit');
+  assert.equal(r2.status, 409);
+  assert.match(r2.body.error, /already registered/);
+  await B.put('/student/draft', { team_name: 'Null Pointers', members: [member(3, ''), member(4, 'member.b2@student.test')] });
+  assert.equal((await B.post('/student/submit')).status, 200);
+});
+
+test('receipt upload is validated on the server', async () => {
+  const txt = await A.post('/student/receipt', new Uint8Array(Buffer.from('just some text pretending to be a png')), { 'content-type': 'image/png' });
+  assert.equal(txt.status, 400);
+  const big = await A.post('/student/receipt', new Uint8Array(Buffer.alloc(10 * 1024 * 1024 + 10, 1)), { 'content-type': 'image/png' });
+  assert.equal(big.status, 413);
+  const up = await A.post('/student/receipt', new Uint8Array(pngVariant(1)), { 'content-type': 'image/png' });
+  assert.equal(up.status, 200);
+  assert.equal(up.body.mime, 'image/png');
+  assert.equal((await A.post('/student/payment', { fileId: up.body.fileId, utr: '12 3', amount: 398, paidOn: '2026-12-14' })).status, 400);
+  const pay = await A.post('/student/payment', { fileId: up.body.fileId, utr: '412345678901', amount: 398, paidOn: '2026-12-14' });
+  assert.equal(pay.status, 200, JSON.stringify(pay.body));
+  assert.equal((await A.get('/student/me')).body.registration.payment_status, 'pending');
+  // Second submission while pending is refused.
+  const up2 = await A.post('/student/receipt', new Uint8Array(pngVariant(2)), { 'content-type': 'image/png' });
+  assert.equal((await A.post('/student/payment', { fileId: up2.body.fileId, utr: '412345678999', amount: 398, paidOn: '2026-12-14' })).status, 409);
+  // Another student can't read A's receipt.
+  assert.equal((await B.get(`/files/${up.body.fileId}`)).status, 404);
+  assert.equal((await A.get(`/files/${up.body.fileId}`)).status, 200);
+});
+
+test('duplicate transaction ID is flagged, not blocked', async () => {
+  const up = await B.post('/student/receipt', new Uint8Array(pngVariant(3)), { 'content-type': 'image/png' });
+  assert.equal((await B.post('/student/payment', { fileId: up.body.fileId, utr: '412345678901', amount: 300, paidOn: '2026-12-14' })).status, 200);
+  boss = await login('boss@club.test');
+  const list = await boss.get('/admin/payments?status=open');
+  assert.equal(list.status, 200);
+  payA = list.body.find((p) => p.ref === regA.ref);
+  payB = list.body.find((p) => p.ref !== regA.ref);
+  assert.deepEqual(payB.flags.sort(), ['amount_mismatch', 'duplicate_utr']);
+});
+
+test('roles: gate volunteer gets the scanner but no money or receipts', async () => {
+  assert.equal((await boss.post('/admin/admins', { email: 'gate@club.test', role: 'gate' })).status, 200);
+  gate = await login('gate@club.test');
+  assert.deepEqual((await gate.get('/admin/me')).body.perms, ['gate.scan']);
+  assert.equal((await gate.get('/admin/payments')).status, 403);
+  assert.equal((await gate.get('/admin/overview')).status, 403);
+  assert.equal((await gate.get(`/files/${payA.file_id}`)).status, 404);
+  assert.equal((await gate.put('/admin/settings', { fee: 1 })).status, 403);
+  assert.equal((await gate.post(`/admin/payments/${payA.id}/decision`, { decision: 'approve', verifiedAmount: 398 })).status, 403);
+  assert.equal((await boss.get(`/files/${payA.file_id}`)).status, 200);
+});
+
+test('approval is one click, idempotent under simultaneous clicks', async () => {
+  const [r1, r2, r3] = await Promise.all([1, 2, 3].map(() => boss.post(`/admin/payments/${payA.id}/decision`, { decision: 'approve', verifiedAmount: 398, notes: 'Matched in bank app' })));
+  const fresh = [r1, r2, r3].filter((r) => r.status === 200 && !r.body.already);
+  const repeats = [r1, r2, r3].filter((r) => r.status === 200 && r.body.already);
+  assert.equal(fresh.length, 1, JSON.stringify([r1.body, r2.body, r3.body]));
+  assert.equal(repeats.length, 2);
+  const steps = Object.fromEntries(fresh[0].body.steps.map((s) => [s.step, s.status]));
+  assert.equal(steps['Payment marked Approved'], 'ok');
+  assert.equal(steps['Entry passes, QR tokens and backup codes'], 'ok');
+  assert.equal(steps['Confirmation email'], 'mock'); // no SMTP in tests: logged as mock, never claimed as sent
+  assert.equal(steps['Google Sheets sync'], 'mock');
+  const me = await A.get('/student/me');
+  assert.equal(me.body.registration.status, 'confirmed');
+  passes = me.body.passes;
+  assert.equal(passes.length, 2);
+  for (const p of passes) assert.match(p.code, /^[A-HJ-NP-Z2-9]{8}$/);
+  assert.notEqual(passes[0].code, passes[1].code);
+  const detail = await boss.get(`/admin/registrations/${regA.id}`);
+  assert.equal(detail.body.emails.filter((e) => e.template === 'payment_approved').length, 1);
+  // A mock email was never delivered, so retry tries again (a really-sent one, status ok, is skipped unless forced).
+  assert.equal((await boss.post(`/admin/registrations/${regA.id}/retry`, { job: 'email' })).body.status, 'mock');
+  execSync(`psql -q -d ${DB} -c "update hk_jobs set status = 'ok' where kind = 'approval_email'"`);
+  assert.equal((await boss.post(`/admin/registrations/${regA.id}/retry`, { job: 'email' })).body.status, 'skipped');
+  assert.equal((await boss.post(`/admin/registrations/${regA.id}/retry`, { job: 'email', force: true })).body.status, 'mock');
+});
+
+test('entry pass PDF for the student, and team member sees only their own pass', async () => {
+  const pdf = await A.get('/student/passes.pdf');
+  assert.equal(pdf.status, 200);
+  assert.equal(pdf.body.subarray(0, 5).toString(), '%PDF-');
+  const m2 = await login('member.a2@student.test');
+  const me = await m2.get('/student/me');
+  assert.equal(me.body.asMember, true);
+  assert.equal(me.body.passes.length, 1);
+  assert.equal(me.body.payments.length, 0);
+});
+
+test('gate: QR scan, simultaneous check-in at two gates, backup code, reverse', async () => {
+  const look = await gate.get(`/admin/gate/lookup?q=${encodeURIComponent(`HKPASS:${passes[0].token}`)}`);
+  assert.equal(look.body.result, 'valid');
+  assert.equal(look.body.person.name, 'Student 1');
+  const passId = look.body.person.pass_id;
+  const [g1, g2] = await Promise.all([
+    gate.post('/admin/gate/checkin', { passId, gate: 'Gate 1', method: 'qr' }),
+    boss.post('/admin/gate/checkin', { passId, gate: 'Gate 2', method: 'qr' }),
+  ]);
+  assert.deepEqual([g1.status, g2.status].sort(), [200, 409]);
+  assert.equal((await gate.get(`/admin/gate/lookup?q=${encodeURIComponent(`HKPASS:${passes[0].token}`)}`)).body.result, 'already');
+  // Backup code works the same way (lower-case and spaces tolerated).
+  const code = passes[1].code.toLowerCase().replace(/(....)/, '$1 ');
+  assert.equal((await gate.get(`/admin/gate/lookup?q=${encodeURIComponent(code)}`)).body.result, 'valid');
+  assert.equal((await gate.get('/admin/gate/lookup?q=ZZZZZZZZ')).body.result, 'invalid');
+  // Reversing needs a reason and the right role.
+  const ci = (await boss.get(`/admin/registrations/${regA.id}`)).body.members[0].checkin_id;
+  assert.equal((await gate.post(`/admin/checkins/${ci}/reverse`, { reason: 'wrong person' })).status, 403);
+  assert.equal((await boss.post(`/admin/checkins/${ci}/reverse`, {})).status, 400);
+  assert.equal((await boss.post(`/admin/checkins/${ci}/reverse`, { reason: 'Scanned the wrong teammate' })).status, 200);
+  assert.equal((await gate.post('/admin/gate/checkin', { passId, gate: 'Gate 1', method: 'qr' })).status, 200);
+});
+
+test('revoked pass is refused at the gate', async () => {
+  const look = await gate.get(`/admin/gate/lookup?q=${passes[1].code}`);
+  assert.equal((await boss.post(`/admin/passes/${look.body.person.pass_id}/revoke`, { reason: 'Lost phone, reissue' })).status, 200);
+  const again = await gate.get(`/admin/gate/lookup?q=${passes[1].code}`);
+  assert.equal(again.body.result, 'invalid');
+  assert.equal((await gate.post('/admin/gate/checkin', { passId: look.body.person.pass_id, method: 'code' })).status, 409);
+});
+
+test('wrong backup codes are rate limited per volunteer', async () => {
+  let last;
+  for (let i = 0; i < 26; i++) last = await gate.get('/admin/gate/lookup?q=QQQQQQQQ');
+  assert.equal(last.status, 429);
+});
+
+test('reject asks for a reason, then the student can resubmit', async () => {
+  assert.equal((await boss.post(`/admin/payments/${payB.id}/decision`, { decision: 'reject' })).status, 400);
+  const rej = await boss.post(`/admin/payments/${payB.id}/decision`, { decision: 'reject', reason: 'Transaction ID belongs to another team' });
+  assert.equal(rej.status, 200);
+  assert.equal(rej.body.email, 'mock');
+  assert.equal((await B.get('/student/me')).body.registration.payment_status, 'rejected');
+  const up = await B.post('/student/receipt', new Uint8Array(pngVariant(4)), { 'content-type': 'image/png' });
+  assert.equal((await B.post('/student/payment', { fileId: up.body.fileId, utr: '598765432100', amount: 398, paidOn: '2026-12-14' })).status, 200);
+});
+
+test('exports never contain entry tokens or backup codes', async () => {
+  const csv = (await boss.get('/admin/export/All Registrations')).body.toString();
+  assert.match(csv, /Byte Benders/);
+  for (const p of passes) {
+    assert.ok(!csv.includes(p.token));
+    assert.ok(!csv.includes(p.code));
+  }
+  const coordinatorBlocked = await gate.get('/admin/export/All Registrations');
+  assert.equal(coordinatorBlocked.status, 403);
+});
+
+test('settings drive the public page and fee', async () => {
+  assert.equal((await boss.put('/admin/settings', { fee: 249, upiId: 'infinitix@okaxis', venue: 'SNIST Auditorium' })).status, 200);
+  const pub = await (await fetch(`${BASE}/api/public/settings`)).json();
+  assert.equal(pub.fee, 249);
+  assert.equal(pub.venue, 'SNIST Auditorium');
+  assert.equal(pub.upiId, 'infinitix@okaxis');
+  assert.equal((await boss.put('/admin/settings', { upiId: 'not a upi' })).status, 400);
+  const audit = await boss.get('/admin/audit');
+  assert.ok(audit.body.some((a) => a.action === 'settings.update'));
+  assert.ok(audit.body.some((a) => a.action === 'payment.approve'));
+});
+
+test('overview numbers come from the database', async () => {
+  const o = (await boss.get('/admin/overview')).body;
+  assert.equal(o.stats.registrations, 2);
+  assert.equal(o.stats.participants, 4);
+  assert.equal(o.stats.approved, 1);
+  assert.equal(o.stats.verifiedRevenue, 398);
+  assert.equal(o.stats.checkedIn, 1);
+});

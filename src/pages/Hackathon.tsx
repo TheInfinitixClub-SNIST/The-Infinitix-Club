@@ -430,10 +430,20 @@ const HackNav: React.FC = () => (
 export const Hackathon: React.FC = () => {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [selectedPs, setSelectedPs] = useState<string | null>(null);
+  // Live values from the organiser console (/claude → Settings); the built-in config is the fallback when the API is unreachable.
+  const [live, setLive] = useState<any>(null);
+  const H = {
+    ...HACKATHON,
+    ...(live && { name: live.name, edition: live.edition, tagline: live.tagline || HACKATHON.tagline, dateLabel: live.dateLabel, venue: live.venue, startsAt: live.startsAt, contactEmail: live.contactEmail }),
+    rules: live?.rules?.length ? live.rules : HACKATHON.rules,
+  };
 
   useEffect(() => {
-    document.title = `${HACKATHON.name} ${HACKATHON.edition} — The Infinitix Club`;
+    fetch('/api/public/settings').then((r) => (r.ok ? r.json() : null)).then(setLive).catch(() => {});
   }, []);
+  useEffect(() => {
+    document.title = `${H.name} ${H.edition} — The Infinitix Club`;
+  }, [H.name, H.edition]);
 
   const selected = HACKATHON.problemStatements.find((p) => p.id === selectedPs);
 
@@ -456,21 +466,21 @@ export const Hackathon: React.FC = () => {
               The Infinitix Club presents
             </motion.p>
             <motion.h1 variants={item} className="hk-title whitespace-nowrap text-[32px] leading-[1.25] sm:text-[40px] sm:leading-[1.2] lg:text-[34px] xl:text-[44px] text-white [text-shadow:4px_4px_0_#3a2477]">
-              {HACKATHON.name}
+              {H.name}
               {/* one line from sm up; phones are too narrow, so '27 wraps there */}
               <br className="sm:hidden" />
               <span className="hidden sm:inline"> </span>
-              <span className="text-[#b57bff]">'{HACKATHON.edition.slice(2)}</span>
+              <span className="text-[#b57bff]">'{String(H.edition).slice(2)}</span>
             </motion.h1>
             <motion.p variants={item} className={`mt-6 text-base sm:text-lg leading-relaxed max-w-xl ${C.muted}`}>
-              {HACKATHON.tagline}
+              {H.tagline}
             </motion.p>
 
             <motion.div variants={item} className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm sm:text-base text-[#ece8ff]">
               {[
-                { icon: Calendar, text: HACKATHON.dateLabel },
-                { icon: Clock, text: HACKATHON.durationLabel },
-                { icon: MapPin, text: HACKATHON.venue },
+                { icon: Calendar, text: H.dateLabel },
+                { icon: Clock, text: H.durationLabel },
+                { icon: MapPin, text: H.venue },
               ].map((chip) => (
                 <span key={chip.text} className="inline-flex items-center gap-2">
                   <chip.icon className="w-4 h-4 text-[#b57bff] shrink-0" />
@@ -481,15 +491,20 @@ export const Hackathon: React.FC = () => {
 
             <motion.div variants={item} className="mt-8">
               <p className={`text-xs uppercase tracking-widest mb-3 ${C.muted}`}>Opening ceremony in</p>
-              <Countdown target={HACKATHON.startsAt} />
+              <Countdown target={H.startsAt} />
             </motion.div>
 
             <motion.div variants={item} className="mt-9 flex flex-wrap items-center gap-5">
-              <RegisterButton>Register Now</RegisterButton>
+              {live && live.window && !live.window.open && live.window.reason && !live.window.waitlist
+                ? <span className="px inline-flex px-5 py-3 text-sm text-[#ece8ff]" style={pc('#5b45b8')}>{live.window.reason}</span>
+                : <RegisterButton>{live?.window?.waitlist ? 'Join waiting list' : 'Register Now'}</RegisterButton>}
               <a href="#tracks" className="px-ghost inline-flex items-center gap-2 px-6 py-3 text-base font-semibold">
                 Explore tracks
               </a>
             </motion.div>
+            <motion.p variants={item} className={`mt-4 text-sm ${C.muted}`}>
+              Already registered? <Link to="/hackathon/me" className="text-[#5ff0e6] hover:underline">See your status &amp; entry pass</Link>
+            </motion.p>
           </motion.div>
 
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease: EASE, delay: 0.2 }}>
@@ -614,7 +629,7 @@ export const Hackathon: React.FC = () => {
         <section className="mt-24 sm:mt-28">
           <SectionHeading icon={ScrollText} lead="Rules &" accent="Eligibility" />
           <motion.ul {...reveal} className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {HACKATHON.rules.map((r, i) => (
+            {H.rules.map((r: string, i: number) => (
               <motion.li key={i} variants={item} className="px flex items-start gap-3 px-5 py-4">
                 <span className="hk-title text-[10px] text-[#b57bff] mt-1 shrink-0">{String(i + 1).padStart(2, '0')}</span>
                 <span className="text-sm sm:text-base text-[#d6d1f5] leading-relaxed">{r}</span>
@@ -671,7 +686,7 @@ export const Hackathon: React.FC = () => {
             )}
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-5">
               <RegisterButton ps={selectedPs}>Register Now</RegisterButton>
-              <a href={`mailto:${HACKATHON.contactEmail}`} className="px-ghost inline-flex items-center gap-2 px-6 py-3 text-base font-semibold">
+              <a href={`mailto:${H.contactEmail}`} className="px-ghost inline-flex items-center gap-2 px-6 py-3 text-base font-semibold">
                 <Mail className="w-4 h-4 text-[#5ff0e6]" />
                 Ask a question
               </a>

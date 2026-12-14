@@ -1,0 +1,290 @@
+// Student-facing API: draft → submit → pay → upload receipt → status, passes and PDF. Only ever the caller's own data.
+import express, { Router, Request } from 'express';
+import crypto from 'node:crypto';
+import { q, q1, tx, pool, audit, randomCode, getSettings, feeFor, bad, HttpError, Settings, env } from './core';
+import { requireUser, rateLimit, can } from './auth';
+import { passPdf } from './pdf';
+import { passesFor } from './approve';
+import { sendMail, templates } from './mail';
+
+const ACTIVE = ['submitted', 'waitlisted', 'confirmed'];
+const MAX_FILE = 10 * 1024 * 1024;
+
+// Server-side file check by magic bytes — the browser's MIME type is not trusted.
+export function sniff(buf: Buffer): string | null {
+  if (buf.length < 12) return null;
+  if (buf[0] === 0x89 && buf.toString('latin1', 1, 4) === 'PNG') return 'image/png';
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+  if (buf.toString('latin1', 0, 5) === '%PDF-') return 'application/pdf';
+  return null;
+}
+export const rawUpload = express.raw({ type: () => true, limit: MAX_FILE });
+
+export function registrationWindow(s: Settings, taken: number) {
+  const now = Date.now();
+  if (!s.registrationsOpen) return { open: false, reason: 'Registrations are paused right now.' };
+  if (s.regOpensAt && now < Date.parse(s.regOpensAt)) return { open: false, reason: `Registrations open on ${new Date(s.regOpensAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}.` };
+  if (s.regClosesAt && now > Date.parse(s.regClosesAt)) return { open: false, reason: 'Registrations are closed.' };
+  return { open: true, reason: '', waitlist: s.maxTeams > 0 && taken >= s.maxTeams };
+}
+export const takenCount = async (isDemo: boolean) =>
+  Number((await q1(`select count(*) n from hk_registrations where is_demo = $1 and status in ('submitted','confirmed')`, [isDemo]))!.n);
+
+interface MemberIn { name: string; email: string; phone: string; college: string; branch: string; year: number }
+const clean = (v: unknown, max: number) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
+
+/** Full validation used at submit. Returns cleaned members or throws with a message the student can act on. */
+function validate(s: Settings, d: any, leaderEmail: string) {
+  const members: MemberIn[] = (Array.isArray(d.members) ? d.members : []).map((m: any, i: number) => ({
+    name: clean(m?.name, 80),
+    email: i === 0 ? leaderEmail : clean(m?.email, 120).toLowerCase(),
+    phone: clean(m?.phone, 20).replace(/[\s-]/g, '').replace(/^\+?91(?=\d{10}$)/, ''),
+    college: clean(m?.college, 120),
+    branch: clean(m?.branch, 60),
+    year: Number(m?.year),
+  }));
+  const min = s.teamMode === 'individual' ? 1 : s.teamMin;
+  const max = s.teamMode === 'individual' ? 1 : s.teamMax;
+  if (members.length < min || members.length > max) throw bad(min === max ? `Exactly ${min} participant(s) needed.` : `A team needs ${min}–${max} members.`);
+  members.forEach((m, i) => {
+    const who = i === 0 ? 'Team leader' : `Member ${i + 1}`;
+    if (m.name.length < 2) throw bad(`${who}: enter the full name.`);
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m.email)) throw bad(`${who}: enter a valid email.`);
+    if (!/^[6-9]\d{9}$/.test(m.phone)) throw bad(`${who}: enter a 10-digit Indian mobile number.`);
+    if (m.college.length < 2) throw bad(`${who}: enter the college name.`);
+    if (!m.branch) throw bad(`${who}: enter the branch.`);
+    if (!Number.isInteger(m.year) || m.year < 1 || m.year > 6) throw bad(`${who}: choose the year of study.`);
+  });
+  if (new Set(members.map((m) => m.email)).size !== members.length) throw bad('Each member needs a different email.');
+  if (new Set(members.map((m) => m.phone)).size !== members.length) throw bad('Each member needs a different phone number.');
+  const teamName = s.teamMode === 'team' ? clean(d.team_name, 40) : null;
+  if (s.teamMode === 'team' && (!teamName || teamName.length < 2)) throw bad('Enter a team name.');
+  return { members, teamName, problem: clean(d.problem, 120) || null };
+}
+
+/** The caller's registration (as leader), or the team they belong to as a member (read-only, own pass only). */
+async function myRegistration(user: { id: string; email: string }) {
+  const own = await q1(`select * from hk_registrations where user_id = $1`, [user.id]);
+  if (own) return { reg: own, asMember: null as string | null };
+  const m = await q1(
+    `select r.*, m.id as member_id from hk_members m join hk_registrations r on r.id = m.registration_id
+      where m.email = $1 and m.position > 0 and r.status in ('submitted','waitlisted','confirmed') order by r.created_at desc limit 1`,
+    [user.email],
+  );
+  return m ? { reg: m, asMember: m.member_id as string } : { reg: null, asMember: null };
+}
+
+export function publicRoutes(): Router {
+  const r = express.Router();
+  r.get('/settings', async (_req, res) => {
+    const s = await getSettings();
+    const taken = await takenCount(s.demoMode);
+    res.json({ ...s, taken, window: registrationWindow(s, taken), spotsLeft: s.maxTeams ? Math.max(0, s.maxTeams - taken) : null });
+  });
+  r.get('/announcements', async (_req, res) => {
+    const s = await getSettings();
+    res.json(await q(`select id, title, body, urgent, created_at from hk_announcements where is_demo = $1 order by created_at desc limit 20`, [s.demoMode]));
+  });
+  return r;
+}
+
+export function studentRoutes(): Router {
+  const r = express.Router();
+  r.use(requireUser);
+
+  r.get('/me', async (req, res) => {
+    const u = req.user!;
+    const s = await getSettings();
+    const { reg, asMember } = await myRegistration(u);
+    if (!reg) return res.json({ user: u, registration: null, asMember: false });
+    const members = await q(`select id, position, name, email, phone, college, branch, year from hk_members where registration_id = $1 order by position`, [reg.id]);
+    const payments = asMember ? [] : await q(
+      `select id, file_id, utr, claimed_amount, paid_on, expected_amount, status, verified_amount, reason, created_at, decided_at
+         from hk_payments where registration_id = $1 and status <> 'superseded' order by created_at desc`, [reg.id]);
+    const passes = reg.payment_status === 'approved'
+      ? (await passesFor(reg.id, asMember || undefined)).map(({ id, member_id, token, code, status, name }) => ({ id, member_id, token, code, status, name }))
+      : [];
+    const checkins = await q(
+      `select ps.member_id, c.created_at from hk_checkins c join hk_passes ps on ps.id = c.pass_id where ps.registration_id = $1 and c.reversed_at is null`, [reg.id]);
+    const { draft, user_id, ...rest } = reg;
+    res.json({ user: u, asMember: !!asMember, registration: { ...rest, draft: asMember ? {} : draft }, members, payments, passes, checkins, fee: reg.fee_expected ?? feeFor(s, Math.max(1, (draft?.members || []).length)) });
+  });
+
+  // Autosave: the form calls this as the student types, so a refresh or a later sign-in resumes where they left off.
+  r.put('/draft', rateLimit('draft', 120, 60, (req) => req.user!.id), express.json({ limit: '32kb' }), async (req, res) => {
+    const u = req.user!;
+    const s = await getSettings();
+    const existing = await q1(`select id, status from hk_registrations where user_id = $1`, [u.id]);
+    if (existing && existing.status !== 'draft') throw new HttpError(409, 'This registration is already submitted. Contact the organisers to change it.');
+    if (!existing) {
+      const taken = await takenCount(s.demoMode);
+      const w = registrationWindow(s, taken);
+      if (!w.open) throw new HttpError(409, w.reason);
+    }
+    const draft = JSON.stringify(req.body ?? {});
+    if (existing) {
+      await pool.query(`update hk_registrations set draft = $2, updated_at = now() where id = $1`, [existing.id, draft]);
+    } else {
+      for (let i = 0; ; i++) {
+        try {
+          await pool.query(`insert into hk_registrations (ref, user_id, draft, is_demo) values ($1, $2, $3, $4)`, [`HI-${randomCode(6)}`, u.id, draft, s.demoMode]);
+          break;
+        } catch (err: any) {
+          if (err.code !== '23505' || i > 4) throw err;
+          if (/user_id/.test(err.constraint || err.detail || '')) break; // two tabs racing: the other one created it
+        }
+      }
+    }
+    res.json({ ok: true, savedAt: new Date().toISOString() });
+  });
+
+  r.post('/submit', rateLimit('submit', 20, 600, (req) => req.user!.id), async (req, res) => {
+    const u = req.user!;
+    const s = await getSettings();
+    const out = await tx(async (c) => {
+      const reg = (await c.query(`select * from hk_registrations where user_id = $1 for update`, [u.id])).rows[0];
+      if (!reg) throw bad('Fill in the form first.');
+      if (reg.status !== 'draft') return { already: true, reg };
+      const { members, teamName, problem } = validate(s, reg.draft, u.email);
+      // Nobody can be on two active teams.
+      const clash = (await c.query(
+        `select m.email from hk_members m join hk_registrations r on r.id = m.registration_id
+          where m.email = any($1) and r.status = any($2) and r.is_demo = $3 and r.id <> $4`,
+        [members.map((m) => m.email), ACTIVE, reg.is_demo, reg.id],
+      )).rows;
+      if (clash.length) throw new HttpError(409, `${clash.map((x) => x.email).join(', ')} is already registered in another team.`);
+      // Serialise capacity checks so two last-minute submissions can't both take the final slot.
+      await c.query('select pg_advisory_xact_lock(724002)');
+      const taken = Number((await c.query(`select count(*) n from hk_registrations where is_demo = $1 and status in ('submitted','confirmed')`, [reg.is_demo])).rows[0].n);
+      const w = registrationWindow(s, taken);
+      if (!w.open) throw new HttpError(409, w.reason);
+      const status = w.waitlist ? 'waitlisted' : 'submitted';
+      const fee = feeFor(s, members.length);
+      for (const [i, m] of members.entries()) {
+        await c.query(
+          `insert into hk_members (registration_id, position, name, email, phone, college, branch, year) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+          [reg.id, i, m.name, m.email, m.phone, m.college, m.branch, m.year],
+        );
+      }
+      try {
+        await c.query('savepoint s');
+        const updated = (await c.query(
+          `update hk_registrations set status = $2, team_name = $3, problem = $4, fee_expected = $5, submitted_at = now(), updated_at = now() where id = $1 returning *`,
+          [reg.id, status, teamName, problem, fee],
+        )).rows[0];
+        await audit(u.email, 'registration.submit', reg.id, { status, fee }, c);
+        return { already: false, reg: updated, leader: members[0] };
+      } catch (err: any) {
+        if (err.code === '23505') throw new HttpError(409, 'That team name is taken. Pick another one.');
+        throw err;
+      }
+    });
+    if (!out.already && out.leader) {
+      sendMail({
+        to: u.email, template: 'registration_received', registrationId: out.reg.id, by: 'system',
+        mail: templates.registration_received(s, { name: out.leader.name, ref: out.reg.ref, team: out.reg.team_name, fee: out.reg.fee_expected }),
+      }).catch((err) => console.error('[mail] registration_received', err.message));
+    }
+    res.json({ ok: true, status: out.reg.status, ref: out.reg.ref });
+  });
+
+  r.post('/cancel', express.json(), async (req, res) => {
+    const u = req.user!;
+    const reg = await q1(`select * from hk_registrations where user_id = $1`, [u.id]);
+    if (!reg || reg.status === 'cancelled') throw bad('Nothing to cancel.');
+    if (['approved', 'pending', 'under_review'].includes(reg.payment_status)) throw new HttpError(409, 'Your payment is being processed or already approved. Contact the organisers to cancel.');
+    await pool.query(`update hk_registrations set status = 'cancelled', cancelled_at = now(), cancel_reason = 'Cancelled by student', updated_at = now() where id = $1`, [reg.id]);
+    await audit(u.email, 'registration.cancel', reg.id, {});
+    res.json({ ok: true });
+  });
+
+  // Step 1 of payment: upload the receipt bytes (raw body). Returns a file id used in step 2.
+  r.post('/receipt', rateLimit('receipt', 15, 600, (req) => req.user!.id), rawUpload, async (req, res) => {
+    const u = req.user!;
+    const buf = req.body as Buffer;
+    if (!Buffer.isBuffer(buf) || !buf.length) throw bad('Choose a file to upload.');
+    if (buf.length > MAX_FILE) throw new HttpError(413, 'File is larger than 10 MB.');
+    const mime = sniff(buf);
+    if (!mime) throw bad('Only PNG, JPG, WEBP or PDF files are accepted.');
+    const sha = crypto.createHash('sha256').update(buf).digest('hex');
+    const f = await q1(`insert into hk_files (owner_id, kind, mime, size, sha256, bytes) values ($1, 'receipt', $2, $3, $4, $5) returning id`, [u.id, mime, buf.length, sha, buf]);
+    res.json({ fileId: f!.id, mime, size: buf.length });
+  });
+
+  // Step 2: attach the transaction details. Never auto-approves — an admin checks it against the bank account.
+  r.post('/payment', express.json(), async (req, res) => {
+    const u = req.user!;
+    const s = await getSettings();
+    if (!s.paymentsOpen) throw new HttpError(409, 'Payments are closed right now.');
+    const utr = clean(req.body?.utr, 40).replace(/\s/g, '').toUpperCase();
+    const amount = Number(req.body?.amount);
+    const paidOn = String(req.body?.paidOn || '');
+    if (!/^[A-Z0-9]{8,35}$/.test(utr)) throw bad('Enter the UPI transaction ID / UTR exactly as shown in your payment app (letters and numbers only).');
+    if (!Number.isInteger(amount) || amount <= 0 || amount > 100000) throw bad('Enter the amount you paid, in rupees.');
+    const day = Date.parse(paidOn);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn) || !day || day > Date.now() + 86400000 || day < Date.parse('2026-01-01')) throw bad('Enter the date you paid.');
+    const out = await tx(async (c) => {
+      const reg = (await c.query(`select * from hk_registrations where user_id = $1 for update`, [u.id])).rows[0];
+      if (!reg || reg.status === 'draft') throw bad('Submit your registration first.');
+      if (reg.status === 'waitlisted') throw new HttpError(409, "You're on the waiting list. Don't pay until we email you that a spot opened.");
+      if (reg.status === 'cancelled') throw new HttpError(409, 'This registration was cancelled.');
+      if (!['not_paid', 'rejected', 'resubmit'].includes(reg.payment_status)) throw new HttpError(409, 'Your payment is already submitted.');
+      const file = (await c.query(`select id, sha256 from hk_files where id = $1 and owner_id = $2 and kind = 'receipt'`, [req.body?.fileId, u.id])).rows[0];
+      if (!file) throw bad('Upload the receipt again.');
+      if ((await c.query(`select 1 from hk_payments where file_id = $1`, [file.id])).rowCount) throw bad('Upload the receipt again.');
+      const flags: string[] = [];
+      if ((await c.query(`select 1 from hk_payments where upper(utr) = $1 and registration_id <> $2 and status <> 'superseded'`, [utr, reg.id])).rowCount) flags.push('duplicate_utr');
+      if ((await c.query(`select 1 from hk_payments p join hk_files f on f.id = p.file_id where f.sha256 = $1 and p.registration_id <> $2`, [file.sha256, reg.id])).rowCount) flags.push('duplicate_receipt');
+      if (amount !== reg.fee_expected) flags.push('amount_mismatch');
+      await c.query(`update hk_payments set status = 'superseded' where registration_id = $1 and status in ('rejected','resubmit')`, [reg.id]);
+      const pay = (await c.query(
+        `insert into hk_payments (registration_id, file_id, utr, claimed_amount, paid_on, expected_amount, flags) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
+        [reg.id, file.id, utr, amount, paidOn, reg.fee_expected, flags],
+      )).rows[0];
+      await c.query(`update hk_registrations set payment_status = 'pending', updated_at = now() where id = $1`, [reg.id]);
+      await audit(u.email, 'payment.submit', reg.id, { paymentId: pay.id, utr, amount, flags }, c);
+      return { reg, flags };
+    });
+    const leader = await q1(`select name from hk_members where registration_id = $1 and position = 0`, [out.reg.id]);
+    sendMail({
+      to: u.email, template: 'payment_submitted', registrationId: out.reg.id, by: 'system',
+      mail: templates.payment_submitted(s, { name: leader?.name || u.name || '', ref: out.reg.ref, utr, amount }),
+    }).catch((err) => console.error('[mail] payment_submitted', err.message));
+    res.json({ ok: true, status: 'pending' });
+  });
+
+  // Entry pass PDF for the caller (leader: whole team; member: own page).
+  r.get('/passes.pdf', async (req, res) => {
+    const { reg, asMember } = await myRegistration(req.user!);
+    if (!reg || reg.payment_status !== 'approved') throw new HttpError(404, 'No entry pass yet.');
+    const passes = await passesFor(reg.id, asMember || undefined);
+    const pdf = await passPdf(passes, await getSettings());
+    res.setHeader('content-type', 'application/pdf');
+    res.setHeader('content-disposition', `attachment; filename="${reg.ref}-entry-pass.pdf"`);
+    res.send(Buffer.from(pdf));
+  });
+
+  return r;
+}
+
+/** Files are served only through here: payment QR to anyone, receipts to their owner or payment admins. */
+export function fileRoutes(): Router {
+  const r = express.Router();
+  r.get('/:id', async (req: Request, res) => {
+    const id = String(req.params.id);
+    if (!/^[0-9a-f-]{36}$/.test(id)) throw new HttpError(404, 'Not found');
+    const f = await q1(`select id, owner_id, kind, mime, bytes from hk_files where id = $1`, [id]);
+    const allowed = f && (f.kind === 'payment_qr' || (req.user && (f.owner_id === req.user.id || can(req.role, 'pay.view'))));
+    if (!allowed) throw new HttpError(404, 'Not found');
+    res.setHeader('content-type', f.mime);
+    res.setHeader('x-content-type-options', 'nosniff');
+    res.setHeader('content-security-policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+    res.setHeader('cache-control', f.kind === 'payment_qr' ? 'public, max-age=300' : 'private, no-store');
+    res.setHeader('content-disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${f.kind}-${f.id.slice(0, 8)}.${f.mime.split('/')[1].replace('jpeg', 'jpg')}"`);
+    res.send(f.bytes);
+  });
+  return r;
+}
+
+export { env };

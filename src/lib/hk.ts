@@ -1,0 +1,97 @@
+// Client for the HACK-INFI API (/api/*: Vite proxy locally, Netlify → Render in production).
+import { useCallback, useEffect, useState } from 'react';
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+export async function api<T = any>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    method: opts.method || 'GET',
+    credentials: 'same-origin',
+    headers: { 'x-hk': '1', ...(opts.body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, json.error || json.message || (res.status === 502 || res.status === 504 ? 'The server is waking up. Try again in a few seconds.' : `Request failed (${res.status})`));
+  return json as T;
+}
+
+/** Raw-body upload with progress (fetch has no upload progress). */
+export function upload<T = any>(path: string, file: File | Blob, onProgress?: (pct: number) => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', `/api${path}`);
+    x.setRequestHeader('x-hk', '1');
+    x.setRequestHeader('content-type', file.type || 'application/octet-stream');
+    x.upload.onprogress = (e) => e.lengthComputable && onProgress?.(Math.round((e.loaded / e.total) * 100));
+    x.onload = () => {
+      let json: any = {};
+      try { json = JSON.parse(x.responseText); } catch {}
+      x.status < 300 ? resolve(json) : reject(new ApiError(x.status, json.error || `Upload failed (${x.status})`));
+    };
+    x.onerror = () => reject(new ApiError(0, 'Network error during upload. Check your connection and retry.'));
+    x.send(file);
+  });
+}
+
+/** Tiny fetch hook: { data, error, loading, reload }. */
+export function useApi<T = any>(path: string | null, deps: unknown[] = []) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [loading, setLoading] = useState(!!path);
+  const reload = useCallback(async () => {
+    if (!path) return;
+    setLoading(true);
+    try {
+      setData(await api<T>(path));
+      setError(null);
+    } catch (e: any) {
+      setError(e);
+    } finally {
+      setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, ...deps]);
+  useEffect(() => { reload(); }, [reload]);
+  return { data, error, loading, reload, setData };
+}
+
+export const signInUrl = (next: string) => `/api/auth/google?next=${encodeURIComponent(next)}`;
+export const devSignInUrl = (email: string, next: string) => `/api/auth/dev?email=${encodeURIComponent(email)}&next=${encodeURIComponent(next)}`;
+export async function signOut(to = '/hackathon') {
+  await api('/auth/logout', { method: 'POST' }).catch(() => {});
+  window.location.href = to;
+}
+
+export const AUTH_ERRORS: Record<string, string> = {
+  google_not_configured: "Google sign-in isn't switched on yet. The organisers are setting it up — please try again soon.",
+  state: 'The sign-in link expired. Please try again.',
+  cancelled: 'Sign-in was cancelled.',
+  email_unverified: 'Your Google account email is not verified.',
+  google_failed: "Google sign-in didn't work. Please try again. If your account isn't on the test list yet, ask the organisers.",
+};
+
+export const PAY_LABEL: Record<string, string> = {
+  not_paid: 'Not Paid',
+  pending: 'Verification Pending',
+  under_review: 'Under Review',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  resubmit: 'Resubmission Required',
+  refunded: 'Refunded',
+  superseded: 'Replaced',
+};
+export const PAY_TONE: Record<string, string> = {
+  not_paid: 'slate', pending: 'amber', under_review: 'sky', approved: 'emerald', rejected: 'rose', resubmit: 'orange', refunded: 'violet', superseded: 'slate',
+};
+export const REG_LABEL: Record<string, string> = { draft: 'Draft', submitted: 'Submitted', waitlisted: 'Waiting list', confirmed: 'Confirmed', cancelled: 'Cancelled' };
+
+export const inr = (n: number | null | undefined) => (n == null ? '—' : `₹${Number(n).toLocaleString('en-IN')}`);
+export const when = (v?: string | null) => (v ? new Date(v).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—');
+
+/** UPI deep link with the exact amount and the registration reference as the note. */
+export const upiLink = (s: { upiId: string; upiName: string }, amount: number, ref: string) =>
+  `upi://pay?${new URLSearchParams({ pa: s.upiId, pn: s.upiName, am: amount.toFixed(2), cu: 'INR', tn: `HACK-INFI ${ref}` }).toString()}`;

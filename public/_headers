@@ -1,0 +1,6 @@
+/claude
+  X-Robots-Tag: noindex, nofollow
+/claude/*
+  X-Robots-Tag: noindex, nofollow
+/hackathon/me
+  X-Robots-Tag: noindex

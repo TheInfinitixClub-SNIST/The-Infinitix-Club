@@ -1,0 +1,60 @@
+# Render Blueprint for the HACK-INFI API (the website itself stays on Netlify, which proxies /api/* here).
+# Free plans only. Upgrading is a manual decision.
+services:
+  - type: web
+    name: infinitix-hackathon-api
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run build:server
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: APP_BASE_URL
+        value: https://theinfinitixclub.netlify.app
+      - key: GOOGLE_CALLBACK_URL
+        value: https://theinfinitixclub.netlify.app/api/auth/google/callback
+      - key: KEEP_AWAKE_URL
+        value: https://infinitix-hackathon-api.onrender.com/api/health
+      - key: ADMIN_EMAIL
+        value: theinfinitixclubsnist@gmail.com
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_USER
+        value: theinfinitixclubsnist@gmail.com
+      - key: MAIL_FROM
+        value: The Infinitix Club <theinfinitixclubsnist@gmail.com>
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: infinitix-hackathon-kv
+          property: connectionString
+      # Secrets: paste these in the Render dashboard (never in git).
+      - key: DATABASE_URL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: SMTP_APP_PASSWORD
+        sync: false
+      - key: GOOGLE_SHEET_ID
+        sync: false
+      - key: GOOGLE_SERVICE_ACCOUNT_CREDENTIALS
+        sync: false
+
+  - type: keyvalue
+    name: infinitix-hackathon-kv
+    plan: free
+    region: singapore
+    maxmemoryPolicy: noeviction
+    ipAllowList: []

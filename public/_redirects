@@ -1,1 +1,3 @@
+# HACK-INFI API on Render. Proxied (200) so the session cookie stays first-party on this domain.
+/api/*  https://infinitix-hackathon-api.onrender.com/api/:splat  200
 /*    /index.html   200

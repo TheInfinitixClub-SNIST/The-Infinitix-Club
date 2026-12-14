@@ -17,6 +17,8 @@ export default defineConfig(() => {
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      // Local API (npm run server:dev). In production Netlify proxies /api/* to the Render service.
+      proxy: { '/api': { target: 'http://localhost:8787', xfwd: true } },
     },
   };
 });
