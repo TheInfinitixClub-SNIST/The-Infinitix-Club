@@ -594,7 +594,8 @@ export const Hackathon: React.FC = () => {
                     <Icon className="w-7 h-7" style={{ color }} />
                   </div>
                   <h3 className="text-xl font-semibold text-white">{p.title}</h3>
-                  <div className="hk-title mt-3 text-2xl sm:text-[26px]" style={{ color: gold ? C.gold : '#fff' }}>{p.amount}</div>
+                  {/* Clean font, not the pixel one: Press Start 2P has no ₹ glyph. */}
+                  <div className="mt-2 text-4xl sm:text-[42px] font-extrabold tracking-tight tabular-nums leading-none" style={{ color: gold ? C.gold : '#fff' }}>{p.amount}</div>
                   <ul className="mt-5 space-y-2">
                     {p.perks.map((perk) => (
                       <li key={perk} className="flex items-center gap-2.5 text-sm text-[#d6d1f5]">
