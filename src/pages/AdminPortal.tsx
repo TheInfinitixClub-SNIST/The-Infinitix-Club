@@ -1897,16 +1897,17 @@ export const AdminPortal: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-semibold text-slate-300 mb-1">
-                      Event Date / Timeline
+                      Event Date (start day)
                     </label>
+                    {/* events.event_date is a DATE column in Supabase — free
+                        text like "Jan 9–10" is rejected, so use a date picker. */}
                     <input
-                      type="text"
+                      type="date"
                       value={editingEvent.event_date || ''}
                       onChange={(e) =>
                         setEditingEvent({ ...editingEvent, event_date: e.target.value })
                       }
-                      placeholder="e.g. November 14-15, 2026"
-                      className="w-full px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/15 focus:border-cyan-400 text-white text-xs outline-none"
+                      className="w-full px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/15 focus:border-cyan-400 text-white text-xs outline-none [color-scheme:dark]"
                     />
                   </div>
 
