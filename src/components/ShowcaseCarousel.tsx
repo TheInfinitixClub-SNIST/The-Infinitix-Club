@@ -5,6 +5,37 @@ import hackathonImg from '../assets/images/infinitix_hackathon_1792077160334.jpg
 import workshopImg from '../assets/images/infinitix_workshop_1792077162417.jpg';
 import teamImg from '../assets/images/infinitix_team_1792077160651.jpg';
 import orientationImg from '../assets/images/infinitix_orientation_1792077162224.jpg';
+import { Link } from 'react-router-dom';
+import { HeroScene } from './PixelArt.tsx';
+import { HACKATHON } from '../pages/Hackathon.tsx';
+
+// Code-driven promo slide, always first, ahead of the admin-managed slides.
+// Remove this id from `withPromo` once HACK-INFI is over.
+const PROMO_ID = 'hackinfi-promo';
+const PROMO_SLIDE: HeroSlide = { id: PROMO_ID, image_url: '', title: null, order_index: 0 };
+const withPromo = (list: HeroSlide[]) => [PROMO_SLIDE, ...list];
+
+const HackInfiSlide: React.FC = () => (
+  <div className="hk px-stars absolute inset-0 overflow-hidden">
+    <div className="absolute inset-0 bg-[radial-gradient(700px_400px_at_80%_30%,rgba(122,69,216,.3),transparent_70%)]" />
+    <HeroScene className="max-sm:!hidden !absolute right-[-2%] lg:right-[3%] bottom-[-6%] !w-[52%] lg:!w-[44%]" />
+    <div className="relative z-10 h-full flex flex-col justify-center pl-14 sm:pl-20 lg:pl-24 pr-14 sm:pr-2 pb-6 sm:max-w-[58%]">
+      <p className="hk-px text-[10px] sm:text-sm uppercase tracking-[0.18em] text-[#b57bff]">The Infinitix Club presents</p>
+      <h2 className="hk-title whitespace-nowrap mt-2 sm:mt-4 text-base sm:text-3xl lg:text-4xl xl:text-5xl leading-tight text-white [text-shadow:3px_3px_0_#3a2477]">
+        {HACKATHON.name} <span className="text-[#b57bff]">'{HACKATHON.edition.slice(2)}</span>
+      </h2>
+      <p className="mt-2 sm:mt-4 text-[11px] sm:text-base text-[#d6d1f5]">
+        {HACKATHON.dateLabel} · {HACKATHON.durationLabel} · {HACKATHON.venue}
+      </p>
+      <p className="hidden md:block mt-2 text-sm text-[#bdb8e0] max-w-md">₹1.5L prize pool · Teams of 2–3 · Inter-college</p>
+      <div className="mt-3 sm:mt-6">
+        <Link to="/hackathon" className="px-btn pointer-events-auto inline-flex items-center gap-2 px-3.5 py-1.5 sm:px-6 sm:py-3 text-xs sm:text-base font-semibold">
+          Register Now →
+        </Link>
+      </div>
+    </div>
+  </div>
+);
 
 const FALLBACK_SLIDES: HeroSlide[] = [
   {
@@ -36,7 +67,7 @@ const FALLBACK_SLIDES: HeroSlide[] = [
 const SLIDE_DURATION_MS = 5500; // 5.5 seconds per slide
 
 export const ShowcaseCarousel: React.FC = () => {
-  const [slides, setSlides] = useState<HeroSlide[]>(FALLBACK_SLIDES);
+  const [slides, setSlides] = useState<HeroSlide[]>(withPromo(FALLBACK_SLIDES));
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [progress, setProgress] = useState(0); // 0 to 100 for current slide
@@ -56,14 +87,10 @@ export const ShowcaseCarousel: React.FC = () => {
           .order('created_at', { ascending: true });
 
         if (error) throw error;
-        if (data && data.length > 0) {
-          setSlides(data as HeroSlide[]);
-        } else {
-          setSlides(FALLBACK_SLIDES);
-        }
+        setSlides(withPromo(data && data.length > 0 ? (data as HeroSlide[]) : FALLBACK_SLIDES));
       } catch (err) {
         console.warn('Failed to load hero slides from Supabase, using fallback:', err);
-        setSlides(FALLBACK_SLIDES);
+        setSlides(withPromo(FALLBACK_SLIDES));
       }
     };
 
@@ -155,6 +182,7 @@ export const ShowcaseCarousel: React.FC = () => {
                 isActive ? 'opacity-100 z-10 pointer-events-auto' : 'opacity-0 z-0 pointer-events-none'
               }`}
             >
+              {slide.id === PROMO_ID ? <HackInfiSlide /> : <>
               {/* Showcase image */}
               <img
                 src={slide.image_url}
@@ -177,6 +205,7 @@ export const ShowcaseCarousel: React.FC = () => {
                   </div>
                 </div>
               )}
+              </>}
             </div>
           );
         })}
