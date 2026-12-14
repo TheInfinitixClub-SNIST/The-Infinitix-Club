@@ -507,11 +507,11 @@ export const Hackathon: React.FC = () => {
               >
                 <Icon className="w-7 h-7 sm:w-9 sm:h-9 shrink-0" style={{ color: TRACK_COLORS[(i + 4) % TRACK_COLORS.length] }} />
                 <div>
-                  <div className="hk-px text-xl sm:text-2xl font-bold text-white leading-none">
+                  <div className="text-2xl sm:text-3xl font-extrabold text-white leading-none tracking-tight tabular-nums">
                     {s.value}
-                    {s.unit && <span className="text-base text-[#b57bff] ml-1">{s.unit}</span>}
+                    {s.unit && <span className="text-lg sm:text-xl font-bold text-[#b57bff] ml-1">{s.unit}</span>}
                   </div>
-                  <div className={`mt-1 text-xs sm:text-sm ${C.muted}`}>{s.label}</div>
+                  <div className={`mt-1.5 text-xs sm:text-sm ${C.muted}`}>{s.label}</div>
                 </div>
               </motion.div>
             );
