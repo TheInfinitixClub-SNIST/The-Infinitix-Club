@@ -455,9 +455,11 @@ export const Hackathon: React.FC = () => {
             <motion.p variants={item} className="hk-px text-sm sm:text-base font-semibold uppercase tracking-[0.18em] text-[#b57bff] mb-4">
               The Infinitix Club presents
             </motion.p>
-            <motion.h1 variants={item} className="hk-title whitespace-nowrap text-[32px] leading-[1.25] sm:text-5xl sm:leading-[1.2] lg:text-[44px] xl:text-[56px] text-white [text-shadow:4px_4px_0_#3a2477]">
+            <motion.h1 variants={item} className="hk-title whitespace-nowrap text-[32px] leading-[1.25] sm:text-[40px] sm:leading-[1.2] lg:text-[34px] xl:text-[44px] text-white [text-shadow:4px_4px_0_#3a2477]">
               {HACKATHON.name}
-              <br />
+              {/* one line from sm up; phones are too narrow, so '27 wraps there */}
+              <br className="sm:hidden" />
+              <span className="hidden sm:inline"> </span>
               <span className="text-[#b57bff]">'{HACKATHON.edition.slice(2)}</span>
             </motion.h1>
             <motion.p variants={item} className={`mt-6 text-base sm:text-lg leading-relaxed max-w-xl ${C.muted}`}>
