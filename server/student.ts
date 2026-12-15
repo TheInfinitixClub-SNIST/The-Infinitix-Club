@@ -32,7 +32,7 @@ export function registrationWindow(s: Settings, taken: number) {
 export const takenCount = async (isDemo: boolean) =>
   Number((await q1(`select count(*) n from hk_registrations where is_demo = $1 and status in ('submitted','confirmed')`, [isDemo]))!.n);
 
-interface MemberIn { name: string; email: string; phone: string; college: string; branch: string; year: number }
+interface MemberIn { name: string; email: string; phone: string; college: string; branch: string; roll: string; year: number }
 const clean = (v: unknown, max: number) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
 
 /** Full validation used at submit. Returns cleaned members or throws with a message the student can act on. */
@@ -42,7 +42,8 @@ function validate(s: Settings, d: any, leaderEmail: string) {
     email: i === 0 ? leaderEmail : clean(m?.email, 120).toLowerCase(),
     phone: clean(m?.phone, 20).replace(/[\s-]/g, '').replace(/^\+?91(?=\d{10}$)/, ''),
     college: clean(m?.college, 120),
-    branch: clean(m?.branch, 60),
+    branch: clean(m?.branch, 60), // optional
+    roll: clean(m?.roll, 30).toUpperCase(), // optional
     year: Number(m?.year),
   }));
   const min = s.teamMode === 'individual' ? 1 : s.teamMin;
@@ -54,7 +55,6 @@ function validate(s: Settings, d: any, leaderEmail: string) {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m.email)) throw bad(`${who}: enter a valid email.`);
     if (!/^[6-9]\d{9}$/.test(m.phone)) throw bad(`${who}: enter a 10-digit Indian mobile number.`);
     if (m.college.length < 2) throw bad(`${who}: enter the college name.`);
-    if (!m.branch) throw bad(`${who}: enter the branch.`);
     if (!Number.isInteger(m.year) || m.year < 1 || m.year > 6) throw bad(`${who}: choose the year of study.`);
   });
   if (new Set(members.map((m) => m.email)).size !== members.length) throw bad('Each member needs a different email.');
@@ -79,9 +79,10 @@ async function myRegistration(user: { id: string; email: string }) {
 export function publicRoutes(): Router {
   const r = express.Router();
   r.get('/settings', async (_req, res) => {
-    const { upiAccountName, ...s } = await getSettings();
+    const full = await getSettings();
+    const { upiAccountName, ...s } = full; // the bank holder name is only for the receipt pre-check, never public
     const taken = await takenCount(s.demoMode);
-    res.json({ ...s, taken, window: registrationWindow(s, taken), spotsLeft: s.maxTeams ? Math.max(0, s.maxTeams - taken) : null });
+    res.json({ ...s, taken, window: registrationWindow(full, taken), spotsLeft: s.maxTeams ? Math.max(0, s.maxTeams - taken) : null });
   });
   r.get('/announcements', async (_req, res) => {
     const s = await getSettings();
@@ -99,7 +100,7 @@ export function studentRoutes(): Router {
     const s = await getSettings();
     const { reg, asMember } = await myRegistration(u);
     if (!reg) return res.json({ user: u, registration: null, asMember: false });
-    const members = await q(`select id, position, name, email, phone, college, branch, year from hk_members where registration_id = $1 order by position`, [reg.id]);
+    const members = await q(`select id, position, name, email, phone, college, branch, roll_no, year from hk_members where registration_id = $1 order by position`, [reg.id]);
     const payments = asMember ? [] : await q(
       `select id, file_id, utr, claimed_amount, paid_on, expected_amount, status, verified_amount, reason, created_at, decided_at, auto_check->>'status' as auto_status
          from hk_payments where registration_id = $1 and status <> 'superseded' order by created_at desc`, [reg.id]);
@@ -168,8 +169,8 @@ export function studentRoutes(): Router {
       const fee = feeFor(s, members.length);
       for (const [i, m] of members.entries()) {
         await c.query(
-          `insert into hk_members (registration_id, position, name, email, phone, college, branch, year) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
-          [reg.id, i, m.name, m.email, m.phone, m.college, m.branch, m.year],
+          `insert into hk_members (registration_id, position, name, email, phone, college, branch, roll_no, year) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          [reg.id, i, m.name, m.email, m.phone, m.college, m.branch, m.roll, m.year],
         );
       }
       try {

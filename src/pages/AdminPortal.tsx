@@ -167,7 +167,7 @@ export const AdminPortal: React.FC = () => {
       const { data, error } = await supabase
         .from('events')
         .select('*')
-        .order('order_index', { ascending: true, nullsFirst: false })
+        .order('order_index', { ascending: false, nullsFirst: false })
         .order('created_at', { ascending: false });
 
       if (error) throw error;
@@ -323,12 +323,14 @@ export const AdminPortal: React.FC = () => {
 
   // Events CRUD
   const handleOpenAddEvent = () => {
+    const maxOrder = events.reduce((max, ev) => Math.max(max, ev.order_index ?? 0), 0);
     setEditingEvent({
       title: '',
       category: 'upcoming',
       description: '',
       event_date: '',
       venue: '',
+      order_index: maxOrder + 1,
       cover_image_url: '',
       registration_link: '',
       instagram_url: '',
@@ -341,7 +343,7 @@ export const AdminPortal: React.FC = () => {
   };
 
   const handleOpenEditEvent = (event: ClubEvent) => {
-    setEditingEvent({ ...event });
+    setEditingEvent({ ...event, order_index: event.order_index ?? 0 });
     setTagsInput(event.tags ? event.tags.join(', ') : '');
     setIsEventModalOpen(true);
   };
@@ -365,6 +367,7 @@ export const AdminPortal: React.FC = () => {
         description: editingEvent.description,
         event_date: editingEvent.event_date || null,
         venue: editingEvent.venue || null,
+        order_index: Number(editingEvent.order_index) || 0,
         cover_image_url: editingEvent.cover_image_url || null,
         registration_link: editingEvent.registration_link || null,
         instagram_url: editingEvent.instagram_url?.trim() || null,
@@ -383,9 +386,7 @@ export const AdminPortal: React.FC = () => {
         showToast(`Updated event: ${editingEvent.title}`);
       } else {
         // Insert
-        const { error } = await supabase
-          .from('events')
-          .insert([{ ...payload, order_index: events.length + 1 }]);
+        const { error } = await supabase.from('events').insert([payload]);
         if (error) throw error;
         showToast(`Created new event: ${editingEvent.title}`);
       }
@@ -414,55 +415,29 @@ export const AdminPortal: React.FC = () => {
     }
   };
 
-  const handleMoveEvent = async (index: number, direction: 'up' | 'down') => {
-    const targetIndex = direction === 'up' ? index - 1 : index + 1;
-    if (targetIndex < 0 || targetIndex >= filteredEvents.length) return;
-
-    const currentEvent = filteredEvents[index];
-    const targetEvent = filteredEvents[targetIndex];
-
+  const handleInlineEventOrderChange = async (eventId: string, newOrder: number) => {
+    const orderVal = Number(newOrder) || 0;
     try {
-      const currentOrder = currentEvent.order_index ?? index + 1;
-      const targetOrder = targetEvent.order_index ?? targetIndex + 1;
-      const newCurrentOrder =
-        targetOrder === currentOrder
-          ? direction === 'up'
-            ? currentOrder - 1
-            : currentOrder + 1
-          : targetOrder;
-
       setEvents((prev) =>
         prev
-          .map((ev) => {
-            if (ev.id === currentEvent.id) return { ...ev, order_index: newCurrentOrder };
-            if (ev.id === targetEvent.id) return { ...ev, order_index: currentOrder };
-            return ev;
-          })
+          .map((ev) => (ev.id === eventId ? { ...ev, order_index: orderVal } : ev))
           .sort((a, b) => {
-            const ao = a.order_index ?? Number.MAX_SAFE_INTEGER;
-            const bo = b.order_index ?? Number.MAX_SAFE_INTEGER;
-            return ao - bo;
+            const ao = a.order_index ?? Number.MIN_SAFE_INTEGER;
+            const bo = b.order_index ?? Number.MIN_SAFE_INTEGER;
+            return bo - ao;
           })
       );
 
-      const [res1, res2] = await Promise.all([
-        supabase
-          .from('events')
-          .update({ order_index: newCurrentOrder })
-          .eq('id', currentEvent.id),
-        supabase
-          .from('events')
-          .update({ order_index: currentOrder })
-          .eq('id', targetEvent.id),
-      ]);
+      const { error } = await supabase
+        .from('events')
+        .update({ order_index: orderVal })
+        .eq('id', eventId);
 
-      if (res1.error) throw res1.error;
-      if (res2.error) throw res2.error;
-
-      showToast('Reordered event successfully!');
+      if (error) throw error;
+      showToast(`Updated event display order to #${orderVal}`);
       fetchEvents();
     } catch (err: any) {
-      showToast(err.message || 'Failed to reorder event', 'error');
+      showToast(err.message || 'Failed to update event order', 'error');
       fetchEvents();
     }
   };
@@ -1159,7 +1134,7 @@ export const AdminPortal: React.FC = () => {
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {filteredEvents.map((event, index) => (
+                {filteredEvents.map((event) => (
                   <div
                     key={event.id}
                     className="flex flex-col justify-between rounded-2xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/10 hover:border-purple-400/40 overflow-hidden backdrop-blur-xl transition-all shadow-lg group"
@@ -1230,26 +1205,30 @@ export const AdminPortal: React.FC = () => {
                         )}
 
                         <div className="flex items-center gap-2">
-                          <div className="flex items-center gap-1">
-                            <button
-                              onClick={() => handleMoveEvent(index, 'up')}
-                              disabled={index === 0}
-                              className="p-1.5 rounded-lg bg-white/[0.05] hover:bg-cyan-500/20 text-slate-300 hover:text-cyan-200 border border-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
-                              title="Move Event Up"
-                              aria-label="Move Event Up"
-                            >
-                              <ArrowUp className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => handleMoveEvent(index, 'down')}
-                              disabled={index === filteredEvents.length - 1}
-                              className="p-1.5 rounded-lg bg-white/[0.05] hover:bg-cyan-500/20 text-slate-300 hover:text-cyan-200 border border-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
-                              title="Move Event Down"
-                              aria-label="Move Event Down"
-                            >
-                              <ArrowDown className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                          <label
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/[0.04] border border-white/10 text-[11px] text-slate-400"
+                            title="Display Order (press Enter or click away to save)"
+                          >
+                            <span className="font-mono text-cyan-400">#</span>
+                            <input
+                              type="number"
+                              defaultValue={event.order_index ?? 0}
+                              key={`${event.id}-${event.order_index ?? 0}`}
+                              onBlur={(e) => {
+                                const nextVal = Number(e.target.value) || 0;
+                                if (nextVal !== (event.order_index ?? 0)) {
+                                  handleInlineEventOrderChange(event.id, nextVal);
+                                }
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  (e.target as HTMLInputElement).blur();
+                                }
+                              }}
+                              className="w-10 bg-transparent text-white font-semibold text-[11px] outline-none text-center"
+                              aria-label={`Display order for ${event.title}`}
+                            />
+                          </label>
 
                           <button
                             onClick={() => handleOpenEditEvent(event)}
@@ -1736,6 +1715,28 @@ export const AdminPortal: React.FC = () => {
                       className="w-full px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/15 focus:border-cyan-400 text-white text-xs outline-none"
                     />
                   </div>
+                </div>
+
+                {/* Display Order / Position */}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Display Order / Position
+                  </label>
+                  <input
+                    type="number"
+                    value={editingEvent.order_index ?? 0}
+                    onChange={(e) =>
+                      setEditingEvent({
+                        ...editingEvent,
+                        order_index: parseInt(e.target.value, 10) || 0,
+                      })
+                    }
+                    placeholder="1, 2, 3..."
+                    className="w-full px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/15 focus:border-cyan-400 text-white text-xs outline-none"
+                  />
+                  <span className="text-[10px] text-slate-400 mt-1 block">
+                    Higher numbers appear first on the website.
+                  </span>
                 </div>
 
                 {/* Cover Image URL with Live Banner Preview */}

@@ -7,6 +7,7 @@ import {
 import { InfinitixBadge } from '../components/PixelArt.tsx';
 import { QrImage } from '../components/QrImage.tsx';
 import { HACKATHON } from './Hackathon.tsx';
+import { COLLEGES } from '../data/colleges.ts';
 import { api, upload, useApi, signInUrl, devSignInUrl, signOut, AUTH_ERRORS, inr, upiLink } from '../lib/hk.ts';
 
 /* ============================================================================
@@ -15,16 +16,98 @@ import { api, upload, useApi, signInUrl, devSignInUrl, signOut, AUTH_ERRORS, inr
    /claude — nothing here confirms a payment.
    ========================================================================== */
 
-type MemberForm = { name: string; email: string; phone: string; college: string; branch: string; year: string };
+type MemberForm = { name: string; email: string; phone: string; college: string; branch: string; roll: string; year: string };
 type Draft = { team_name: string; problem: string; members: MemberForm[] };
 
-const field = 'w-full bg-[#0c0a1f] border-2 border-[#3d2f85] px-3.5 py-2.5 text-[15px] text-white placeholder:text-[#6f69a0] focus:outline-none focus:border-[#9b6cff] transition-colors disabled:opacity-60 disabled:cursor-not-allowed';
+// text-base (16px) on inputs: iOS Safari zooms the page into any field smaller than that.
+const field = 'w-full bg-[#0c0a1f] border-2 border-[#3d2f85] px-3.5 py-3 text-base text-white placeholder:text-[#6f69a0] focus:outline-none focus:border-[#9b6cff] transition-colors disabled:opacity-60 disabled:cursor-not-allowed';
 const label = 'block text-sm text-[#d6d1f5] mb-1.5';
 const card = 'px p-5 sm:p-7';
 const primaryBtn = 'px-btn w-full inline-flex items-center justify-center gap-2 px-6 py-3 font-semibold text-base disabled:opacity-50 disabled:cursor-not-allowed';
 const ghostBtn = 'px-ghost inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const blankMember = (): MemberForm => ({ name: '', email: '', phone: '', college: '', branch: '', year: '' });
+const blankMember = (): MemberForm => ({ name: '', email: '', phone: '', college: '', branch: '', roll: '', year: '' });
+const opt = <span className="text-[#8f89bf]">(optional)</span>;
+
+/* ---------- College autocomplete (Telangana + AP list; any other name can still be typed) ---------- */
+const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const COLLEGE_INDEX = COLLEGES.map(([name, short, place]) => ({ name, short, place, value: `${name} (${short})`, n: squash(name), s: squash(short), p: squash(place) }));
+
+function matchColleges(q: string) {
+  const t = squash(q);
+  if (!t) return [];
+  const words = t.split(' ');
+  const scored: { c: (typeof COLLEGE_INDEX)[number]; r: number }[] = [];
+  for (const c of COLLEGE_INDEX) {
+    const hay = `${c.n} ${c.s} ${c.p}`;
+    let r = -1;
+    if (c.s === t) r = 0;
+    else if (c.s.startsWith(t)) r = 1;
+    else if (c.n.startsWith(t)) r = 2;
+    else if (words.every((w) => hay.split(' ').some((h) => h.startsWith(w)))) r = 3;
+    else if (hay.includes(t)) r = 4;
+    if (r >= 0) scored.push({ c, r });
+  }
+  return scored.sort((a, b) => a.r - b.r || a.c.name.localeCompare(b.c.name)).slice(0, 8).map((x) => x.c);
+}
+
+const CollegeInput: React.FC<{ id: string; value: string; onChange: (v: string) => void }> = ({ id, value, onChange }) => {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const list = open ? matchColleges(value) : [];
+  const exact = COLLEGE_INDEX.find((c) => c.value === value);
+  const choose = (v: string) => { onChange(v); setOpen(false); };
+  const listId = `${id}-list`;
+  return (
+    <div className="relative">
+      <input
+        id={id}
+        className={field}
+        value={value}
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={list.length > 0}
+        aria-controls={listId}
+        aria-activedescendant={list.length ? `${listId}-${active}` : undefined}
+        autoComplete="off"
+        placeholder="Type to search — e.g. SNIST, CBIT, JNTU"
+        onChange={(e) => { onChange(e.target.value); setOpen(true); setActive(0); }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={(e) => {
+          if (!list.length) return;
+          if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => (a + 1) % list.length); }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => (a - 1 + list.length) % list.length); }
+          else if (e.key === 'Enter') { e.preventDefault(); choose(list[active].value); }
+          else if (e.key === 'Escape') setOpen(false);
+        }}
+      />
+      {list.length > 0 && !exact && (
+        <ul id={listId} role="listbox" className="absolute z-20 left-0 right-0 mt-1 max-h-72 overflow-y-auto overscroll-contain bg-[#120f33] border-2 border-[#5b45b8] shadow-xl">
+          {list.map((c, i) => (
+            <li
+              key={c.value}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={i === active}
+              // mousedown (not click) so the input's blur doesn't close the list before the pick lands
+              onMouseDown={(e) => { e.preventDefault(); choose(c.value); }}
+              onMouseEnter={() => setActive(i)}
+              className={`px-3.5 py-2.5 cursor-pointer border-b border-white/5 last:border-0 ${i === active ? 'bg-[#3a2477]' : ''}`}
+            >
+              <span className="block text-[15px] text-white leading-snug">{c.name}</span>
+              <span className="block text-xs text-[#a49fcf] mt-0.5"><b className="text-[#5ff0e6] font-semibold">{c.short}</b> · {c.place}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {exact && <p className="mt-1 text-xs text-[#a49fcf]"><Check className="inline w-3.5 h-3.5 text-[#5ff0e6]" /> <b className="text-[#5ff0e6]">{exact.short}</b> · {exact.place}</p>}
+      {open && value.trim().length >= 3 && !list.length && (
+        <p className="mt-1 text-xs text-[#8f89bf]">Not in our list — that's fine, just type your college's full name.</p>
+      )}
+    </div>
+  );
+};
 const MAX_FILE = 10 * 1024 * 1024;
 
 export const Shell: React.FC<{ children: React.ReactNode; user?: any }> = ({ children, user }) => (
@@ -128,18 +211,21 @@ const MemberFields: React.FC<{ m: MemberForm; i: number; locked?: boolean; onCha
         </div>
         <div>
           <label className={label} htmlFor={id('phone')}>Mobile number</label>
-          <input id={id('phone')} className={field} inputMode="numeric" placeholder="10 digits" value={m.phone} onChange={set('phone')} autoComplete={i === 0 ? 'tel-national' : 'off'} />
+          <input id={id('phone')} className={field} type="tel" inputMode="numeric" maxLength={14} placeholder="10 digits" value={m.phone} onChange={set('phone')} autoComplete={i === 0 ? 'tel-national' : 'off'} />
           {msg('phone')}
         </div>
-        <div>
+        <div className="sm:col-span-2">
           <label className={label} htmlFor={id('college')}>College</label>
-          <input id={id('college')} className={field} value={m.college} onChange={set('college')} placeholder="e.g. SNIST" />
+          <CollegeInput id={id('college')} value={m.college} onChange={(v) => onChange({ ...m, college: v })} />
           {msg('college')}
         </div>
         <div>
-          <label className={label} htmlFor={id('branch')}>Branch</label>
-          <input id={id('branch')} className={field} value={m.branch} onChange={set('branch')} placeholder="e.g. CSE-DS" />
-          {msg('branch')}
+          <label className={label} htmlFor={id('branch')}>Branch {opt}</label>
+          <input id={id('branch')} className={field} value={m.branch} onChange={set('branch')} placeholder="e.g. CSE-DS" maxLength={60} />
+        </div>
+        <div>
+          <label className={label} htmlFor={id('roll')}>College roll number {opt}</label>
+          <input id={id('roll')} className={field} value={m.roll} onChange={set('roll')} placeholder="e.g. 23311A6701" maxLength={30} autoComplete="off" autoCapitalize="characters" />
         </div>
         <div>
           <label className={label} htmlFor={id('year')}>Year of study</label>
@@ -162,7 +248,6 @@ function check(d: Draft, s: any) {
     if (!EMAIL_RE.test(m.email.trim())) e[`${i}.email`] = 'Enter a valid email.';
     if (!/^(\+?91)?[6-9]\d{9}$/.test(m.phone.replace(/[\s-]/g, ''))) e[`${i}.phone`] = 'Enter a 10-digit mobile number.';
     if (m.college.trim().length < 2) e[`${i}.college`] = 'Enter the college.';
-    if (!m.branch.trim()) e[`${i}.branch`] = 'Enter the branch.';
     if (!m.year) e[`${i}.year`] = 'Choose the year.';
   });
   const emails = d.members.map((m) => m.email.trim().toLowerCase());
@@ -220,13 +305,30 @@ const DetailsForm: React.FC<{ s: any; user: any; initial: Partial<Draft> | null;
               {errors.team_name && <p className="mt-1 text-xs text-rose-300">{errors.team_name}</p>}
             </div>
           )}
-          <div>
-            <label className={label} htmlFor="problem">Problem statement <span className="text-[#8f89bf]">(optional)</span></label>
+          <div className={s.teamMode === 'team' ? '' : 'sm:col-span-2'}>
+            <label className={label} htmlFor="problem">Problem statement {opt}</label>
             <select id="problem" className={field} value={d.problem} onChange={(e) => setD({ ...d, problem: e.target.value })}>
               <option value="">Decide later</option>
-              {HACKATHON.problemStatements.map((p) => <option key={p.id} value={p.id}>{p.id} · {p.title}</option>)}
+              {HACKATHON.tracks.map((t) => (
+                <optgroup key={t.title} label={t.title}>
+                  {HACKATHON.problemStatements.filter((p) => p.track === t.title).map((p) => <option key={p.id} value={p.id}>{p.id} · {p.title}</option>)}
+                </optgroup>
+              ))}
             </select>
           </div>
+          {(() => {
+            const p = HACKATHON.problemStatements.find((x) => x.id === d.problem);
+            return p ? (
+              <p className="sm:col-span-2 -mt-1 text-xs leading-relaxed text-[#a49fcf]">
+                <b className="text-[#5ff0e6]">{p.id}</b> · {p.track} · {p.core}{' '}
+                <Link to="/hackathon#problems" className="text-[#5ff0e6] hover:underline whitespace-nowrap">See all problems</Link>
+              </p>
+            ) : (
+              <p className="sm:col-span-2 -mt-1 text-xs text-[#8f89bf]">
+                Browse the full briefs on the <Link to="/hackathon#problems" className="text-[#5ff0e6] hover:underline">problem statements page</Link>.
+              </p>
+            );
+          })()}
         </div>
       </div>
 
@@ -274,17 +376,20 @@ const Review: React.FC<{ d: Draft; s: any; onBack: () => void; onSubmitted: () =
         <p className="mt-1 text-sm text-[#bdb8e0]">After you submit, changes go through the organisers.</p>
         <dl className="mt-5 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
           {s.teamMode === 'team' && <><dt className="text-[#8f89bf]">Team</dt><dd className="font-semibold">{d.team_name}</dd></>}
-          <dt className="text-[#8f89bf]">Problem</dt><dd>{d.problem || 'Decide later'}</dd>
+          <dt className="text-[#8f89bf]">Problem</dt><dd>{d.problem ? `${d.problem} · ${HACKATHON.problemStatements.find((p) => p.id === d.problem)?.title || ''}` : 'Decide later'}</dd>
           <dt className="text-[#8f89bf]">Fee</dt><dd className="font-bold">{inr(fee)}</dd>
         </dl>
-        <div className="mt-5 overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="text-left text-[#8f89bf]"><th className="py-2 pr-3 font-normal">Name</th><th className="pr-3 font-normal">Email</th><th className="pr-3 font-normal">Phone</th><th className="pr-3 font-normal">College</th><th className="font-normal">Branch · Year</th></tr></thead>
-            <tbody>{d.members.map((m, i) => (
-              <tr key={i} className="border-t border-white/10"><td className="py-2 pr-3">{m.name}{i === 0 && <span className="ml-1.5 text-[10px] text-[#5ff0e6]">LEADER</span>}</td><td className="pr-3 break-all">{m.email}</td><td className="pr-3">{m.phone}</td><td className="pr-3">{m.college}</td><td>{m.branch} · {m.year}</td></tr>
-            ))}</tbody>
-          </table>
-        </div>
+        <ul className="mt-5 grid sm:grid-cols-2 gap-3">
+          {d.members.map((m, i) => (
+            <li key={i} className="border-2 border-[#2b2160] p-3.5 text-sm space-y-1 min-w-0">
+              <p className="font-semibold text-white">{m.name}{i === 0 && <span className="ml-1.5 text-[10px] text-[#5ff0e6]">LEADER</span>}</p>
+              <p className="text-[#d6d1f5] break-all">{m.email}</p>
+              <p className="text-[#d6d1f5]">{m.phone}</p>
+              <p className="text-[#bdb8e0]">{m.college}</p>
+              <p className="text-[#bdb8e0]">{[m.branch, m.roll.toUpperCase(), m.year && `Year ${m.year}`].filter(Boolean).join(' · ')}</p>
+            </li>
+          ))}
+        </ul>
       </div>
       {err && <ErrorBox>{err}</ErrorBox>}
       <div className="grid sm:grid-cols-[auto_1fr] gap-3">

@@ -10,7 +10,7 @@ const can = (perms: string[], p: string) => perms.includes(p);
 /* ---------------- Profile ---------------- */
 const EditMember: React.FC<{ m: any; onSaved: () => void; onClose: () => void }> = ({ m, onSaved, onClose }) => {
   const toast = useToast();
-  const [f, setF] = useState({ name: m.name, email: m.email, phone: m.phone, college: m.college, branch: m.branch, year: String(m.year) });
+  const [f, setF] = useState({ name: m.name, email: m.email, phone: m.phone, college: m.college, branch: m.branch, roll_no: m.roll_no || '', year: String(m.year) });
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   return (
@@ -24,6 +24,7 @@ const EditMember: React.FC<{ m: any; onSaved: () => void; onClose: () => void }>
       <Field label="Phone"><input className={input} value={f.phone} onChange={set('phone')} /></Field>
       <Field label="College"><input className={input} value={f.college} onChange={set('college')} /></Field>
       <Field label="Branch"><input className={input} value={f.branch} onChange={set('branch')} /></Field>
+      <Field label="Roll number"><input className={input} value={f.roll_no} onChange={set('roll_no')} /></Field>
       <Field label="Year"><input className={input} value={f.year} onChange={set('year')} inputMode="numeric" /></Field>
       <div className="sm:col-span-2 flex justify-end gap-2"><Btn type="button" variant="subtle" onClick={onClose}>Cancel</Btn><Btn variant="primary" busy={busy}>Save</Btn></div>
     </form>
@@ -76,7 +77,7 @@ export const Profile: React.FC<{ id: string; perms: string[]; onChanged?: () => 
                 <tr key={m.id}>
                   <td className="py-2 pr-3 text-white">{m.name}{m.position === 0 && <Badge tone="cyan" className="ml-1.5">Leader</Badge>}</td>
                   <td className="pr-3 text-xs text-slate-300"><div className="break-all">{m.email}</div><div>{m.phone}</div></td>
-                  <td className="pr-3 text-xs text-slate-300">{m.college} · {m.branch} · Y{m.year}</td>
+                  <td className="pr-3 text-xs text-slate-300">{[m.college, m.branch, m.roll_no, `Y${m.year}`].filter(Boolean).join(' · ')}</td>
                   <td className="pr-3">{m.pass_status ? <Badge tone={m.pass_status === 'active' ? 'emerald' : 'rose'}>{m.pass_status}</Badge> : <span className="text-xs text-slate-500">—</span>}{m.revoked_reason && <div className="text-[11px] text-rose-300">{m.revoked_reason}</div>}</td>
                   <td className="pr-3 text-xs">{m.checked_in_at ? <span className="text-emerald-300">In · {when(m.checked_in_at)}<br /><span className="text-slate-500">{m.gate} · {m.by_email}</span></span> : <span className="text-slate-500">Not arrived</span>}</td>
                   <td className="whitespace-nowrap py-2 text-right">
@@ -183,9 +184,9 @@ export const Participants: React.FC<{ demo: string; perms: string[]; preset?: Re
 
   const exportSelected = () => {
     const pick = rows.filter((r) => sel.has(r.member_id));
-    const head = ['Registration ID', 'Name', 'Email', 'Phone', 'College', 'Branch', 'Year', 'Team', 'Payment', 'Pass', 'Checked in'];
+    const head = ['Registration ID', 'Name', 'Email', 'Phone', 'College', 'Branch', 'Roll number', 'Year', 'Team', 'Payment', 'Pass', 'Checked in'];
     const esc = (v: unknown) => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = `'${s}`; return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-    const csv = '﻿' + [head, ...pick.map((r) => [r.ref, r.name, r.email, r.phone, r.college, r.branch, r.year, r.team_name, r.payment_status, r.pass_status, r.checked_in_at || ''])].map((l) => l.map(esc).join(',')).join('\r\n');
+    const csv = '﻿' + [head, ...pick.map((r) => [r.ref, r.name, r.email, r.phone, r.college, r.branch, r.roll_no, r.year, r.team_name, r.payment_status, r.pass_status, r.checked_in_at || ''])].map((l) => l.map(esc).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     const a = document.createElement('a'); a.href = url; a.download = 'selected-participants.csv'; a.click(); URL.revokeObjectURL(url);
   };
@@ -240,7 +241,7 @@ export const Participants: React.FC<{ demo: string; perms: string[]; preset?: Re
                   <td className="whitespace-nowrap px-3 py-2 font-mono text-xs text-slate-300">{r.ref}</td>
                   <td className="px-3"><div className="flex items-center gap-2">{r.picture ? <img src={r.picture} alt="" referrerPolicy="no-referrer" className="h-6 w-6 rounded-full" /> : <span className="h-6 w-6 rounded-full bg-white/10" />}<span className="whitespace-nowrap text-slate-100">{r.name}</span>{r.position === 0 && <Badge tone="cyan">Lead</Badge>}</div></td>
                   <td className="px-3 text-xs text-slate-400"><div>{r.email}</div><div>{r.phone}</div></td>
-                  <td className="px-3 text-xs text-slate-300">{r.college}<div className="text-slate-500">{r.branch} · Y{r.year}</div></td>
+                  <td className="px-3 text-xs text-slate-300">{r.college}<div className="text-slate-500">{[r.branch, r.roll_no, `Y${r.year}`].filter(Boolean).join(' · ')}</div></td>
                   <td className="px-3 text-xs text-slate-300">{r.team_name}<div className="text-slate-500">{r.leader}</div></td>
                   <td className="whitespace-nowrap px-3 text-xs text-slate-400">{when(r.submitted_at)}</td>
                   <td className="px-3"><PayBadge s={r.payment_status} /></td>

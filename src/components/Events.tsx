@@ -118,7 +118,7 @@ export const Events: React.FC = () => {
       const { data, error } = await supabase
         .from('events')
         .select('*')
-        .order('order_index', { ascending: true, nullsFirst: false })
+        .order('order_index', { ascending: false, nullsFirst: false })
         .order('created_at', { ascending: false });
 
       if (error) {

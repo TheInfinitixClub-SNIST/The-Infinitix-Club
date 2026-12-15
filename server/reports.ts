@@ -7,7 +7,7 @@ const d = (v: string | Date | null) => (v ? new Date(v).toISOString().replace('T
 async function memberRows(isDemo: boolean) {
   return q(
     `select r.ref, r.team_name, r.status, r.payment_status, r.created_at, r.submitted_at, r.fee_expected,
-            m.position, m.name, m.email, m.phone, m.college, m.branch, m.year,
+            m.position, m.name, m.email, m.phone, m.college, m.branch, m.roll_no, m.year,
             p.utr, p.verified_amount, p.claimed_amount, p.decided_at, p.decided_by,
             ps.status as pass_status, ci.created_at as checked_in_at, ci.gate
        from hk_registrations r
@@ -25,13 +25,13 @@ async function memberRows(isDemo: boolean) {
 export async function buildReports(isDemo: boolean): Promise<Record<string, Rows>> {
   const members = await memberRows(isDemo);
   const all: Rows = [[
-    'Registration ID', 'Participant', 'Role', 'Email', 'Phone', 'College', 'Branch', 'Year', 'Team', 'Registered',
+    'Registration ID', 'Participant', 'Role', 'Email', 'Phone', 'College', 'Branch', 'Roll number', 'Year', 'Team', 'Registered',
     'Registration status', 'Amount (Rs.)', 'Transaction ID', 'Payment status', 'Approved on', 'Approved by',
     'Entry pass', 'Attendance', 'Checked in at',
   ]];
   for (const m of members) {
     all.push([
-      m.ref, m.name, m.position === 0 ? 'Leader' : 'Member', m.email, m.phone, m.college, m.branch, m.year, m.team_name || '',
+      m.ref, m.name, m.position === 0 ? 'Leader' : 'Member', m.email, m.phone, m.college, m.branch, m.roll_no, m.year, m.team_name || '',
       d(m.submitted_at || m.created_at), m.status, m.verified_amount ?? m.fee_expected ?? '', m.utr || '',
       PAYMENT_STATUS_LABEL[m.payment_status] || m.payment_status, d(m.decided_at), m.payment_status === 'approved' ? m.decided_by || '' : '',
       m.pass_status || 'none', m.checked_in_at ? 'Checked in' : 'Not arrived', d(m.checked_in_at),

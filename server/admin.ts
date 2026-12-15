@@ -60,8 +60,10 @@ export function adminRoutes(): Router {
          from generate_series((now() at time zone 'Asia/Kolkata')::date - 20, (now() at time zone 'Asia/Kolkata')::date, '1 day') d`, [demo]);
     const colleges = await q(
       // "SNIST", "Snist" and "S.N.I.S.T" are one college: group on letters/digits only, show the most common spelling.
+      // Group spellings together: "Snist", "SNIST" and the autocomplete's "Sreenidhi … (SNIST)" all key on "snist".
       `select mode() within group (order by m.college) as college, count(*) n from hk_members m join hk_registrations r on r.id = m.registration_id
-        where r.is_demo = $1 and r.status not in ('draft','cancelled') group by lower(regexp_replace(m.college, '[^a-zA-Z0-9]', '', 'g')) order by 2 desc limit 8`, [demo]);
+        where r.is_demo = $1 and r.status not in ('draft','cancelled')
+        group by lower(regexp_replace(coalesce(substring(m.college from '\(([^()]+)\)\s*$'), m.college), '[^a-zA-Z0-9]', '', 'g')) order by 2 desc limit 8`, [demo]);
     const hourly = await q(
       `select to_char(date_trunc('hour', ci.created_at at time zone 'Asia/Kolkata'), 'DD Mon HH24:00') as hour, count(*) n
          from hk_checkins ci join hk_passes ps on ps.id = ci.pass_id join hk_registrations r on r.id = ps.registration_id
@@ -152,7 +154,7 @@ export function adminRoutes(): Router {
     const total = Number((await q1(`select count(*) n ${base}`, args))!.n);
     const rows = await q(
       `select m.id as member_id, r.id as registration_id, r.ref, m.name, m.position, case when m.position = 0 then u.picture end as picture,
-              m.email, m.phone, m.college, m.branch, m.year, r.team_name, l.name as leader, r.submitted_at, r.status,
+              m.email, m.phone, m.college, m.branch, m.roll_no, m.year, r.team_name, l.name as leader, r.submitted_at, r.status,
               r.payment_status, coalesce(je.status, 'none') as email_status, coalesce(ps.status, 'none') as pass_status, ps.id as pass_id,
               ci.created_at as checked_in_at
        ${base} order by ${sort} ${dir} nulls last, r.ref, m.position limit ${size} offset ${pageOf(req.query.page, size)}`,
@@ -203,13 +205,14 @@ export function adminRoutes(): Router {
       phone: b.phone !== undefined ? text(b.phone, 20).replace(/\D/g, '').slice(-10) : m.phone,
       college: b.college !== undefined ? text(b.college, 120) : m.college,
       branch: b.branch !== undefined ? text(b.branch, 60) : m.branch,
+      roll_no: b.roll_no !== undefined ? text(b.roll_no, 30).toUpperCase() : m.roll_no,
       year: b.year !== undefined ? Number(b.year) : m.year,
       // The leader's email is their Google identity and can't be edited here.
       email: m.position > 0 && b.email !== undefined ? text(b.email, 120).toLowerCase() : m.email,
     };
-    if (next.name.length < 2 || !/^\d{10}$/.test(next.phone) || next.college.length < 2 || !next.branch || !(next.year >= 1 && next.year <= 6)) throw bad('Check the edited fields.');
+    if (next.name.length < 2 || !/^\d{10}$/.test(next.phone) || next.college.length < 2 || !(next.year >= 1 && next.year <= 6)) throw bad('Check the edited fields.');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(next.email)) throw bad('Invalid email.');
-    await pool.query(`update hk_members set name=$2, phone=$3, college=$4, branch=$5, year=$6, email=$7 where id = $1`, [m.id, next.name, next.phone, next.college, next.branch, next.year, next.email]);
+    await pool.query(`update hk_members set name=$2, phone=$3, college=$4, branch=$5, year=$6, email=$7, roll_no=$8 where id = $1`, [m.id, next.name, next.phone, next.college, next.branch, next.year, next.email, next.roll_no]);
     const changed = Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== m[k]).map(([k, v]) => [k, { from: m[k], to: v }]));
     await audit(req.user!.email, 'member.edit', m.registration_id, { memberId: m.id, changed });
     res.json({ ok: true });
