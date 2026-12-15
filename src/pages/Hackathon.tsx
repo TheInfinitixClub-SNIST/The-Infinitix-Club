@@ -551,8 +551,8 @@ export const Hackathon: React.FC = () => {
               {H.name}
               {/* one line from sm up; phones are too narrow, so '27 wraps there */}
               <br className="sm:hidden" />
-              <span className="hidden sm:inline"> </span>
-              <span className="text-[#b57bff]">'{String(H.edition).slice(2)}</span>
+              {/* a margin, not a space: the pixel font draws a space as a full-width cell, leaving a big gap */}
+              <span className="text-[#b57bff] sm:ml-[0.2em]">'{String(H.edition).slice(2)}</span>
             </motion.h1>
             <motion.p variants={item} className={`mt-6 text-base sm:text-lg leading-relaxed max-w-xl ${C.muted}`}>
               {H.tagline}
