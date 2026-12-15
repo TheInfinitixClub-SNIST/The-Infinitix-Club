@@ -12,7 +12,6 @@ import {
   CheckCircle2,
   Brain,
   HeartPulse,
-  Cloud,
   Cpu,
   ShieldCheck,
   Mail,
@@ -26,8 +25,18 @@ import {
   MessageSquare,
   Handshake,
   ScrollText,
+  Database,
+  Search,
+  X,
 } from 'lucide-react';
 import { HeroScene, PixelTree, PixelCloud, PixelSunset, PixelBush, Signpost, InfinitixBadge } from '../components/PixelArt.tsx';
+import PROBLEMS from '../data/problems.json';
+
+/** One official problem statement (src/data/problems.json, parsed from the HACK-INFI 2027 dossier PDF). CSDP entries carry only title + core. */
+export type Problem = {
+  id: string; track: string; title: string; core: string;
+  example?: string; problem?: string; build?: string[]; scope?: string; data?: string; judging?: string; green?: string; red?: string;
+};
 
 /* ============================================================================
    HACKATHON CONFIG — edit everything here. No database required.
@@ -61,14 +70,14 @@ export const HACKATHON = {
     { icon: Clock, value: '24', unit: 'hrs', label: 'Non-stop build time' },
     { icon: Trophy, value: '₹1.5L', unit: '', label: 'Total prize pool' },
     { icon: Users, value: '100+', unit: '', label: 'Competing teams' },
-    { icon: Layers, value: '6', unit: '', label: 'Problem tracks' },
+    { icon: Layers, value: '60', unit: '', label: 'Problems · 6 tracks' },
   ],
   tracks: [
     {
-      icon: Cloud,
-      title: 'Cloud Computing & Innovation',
+      icon: Database,
+      title: 'Data Analysis & Management',
       blurb:
-        'Serverless, containers, and cloud-native builds — scalable systems that deploy and survive real traffic.',
+        'Entity resolution, data quality, privacy-safe sharing and lineage — messy Indian data made trustworthy.',
       accent: 'cyan' as const,
     },
     {
@@ -103,25 +112,12 @@ export const HACKATHON = {
       icon: Rocket,
       title: 'Open Innovation',
       blurb:
-        'A wildcard track — bring the problem that keeps you up at night and solve it in 24 hours.',
+        'Courts, UPI disputes, accessibility, MSMEs, gig work and more — open-domain problems with real stakes.',
       accent: 'purple' as const,
     },
   ],
-  // Problem Statements. `track` must match a track title above. `level` is one
-  // of 'beginner' | 'intermediate' | 'advanced'.
-  problemStatements: [
-    { id: 'CLD-01', track: 'Cloud Computing & Innovation', title: 'Auto-Scaling Cost Optimizer', level: 'advanced' as const, desc: 'A service that right-sizes cloud workloads in real time and cuts idle spend without hurting performance.' },
-    { id: 'CLD-02', track: 'Cloud Computing & Innovation', title: 'One-Click Deploy Platform', level: 'intermediate' as const, desc: 'A mini Heroku: push a repo, get a live URL with logs, autoscaling, and one-click rollbacks.' },
-    { id: 'GAI-01', track: 'Generative AI & AI Agents', title: 'Autonomous Research Assistant', level: 'advanced' as const, desc: 'A multi-agent system that plans, searches the web, and returns a cited literature review from a single prompt — with sources it can defend.' },
-    { id: 'GAI-02', track: 'Generative AI & AI Agents', title: 'Tool-Using Campus Agent', level: 'intermediate' as const, desc: 'An assistant that answers student queries by actually calling campus APIs — timetables, results, library — not just RAG over static docs.' },
-    { id: 'HMT-01', track: 'HealthTech & MedTech', title: 'Triage Copilot for Rural Clinics', level: 'advanced' as const, desc: 'Rank incoming patients by urgency from symptoms and vitals, with explainable output that works offline on low-end hardware.' },
-    { id: 'HMT-02', track: 'HealthTech & MedTech', title: 'Plain-Language Report Reader', level: 'intermediate' as const, desc: 'Turn messy lab reports and prescriptions into a summary a patient can actually understand, flagging anything out of range.' },
-    { id: 'SCT-01', track: 'Smart Cities & IoT', title: 'Live Energy & Crowd Map', level: 'intermediate' as const, desc: 'Fuse IoT sensor feeds into a real-time map of energy use and crowd density across campus, with short-term forecasts.' },
-    { id: 'SCT-02', track: 'Smart Cities & IoT', title: 'Smart Waste & Water Monitor', level: 'beginner' as const, desc: 'Low-cost sensors plus a dashboard that flag overflowing bins or water leaks before they become problems.' },
-    { id: 'SEC-01', track: 'Cybersecurity & Data Privacy', title: 'Phishing & Takeover Detector', level: 'advanced' as const, desc: 'Catch phishing and account-takeover attempts in real time, with explainable alerts a human can act on.' },
-    { id: 'SEC-02', track: 'Cybersecurity & Data Privacy', title: 'Privacy-First Data Vault', level: 'intermediate' as const, desc: 'Store and share student data with consent controls, encryption, and a clear, tamper-evident audit trail.' },
-    { id: 'OPN-01', track: 'Open Innovation', title: 'Your Wildcard Build', level: 'beginner' as const, desc: 'Bring any problem you care about. Pitch it, scope it to 24 hours, and build it. Mentors help you shape it on Day 1.' },
-  ],
+  // The 60 official problem statements (IDs DAM/GAI/HMT/SCI/CSDP/OPI-01..10).
+  problemStatements: PROBLEMS as Problem[],
   schedule: [
     { day: 'Day 1', time: '09:00', title: 'Opening Ceremony & Keynote', detail: 'Problem statements revealed, rules walkthrough, and mentor introductions.' },
     { day: 'Day 1', time: '09:30', title: 'Hacking Begins', detail: 'Teams lock a track and start building. Mentors circulate.' },
@@ -150,7 +146,7 @@ export const HACKATHON = {
     { q: 'Do I need a team before registering?', a: 'Teams are 2 to 3 people. If you do not have a full team yet, register and we will help with team-matching at the start.' },
     { q: 'Is there a registration fee?', a: 'Yes — ₹199 per person (so ₹398 for a 2-member team, ₹597 for 3), paid once. During registration you scan our UPI / PhonePe QR, pay the total shown, and upload the payment screenshot. We verify it and email your team a confirmation.' },
     { q: 'What should I bring?', a: 'Your laptop, charger, student ID, and any hardware your idea needs. Food, Wi-Fi, and workspace are provided.' },
-    { q: 'Do I need prior AI experience?', a: 'Not at all. We have a beginner-friendly track and mentors on the floor the entire time. Many winners started as first-timers.' },
+    { q: 'Do I need prior AI experience?', a: 'Not at all. Pick any problem statement that fits your team — mentors are on the floor the entire time. Many winners started as first-timers.' },
     { q: 'Will there be food and rest areas?', a: 'Yes — meals, snacks, caffeine, and a quiet rest zone are available across the full 24 hours.' },
   ],
   sponsors: [
@@ -263,17 +259,88 @@ const RegisterButton: React.FC<{ ps?: string | null; children: React.ReactNode; 
 /* ---------------------------------------------------------------------------
    Problem statements — browse by track and SELECT one to register against.
    --------------------------------------------------------------------------- */
-const DIFF: Record<string, { label: string; color: string }> = {
-  beginner: { label: 'Beginner', color: '#7ee081' },
-  intermediate: { label: 'Intermediate', color: '#ffcb47' },
-  advanced: { label: 'Advanced', color: '#ff7a8a' },
+const trackColor = (track: string) => TRACK_COLORS[Math.max(0, HACKATHON.tracks.findIndex((t) => t.title === track)) % TRACK_COLORS.length];
+
+/** Full brief in a native <dialog>: full-screen sheet on phones, centred panel on desktop. Esc / backdrop / X close it. */
+const ProblemBrief: React.FC<{ ps: Problem | null; selected: boolean; onClose: () => void; onSelect: () => void }> = ({ ps, selected, onClose, onSelect }) => {
+  const ref = React.useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (ps && !d.open) d.showModal();
+    if (!ps && d.open) d.close();
+  }, [ps]);
+  const color = ps ? trackColor(ps.track) : C.cyan;
+  const Block: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+    <section className="mt-5">
+      <h4 className="hk-px text-xs uppercase tracking-wider text-[#b57bff] mb-1.5">{title}</h4>
+      <div className="text-[15px] leading-relaxed text-[#d6d1f5]">{children}</div>
+    </section>
+  );
+  return (
+    <dialog
+      ref={ref}
+      onClose={onClose}
+      onClick={(e) => { if (e.target === ref.current) onClose(); }}
+      aria-labelledby="ps-brief-title"
+      className="hk m-0 sm:m-auto p-0 w-full max-w-none sm:max-w-2xl h-[100dvh] max-h-[100dvh] sm:h-auto sm:max-h-[88vh] bg-[#0f0c29] text-white border-0 sm:border-2 sm:border-[#3d2f85] backdrop:bg-black/70"
+    >
+      {ps && (
+        <div className="flex flex-col h-full sm:max-h-[88vh]">
+          <header className="flex items-start gap-3 px-4 sm:px-6 pt-4 pb-3 border-b-2 border-[#2b2160] bg-[#0f0c29]">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="hk-title text-[11px]" style={{ color }}>{ps.id}</span>
+                <span className="text-xs text-[#a49fcf]">{ps.track}</span>
+              </div>
+              <h3 id="ps-brief-title" className="mt-1.5 text-lg sm:text-xl font-semibold leading-snug">{ps.title}</h3>
+            </div>
+            <button onClick={onClose} aria-label="Close" className="shrink-0 -mr-1 p-2 text-[#bdb8e0] hover:text-white"><X className="w-5 h-5" /></button>
+          </header>
+          <div className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 pb-6">
+            <Block title="Technical core">{ps.core}</Block>
+            {ps.example ? (
+              <>
+                <Block title="Real-world example">{ps.example}</Block>
+                <Block title="Problem">{ps.problem}</Block>
+                <Block title="What to build">
+                  <ol className="list-decimal pl-5 space-y-1.5">{ps.build?.map((b) => <li key={b}>{b}</li>)}</ol>
+                </Block>
+                <Block title="24-hour scope">{ps.scope}</Block>
+                <Block title="Data">{ps.data}</Block>
+                <Block title="How judges test it">{ps.judging}</Block>
+                <div className="mt-5 grid sm:grid-cols-2 gap-3">
+                  <div className="border-2 border-[#2f7a52] bg-[#0e2a1c] p-3 text-sm leading-relaxed"><b className="text-[#7ee081]">Green flag · </b>{ps.green}</div>
+                  <div className="border-2 border-[#7a2f45] bg-[#2a0e18] p-3 text-sm leading-relaxed"><b className="text-[#ff7a8a]">Red flag · </b>{ps.red}</div>
+                </div>
+              </>
+            ) : (
+              <p className="mt-5 text-sm text-[#bdb8e0]">The full brief, reference architecture and starter/judge packs for this problem are in the Cybersecurity &amp; Data Privacy Hackathon Playbook, shared with registered teams.</p>
+            )}
+          </div>
+          <footer className="flex gap-3 px-4 sm:px-6 py-3 border-t-2 border-[#2b2160] bg-[#0f0c29] pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <button onClick={onSelect} aria-pressed={selected} className={`flex-1 inline-flex items-center justify-center gap-2 py-3 text-sm font-semibold ${selected ? 'px-btn' : 'px-ghost'}`}>
+              {selected ? <><CheckCircle2 className="w-4 h-4" /> Selected</> : 'Select this problem'}
+            </button>
+            <Link to={`/register?ps=${encodeURIComponent(ps.id)}`} className="px-btn flex-1 inline-flex items-center justify-center gap-1.5 py-3 text-sm font-semibold">
+              Register <ArrowUpRight className="w-4 h-4" />
+            </Link>
+          </footer>
+        </div>
+      )}
+    </dialog>
+  );
 };
 
 const ProblemStatements: React.FC<{ selected: string | null; onSelect: (id: string | null) => void }> = ({ selected, onSelect }) => {
+  const all = HACKATHON.problemStatements;
   const trackNames = ['All', ...HACKATHON.tracks.map((t) => t.title)];
   const [filter, setFilter] = useState('All');
-  const list = filter === 'All' ? HACKATHON.problemStatements : HACKATHON.problemStatements.filter((p) => p.track === filter);
-  const selectedPs = HACKATHON.problemStatements.find((p) => p.id === selected) || null;
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState<Problem | null>(null);
+  const q = query.trim().toLowerCase();
+  const list = all.filter((p) => (filter === 'All' || p.track === filter) && (!q || `${p.id} ${p.title} ${p.core} ${p.problem || ''}`.toLowerCase().includes(q)));
+  const selectedPs = all.find((p) => p.id === selected) || null;
 
   return (
     <section id="problems" className="mt-24 sm:mt-28 scroll-mt-28">
@@ -281,19 +348,19 @@ const ProblemStatements: React.FC<{ selected: string | null; onSelect: (id: stri
         icon={ListChecks}
         lead="Problem"
         accent="Statements"
-        sub="Pick the problem you want to solve, then register against it. You can change your mind any time before the deadline."
+        sub={`${all.length} official problems across ${HACKATHON.tracks.length} tracks. Open one for the full brief, pick it, and register against its ID.`}
       />
 
-      <div className="flex gap-4 overflow-x-auto py-2 px-1 -mx-1 mb-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex gap-2.5 sm:gap-4 overflow-x-auto py-2 px-1 -mx-1 mb-4 snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {trackNames.map((name) => {
-          const count = name === 'All' ? HACKATHON.problemStatements.length : HACKATHON.problemStatements.filter((p) => p.track === name).length;
+          const count = name === 'All' ? all.length : all.filter((p) => p.track === name).length;
           const active = filter === name;
           return (
             <button
               key={name}
               onClick={() => setFilter(name)}
               aria-pressed={active}
-              className={`px shrink-0 py-1.5 px-3.5 text-sm whitespace-nowrap transition-colors ${active ? 'text-white' : `${C.muted} hover:text-white px-hover`}`}
+              className={`px snap-start shrink-0 py-2 px-3.5 text-sm whitespace-nowrap transition-colors ${active ? 'text-white' : `${C.muted} hover:text-white px-hover`}`}
               style={active ? { ...pc('#b57bff'), backgroundColor: '#3a2477' } : undefined}
             >
               {name}
@@ -303,62 +370,75 @@ const ProblemStatements: React.FC<{ selected: string | null; onSelect: (id: stri
         })}
       </div>
 
-      {selectedPs && (
-        <div className="px mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-5 py-3.5" style={{ ...pc('#2f9e98'), backgroundColor: '#0f2430' }}>
-          <div className="flex items-center gap-2.5 min-w-0">
+      <label className="relative block mb-6">
+        <span className="sr-only">Search problem statements</span>
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8f89bf]" />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search ID or keyword — UPI, flood…"
+          className="w-full bg-[#0c0a1f] border-2 border-[#3d2f85] pl-10 pr-3.5 py-3 text-base text-white placeholder:text-[#6f69a0] focus:outline-none focus:border-[#9b6cff]"
+        />
+      </label>
+
+      {list.length === 0 ? (
+        <p className={`px p-6 text-center text-sm ${C.muted}`}>No problem matches “{query}”. Try an ID like DAM-04 or a word like “hospital”.</p>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+          {list.map((ps) => {
+            const isSel = ps.id === selected;
+            const color = trackColor(ps.track);
+            return (
+              <article key={ps.id} className={`px flex flex-col p-4 sm:p-5 ${isSel ? '' : 'px-hover'}`} style={isSel ? pc('#5ff0e6') : undefined}>
+                <div className="flex items-center justify-between gap-2 mb-2.5">
+                  <span className="hk-title text-[11px]" style={{ color }}>{ps.id}</span>
+                  {isSel && <span className="inline-flex items-center gap-1 text-xs text-[#5ff0e6]"><CheckCircle2 className="w-3.5 h-3.5" /> Selected</span>}
+                </div>
+                <span className={`text-xs mb-1 ${C.muted}`}>{ps.track}</span>
+                <h3 className="text-base sm:text-lg font-semibold text-white leading-snug mb-2">{ps.title}</h3>
+                <p className="text-xs text-[#a49fcf] mb-2">{ps.core}</p>
+                {ps.problem && <p className={`text-sm leading-relaxed line-clamp-3 ${C.muted}`}>{ps.problem}</p>}
+                <div className="mt-auto pt-4 grid grid-cols-2 gap-2.5">
+                  <button onClick={() => setOpen(ps)} className="px-ghost inline-flex items-center justify-center py-2.5 text-sm font-semibold">
+                    Full brief
+                  </button>
+                  <button
+                    onClick={() => onSelect(isSel ? null : ps.id)}
+                    aria-pressed={isSel}
+                    className={`inline-flex items-center justify-center gap-1.5 py-2.5 text-sm font-semibold ${isSel ? 'px-btn' : 'px-ghost'}`}
+                  >
+                    {isSel ? <><CheckCircle2 className="w-4 h-4" /> Selected</> : 'Select'}
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Selection bar: pinned to the bottom of the screen so it stays reachable while scrolling 60 cards. */}
+      {selectedPs && !open && (
+        <div className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 pointer-events-none">
+          <div className="pointer-events-auto mx-auto max-w-3xl px flex items-center gap-3 px-3.5 py-2.5" style={{ ...pc('#2f9e98'), backgroundColor: '#0f2430' }}>
             <CheckCircle2 className="w-4 h-4 text-[#5ff0e6] shrink-0" />
-            <span className="text-sm text-[#ece8ff] truncate">
-              Selected <span className="font-semibold text-[#5ff0e6]">{selectedPs.id}</span> · {selectedPs.title}
+            <span className="min-w-0 flex-1 text-sm text-[#ece8ff] truncate">
+              <span className="font-semibold text-[#5ff0e6]">{selectedPs.id}</span> · {selectedPs.title}
             </span>
-          </div>
-          <div className="flex items-center gap-3 shrink-0">
-            <Link to={`/register?ps=${encodeURIComponent(selectedPs.id)}`} className="px-btn inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold">
-              Register with this problem <ArrowUpRight className="w-3.5 h-3.5" />
+            <button onClick={() => onSelect(null)} aria-label="Clear selection" className={`shrink-0 p-1.5 ${C.muted} hover:text-white`}><X className="w-4 h-4" /></button>
+            <Link to={`/register?ps=${encodeURIComponent(selectedPs.id)}`} className="px-btn shrink-0 inline-flex items-center gap-1 px-3.5 py-2 text-sm font-semibold">
+              Register <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
-            <button onClick={() => onSelect(null)} className={`text-sm ${C.muted} hover:text-white px-2 py-2`}>
-              Clear
-            </button>
           </div>
         </div>
       )}
 
-      <motion.div key={filter} variants={container} initial="hidden" animate="visible" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {list.map((ps) => {
-          const isSel = ps.id === selected;
-          const diff = DIFF[ps.level];
-          return (
-            <motion.div
-              key={ps.id}
-              variants={item}
-              className={`px flex flex-col p-5 ${isSel ? '' : 'px-hover'}`}
-              style={isSel ? pc('#5ff0e6') : undefined}
-            >
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <span className="hk-title text-[10px] text-[#5ff0e6]">{ps.id}</span>
-                <span className="hk-px text-xs uppercase tracking-wider px-2 py-0.5" style={{ color: diff.color, backgroundColor: `${diff.color}1a` }}>
-                  {diff.label}
-                </span>
-              </div>
-              <span className={`text-xs mb-1 ${C.muted}`}>{ps.track}</span>
-              <h3 className="text-lg font-semibold text-white mb-2">{ps.title}</h3>
-              <p className={`text-sm leading-relaxed flex-1 ${C.muted}`}>{ps.desc}</p>
-              <button
-                onClick={() => onSelect(isSel ? null : ps.id)}
-                aria-pressed={isSel}
-                className={`mt-5 inline-flex items-center justify-center gap-2 w-full py-2 text-sm font-semibold ${isSel ? 'px-btn' : 'px-ghost'}`}
-              >
-                {isSel ? (
-                  <>
-                    <CheckCircle2 className="w-4 h-4" /> Selected
-                  </>
-                ) : (
-                  'Select this problem'
-                )}
-              </button>
-            </motion.div>
-          );
-        })}
-      </motion.div>
+      <ProblemBrief
+        ps={open}
+        selected={!!open && open.id === selected}
+        onClose={() => setOpen(null)}
+        onSelect={() => open && onSelect(open.id === selected ? null : open.id)}
+      />
     </section>
   );
 };
@@ -440,6 +520,8 @@ export const Hackathon: React.FC = () => {
 
   useEffect(() => {
     fetch('/api/public/settings').then((r) => (r.ok ? r.json() : null)).then(setLive).catch(() => {});
+    // The page is lazy-loaded, so the browser's own #anchor jump fires before the section exists.
+    if (window.location.hash) requestAnimationFrame(() => document.querySelector(window.location.hash)?.scrollIntoView());
   }, []);
   useEffect(() => {
     document.title = `${H.name} ${H.edition} — The Infinitix Club`;

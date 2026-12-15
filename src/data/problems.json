@@ -1,0 +1,962 @@
+[
+ {
+  "id": "DAM-01",
+  "track": "Data Analysis & Management",
+  "title": "Indian Address Entity Resolution Without Pincode Trust",
+  "core": "Graph Clustering & Phonetic Indexing",
+  "example": "Municipal water and last-mile delivery teams in cities like Hyderabad and Bengaluru maintain separate customer tables where the same house appears as \"H.No 4-21/B, Kondapur, Hyd\" in one database and \"Plot 4-21B, Serilingampally, 500084\" in another. Duplicate utility bills and misrouted parcels happen daily because pincodes overlap across wards or are entered wrongly.",
+  "problem": "Standard string matching fails on Indian addresses due to spelling variations (Laxmi vs Lakshmi), landmark-first ordering, and noisy pincodes. Commercial geocoders require paid APIs and fail when street names do not exist.",
+  "build": [
+   "Build an address parser that separates house/plot numbers, landmarks, colonies, and city tokens without relying on exact pincodes.",
+   "Implement locality-aware blocking and graph clustering using phonetic keys (Metaphone) and token overlap to group duplicate records.",
+   "Emit a canonical golden record per physical household with a merge confidence score and audit trail."
+  ],
+  "scope": "Process a 50,000-row noisy Indian address CSV into deduplicated clusters in under 30 seconds on a laptop, with a side-by-side merge inspection view.",
+  "data": "Organizers provide a public_starter_pack of 20,000 synthetic Indian addresses built from OpenStreetMap India locality names (with ground-truth cluster IDs) and a hidden_judge_pack of 10,000 unseen noisy addresses with swapped pincodes and Telugu/Hindi transliterations.",
+  "judging": "Pairwise Precision, Recall, and B-Cubed F1 score against hidden ground-truth clusters, plus wall-clock runtime on 10,000 records.",
+  "green": "Uses blocking so runtime scales sub-quadratically without comparing all N² pairs.",
+  "red": "Calls an LLM API row-by-row to compare address pairs."
+ },
+ {
+  "id": "DAM-02",
+  "track": "Data Analysis & Management",
+  "title": "Silent Schema Drift & Unit-Flip Detector for Mandi Feeds",
+  "core": "Statistical Distribution & Invariant Checking",
+  "example": "Agricultural analysts pulling daily commodity prices from state mandi portals regularly encounter silent data corruptions—such as a market suddenly reporting tomato prices per 20-kg crate instead of per quintal (100 kg), creating a false 80% price crash.",
+  "problem": "Basic schema validators only check column names and numeric types, missing semantic unit flips, swapped min/max columns, or stale repeated rows. Analysts waste hours manually cleaning broken time series.",
+  "build": [
+   "Profile historical commodity price and arrival distributions per market-crop pair to learn expected scale, variance, and column invariants (Min ≤ Modal ≤ Max).",
+   "Detect incoming batch anomalies including 10x/100x unit shifts, frozen feeds, and inverted columns, classifying each error type automatically.",
+   "Generate an auto-repaired quarantine table with inferred scale multipliers and a machine-readable quality report."
+  ],
+  "scope": "Ingest historical Agmarknet CSVs, learn baselines, and flag/repair injected corruptions in a streaming batch simulator.",
+  "data": "Public Agmarknet / data.gov.in daily mandi price CSVs (public_starter_pack: 2 years of clean historical data + 50 labeled corruption examples; hidden_judge_pack: 200 test batches with subtle unit flips, shifted decimals, and genuine seasonal price spikes).",
+  "judging": "F1 score on planted corruptions without falsely flagging genuine seasonal surges, plus accuracy of inferred unit-correction multipliers.",
+  "green": "Separates genuine seasonal volatility from deterministic unit scaling using ratio distributions.",
+  "red": "Hardcoded static thresholds like \"flag if price < 500\"."
+ },
+ {
+  "id": "DAM-03",
+  "track": "Data Analysis & Management",
+  "title": "Zero-Copy PII Masking Under Referential Join Integrity",
+  "core": "Keyed Format-Preserving Tokenization",
+  "example": "An Indian fintech startup needs to share production PostgreSQL tables (users, UPI transactions, support tickets) with an external analytics partner without exposing Aadhaar, PAN, phone numbers, or customer names.",
+  "problem": "Random masking breaks foreign-key joins across tables and ruins group-by counts, while unsalted SHA-256 hashing of 10-digit Indian mobile numbers is trivially reversed via rainbow tables in seconds.",
+  "build": [
+   "Build an export/proxy pipeline that discovers PII columns (phone, PAN, email, UPI ID) and applies keyed format-preserving tokenization (HMAC-SHA256 / FF1).",
+   "Preserve exact multi-table join integrity and cardinality distributions across normalized schemas while k-anonymizing rare quasi-identifiers (pincode + birth year).",
+   "Produce an automated utility-vs-privacy audit comparing SQL aggregate query results before and after anonymization."
+  ],
+  "scope": "Run against a 4-table synthetic fintech database, proving multi-table SQL joins return identical aggregate counts while brute-force reversal of 10-digit phone numbers fails.",
+  "data": "Organizers supply a 4-table SQLite/Postgres dump (public_starter_pack: 25,000 synthetic users, 100,000 UPI transactions; hidden_judge_pack: 10 complex multi-join SQL queries and a phone-number dictionary reversal attack script).",
+  "judging": "Zero leaked raw PII tokens, 100% preservation of join row counts on test queries, and resistance to known-domain brute-force attacks.",
+  "green": "Uses keyed cryptographic derivation with consistent salt per schema.",
+  "red": "Unsalted MD5/SHA-256 hashes or dropping foreign-key relationships."
+ },
+ {
+  "id": "DAM-04",
+  "track": "Data Analysis & Management",
+  "title": "Temporal Entity Stitching Across Split Hospital UHIDs",
+  "core": "Probabilistic Record Linkage",
+  "example": "Public district hospitals often issue a new Unique Health ID (UHID) when a patient arrives at the emergency ward without their old outpatient card, splitting chronic diabetes or tuberculosis histories across multiple IDs.",
+  "problem": "Doctors miss critical drug allergies and prior lab trends because records are fragmented under slightly different spellings, approximate ages (\"35y\" vs \"37y\" two years later), and shared family mobile numbers.",
+  "build": [
+   "Implement a Fellegi-Sunter probabilistic record-linkage engine incorporating temporal age progression, phonetic Indian name similarity, and shared-phone family disambiguation.",
+   "Build a temporal patient timeline resolver that flags impossible overlaps (simultaneous admissions at distant clinics) to prevent false merges.",
+   "Provide an interactive clerical-review queue for borderline pairs near the match threshold."
+  ],
+  "scope": "Stitch fragmented synthetic outpatient/inpatient logs into unified timelines and surface conflict flags for shared household mobile numbers.",
+  "data": "Organizers provide synthetic patient visit logs modeled on MIMIC-IV demographic schemas adapted to Indian names and phone sharing patterns (public_starter_pack: 15,000 visits; hidden_judge_pack: 5,000 visits with twin siblings and shared family phones).",
+  "judging": "False Merge Rate (critical safety metric—must stay below 1%) and Recall on fragmented chronic-care histories in the hidden pack.",
+  "green": "Explicitly models shared family mobile numbers so mother and child are not merged into one patient.",
+  "red": "Treating exact phone number match as automatic identity equality."
+ },
+ {
+  "id": "DAM-05",
+  "track": "Data Analysis & Management",
+  "title": "Automated Materialized-View Advisor Under Storage Caps",
+  "core": "SQL AST Parsing & Knapsack Optimization",
+  "example": "A mid-sized Indian e-commerce analytics team runs DuckDB/PostgreSQL on a single VM where slow dashboard queries scan 50 million order rows repeatedly, yet disk space is strictly capped.",
+  "problem": "Junior engineers either create no materialized views (causing 20-second query timeouts) or materialize every possible rollup until disk fills up and ingestion stalls.",
+  "build": [
+   "Parse a historical SQL query log (AST extraction) to identify recurring join graphs, filter predicates, and group-by rollups.",
+   "Estimate query speedup and storage footprint for candidate materialized views using database cost statistics.",
+   "Solve a 0/1 knapsack / integer linear program to choose the optimal subset of views that minimizes total workload latency within a user-defined MB storage budget, then auto-rewrite incoming queries to use them."
+  ],
+  "scope": "Demonstrate on a local DuckDB/PostgreSQL instance with a 5-million-row benchmark table, showing measured p95 query latency drop under a strict 50 MB view budget.",
+  "data": "TPC-H / synthetic Indian retail order dataset + 500-query workload log (public_starter_pack); hidden_judge_pack: 150 unseen analytical queries and a tighter 25 MB storage cap.",
+  "judging": "Measured wall-clock latency reduction on the hidden query workload while keeping total materialized storage strictly below the cap.",
+  "green": "Uses SQL AST parsing and real cost/size measurements rather than guessing.",
+  "red": "Hardcoding 3 specific `CREATE MATERIALIZED VIEW` statements tailored to the starter queries."
+ },
+ {
+  "id": "DAM-06",
+  "track": "Data Analysis & Management",
+  "title": "Monsoon Sensor Dropout Imputation Using Spatial Graphs",
+  "core": "Graph Signal Processing & Kriging",
+  "example": "During heavy monsoon storms in Mumbai or Chennai, 25–40% of automated rain gauges and river-level sensors drop offline due to power or cellular outages right when flood models need continuous inputs.",
+  "problem": "Standard linear or forward-fill time-series imputation misses sudden localized cloudbursts, causing hydrological runoff models to severely underestimate peak water levels.",
+  "build": [
+   "Construct a weighted spatial-topographical graph connecting gauge stations using distance, elevation difference, and prevailing wind/drainage direction.",
+   "Implement a spatio-temporal graph imputation algorithm (Graph Laplacian regularization or spatial kriging + Kalman filter) to reconstruct missing station readings in real time.",
+   "Quantify uncertainty bounds for every imputed value so downstream alerts know when confidence is low."
+  ],
+  "scope": "Replay multi-station monsoon rainfall time series with simulated burst dropouts and compare reconstruction error against linear/mean baselines.",
+  "data": "Public India Meteorological Department (IMD) / Open-Meteo historical hourly station rainfall + SRTM elevation coordinates (public_starter_pack: 40 stations, 60 days; hidden_judge_pack: 15 storm events with masked sensor blackouts).",
+  "judging": "RMSE and Peak-Burst Capture Error on masked stations during cloudburst hours compared against naive temporal interpolation.",
+  "green": "Leverages neighboring upstream/windward stations and terrain elevation rather than single-series smoothing.",
+  "red": "Using future timestamps (non-causal lookahead) during real-time streaming simulation."
+ },
+ {
+  "id": "DAM-07",
+  "track": "Data Analysis & Management",
+  "title": "Contradiction & Double-Count Auditor for CSR Grant PDFs",
+  "core": "Layout Table Extraction & Constraint Graphs",
+  "example": "State education and rural development departments receive hundreds of Corporate Social Responsibility (CSR) impact reports where narrative summaries claim \"12,000 beneficiaries reached,\" while district-wise annexure tables sum to 8,400 or count the same school twice across quarters.",
+  "problem": "Manual financial and impact auditing of multi-page PDF reports takes weeks, and basic OCR or LLM summaries blindly repeat conflicting numbers without checking arithmetic consistency.",
+  "build": [
+   "Extract structured tables and numeric claims from multi-page grant PDFs using layout-aware PDF parsing (pdfplumber/Camelot).",
+   "Build an arithmetic constraint graph verifying row/column sums, year-over-year carryforwards, and cross-table beneficiary overlaps.",
+   "Highlight exact page-level discrepancies with bounding boxes and a mathematical proof of each contradiction."
+  ],
+  "scope": "Audit a batch of 15 synthetic CSR grant PDFs (10–20 pages each), surfacing planted sum mismatches and duplicate district claims with page coordinates.",
+  "data": "Organizers provide 15 multi-page synthetic CSR PDF reports with JSON ground truth (public_starter_pack) and 10 unseen PDFs with subtle nested table mismatches and double-counted line items (hidden_judge_pack).",
+  "judging": "Precision and Recall on planted arithmetic contradictions and zero false alarms on valid rounded totals.",
+  "green": "Deterministic symbolic arithmetic verification over parsed table cells.",
+  "red": "Dumping raw PDF text into an LLM prompt without structured table extraction."
+ },
+ {
+  "id": "DAM-08",
+  "track": "Data Analysis & Management",
+  "title": "Cold-Start Kirana SKU Deduplication Across Regional Transliterations",
+  "core": "Multilingual Normalization & LSH Blocking",
+  "example": "B2B grocery wholesalers in India onboard thousands of small kirana stores whose bills list the same item as \"Toor Dal 1kg\", \"Arhar Dal 1000g\", \"Kandi Pappu 1 Kg\", and \"Thuvaram Paruppu\".",
+  "problem": "Without unified SKU catalogs, wholesalers cannot forecast demand or offer bulk discounts, and standard English fuzzy matching fails across regional crop names and unit formats.",
+  "build": [
+   "Build a multilingual commodity normalizer that extracts pack size/unit (g, kg, ml, L, pcs) and maps regional Indian grocery synonyms (Hindi, Telugu, Tamil, Marathi) into a canonical token space.",
+   "Use character n-gram TF-IDF + Locality-Sensitive Hashing (LSH) to cluster raw invoice line items into unified master SKUs without requiring prior labeled pairs.",
+   "Flag ambiguous unit mismatches (e.g., \"100g\" vs \"1kg\") so different pack sizes are never merged."
+  ],
+  "scope": "Cluster 25,000 messy kirana invoice line items into canonical SKUs and expose a search/merge verification view.",
+  "data": "Organizers provide 25,000 synthetic kirana invoice lines with regional transliterations + multilingual grocery lexicon (public_starter_pack) and 5,000 unseen invoice lines with noisy OCR typos (hidden_judge_pack).",
+  "judging": "Adjusted Rand Index (ARI) on hidden SKU clusters and strict zero-tolerance check on merging different pack weights.",
+  "green": "Separates numeric unit/quantity extraction from product-name similarity before clustering.",
+  "red": "Merging \"Surf Excel 500g\" and \"Surf Excel 1kg\" because text similarity is 90%."
+ },
+ {
+  "id": "DAM-09",
+  "track": "Data Analysis & Management",
+  "title": "Time-Travel Replay & Lineage Debugger for Streaming ETL",
+  "core": "Provenance DAGs & Delta Recomputation",
+  "example": "When a fintech or logistics streaming pipeline produces a wrong daily settlement number at 6:00 AM, engineers struggle to trace which late-arriving event or transformation bug corrupted which downstream rows.",
+  "problem": "Standard logging records aggregate metrics, not row-level transformation lineage, forcing teams to reprocess entire historical lakes from scratch to isolate a single bad event.",
+  "build": [
+   "Build a lightweight streaming ETL engine (Python/SQLite/DuckDB) that captures compact row-level provenance tags and event watermarks across multi-stage transformations.",
+   "Support deterministic point-in-time replay and \"what-if\" event surgical removal (recomputing only affected downstream aggregates when a bad event is retracted).",
+   "Visualize the backward lineage tree from any corrupted output metric back to exact raw input events."
+  ],
+  "scope": "Process a 100,000-event simulated payment stream through a 3-stage pipeline, inject a late/corrupt event, trace the affected output rows, and surgically recompute in under 2 seconds.",
+  "data": "Organizers provide a deterministic event generator script + 100,000-event log with out-of-order timestamps (public_starter_pack); judges inject 5 mutated events at hour 24 (hidden_judge_pack).",
+  "judging": "Exact equivalence between surgical incremental recomputation and full batch recomputation, plus backward-trace accuracy.",
+  "green": "Incremental delta recomputation touches only affected keys rather than re-running the whole dataset.",
+  "red": "Storing full database snapshots after every single event (exploding memory)."
+ },
+ {
+  "id": "DAM-10",
+  "track": "Data Analysis & Management",
+  "title": "Multi-Source Freight Rate Anomaly & Cartel Bid Screener",
+  "core": "Bipartite Graph & Cost-Normalized Variance",
+  "example": "Public procurement agencies tendering regional grain and fertilizer transport routes often face cover bidding—where 3–4 transporters submit coordinated bids spaced by exact percentages or rotate winners across districts.",
+  "problem": "Reviewing tender spreadsheets one route at a time hides cross-tender rotation patterns and fuel-cost-adjusted price inflation.",
+  "build": [
+   "Normalize freight bids by route distance (OpenStreetMap road distance), vehicle tonnage, and diesel price index to compute baseline cost per ton-km.",
+   "Build a bidder-tender bipartite graph to detect suspicious bid-spread clustering, alternating win-rotation rings, and shared metadata anomalies.",
+   "Rank tenders by statistical collusion risk with explainable visual evidence (spread histograms and bidder co-occurrence subgraphs)."
+  ],
+  "scope": "Analyze 2,000 historical/synthetic freight tenders across 40 routes and surface planted cover-bidding rings.",
+  "data": "Public e-procurement / FCI tender rate samples + OSM India distance matrix + synthetic tender dataset with planted collusion patterns (public_starter_pack and hidden_judge_pack).",
+  "judging": "Precision/Recall on planted bid-rotation rings while maintaining low false positives on competitive market clusters.",
+  "green": "Normalizes bids by road distance and fuel cost before applying statistical variance tests.",
+  "red": "Flagging every high bid without accounting for hilly/long-distance routes."
+ },
+ {
+  "id": "GAI-01",
+  "track": "Generative AI & AI Agents",
+  "title": "Deterministic Neuro-Symbolic Planner for Indian Railway Rerouting",
+  "core": "LLM Constraint Translation + CP-SAT Solver",
+  "example": "When a monsoon landslide blocks a double-line rail section near Kasara or Palakkad Ghat, section controllers must quickly reschedule 30+ express and freight trains while honoring single-line crossing loops, crew duty limits, and platform lengths.",
+  "problem": "Pure LLMs hallucinate train timings and violate physical track headway rules, while pure mathematical solvers require engineers to manually write rigid constraint code for every ad-hoc disruption notice.",
+  "build": [
+   "Build an LLM constraint parser that translates unstructured disruption bulletins (\"Block on Up line between Station A and B from 14:00 to 18:00; Rajdhani priority\") into formal mathematical constraints.",
+   "Feed those constraints into a deterministic constraint solver (Google OR-Tools CP-SAT) over a railway block graph to compute a conflict-free timetable.",
+   "Verify every schedule against hard physical invariants (zero head-on collisions, minimum 5-minute headway, platform capacity) and explain trade-offs in plain language."
+  ],
+  "scope": "Solve live disruption scenarios on a 12-station, 25-train rail corridor simulator in under 10 seconds with 100% hard-constraint compliance.",
+  "data": "OpenStreetMap railway network graph + public Indian Railways timetable subset (public_starter_pack: corridor graph + 10 disruption bulletins; hidden_judge_pack: 5 compound disruptions with simultaneous speed restrictions and VIP train priority rules).",
+  "judging": "Zero safety/collision invariant violations (mandatory pass/fail) and total weighted passenger delay minutes compared to baseline FIFO dispatch.",
+  "green": "Uses OR-Tools/Z3 solver for final schedule generation so collisions are mathematically impossible.",
+  "red": "Asking an LLM to directly output the revised train timetable JSON."
+ },
+ {
+  "id": "GAI-02",
+  "track": "Generative AI & AI Agents",
+  "title": "Self-Healing API Integration Agent With Sandbox Contract Testing",
+  "core": "AST Patching & Property-Based Fuzzing",
+  "example": "When a payment gateway or logistics partner silently changes a JSON webhook field from `amount_paise` (int) to `amount: {\"value\": \"100.00\", \"currency\": \"INR\"}`, downstream merchant integrations crash in production.",
+  "problem": "Naive \"self-healing\" LLM scripts blindly patch production code without running regression tests, introducing silent rounding errors or security holes.",
+  "build": [
+   "Detect schema drift between incoming partner payloads/OpenAPI specs and existing client adapter code.",
+   "Use an agent loop to synthesize a candidate adapter patch and automatically generate property-based boundary tests (zero values, currency conversion, missing optional fields).",
+   "Execute the patch inside an isolated Docker/pytest sandbox and promote it only if 100% of historical replay payloads and generated boundary tests pass."
+  ],
+  "scope": "Demonstrate against 4 breaking API version upgrades (mock payment, GST, and shipping webhooks), showing automatic repair and rejection of an unsafe patch.",
+  "data": "Organizers provide 4 mock FastAPI webhook servers (v1 and breaking v2) + recorded v1 payload logs (public_starter_pack); hidden_judge_pack introduces 2 unseen breaking schema changes with nested arrays and currency decimals.",
+  "judging": "Pass rate on hidden v2 replay payloads without breaking backward compatibility on v1 payloads.",
+  "green": "Verifies numeric conservation (e.g., paise-to-rupee conversion accuracy) via automated assertions before accepting a patch.",
+  "red": "Blindly overwriting code from an LLM response with zero test execution."
+ },
+ {
+  "id": "GAI-03",
+  "track": "Generative AI & AI Agents",
+  "title": "Code-Mixed Hinglish/Tenglish ASR Post-Processor With Entity Lock",
+  "core": "FST / Constrained Beam Search & NER",
+  "example": "Voice-based UPI and rural commerce apps in India use Whisper/Wav2Vec2 for speech recognition, which frequently garbles Indian medicine names, village names, and numeric amounts in Hinglish/Tenglish (\"Dolo six fifty do patte bhejo\" becomes \"Dolo 650 do pathay bhejo\").",
+  "problem": "General LLM text correction fixes grammar but often \"corrects\" rare valid drug names or local village names into common English words, corrupting order fulfillment.",
+  "build": [
+   "Build an acoustic-phonetic confusion lattice / N-best rescorer combining phonetic similarity (Indic Soundex) with a domain-specific catalog trie (medicines, local villages, units).",
+   "Constrain an LLM post-processor with an \"Entity Lock\" mechanism so verified catalog entities and spoken numbers cannot be altered during grammar cleanup.",
+   "Output structured JSON intent (item, quantity, unit) alongside confidence scores for low-clarity spans."
+  ],
+  "scope": "Process noisy ASR transcripts (plus optional live mic demo) across 500 code-mixed commerce utterances, reducing entity error rate significantly.",
+  "data": "Organizers provide 500 noisy code-mixed Hinglish/Tenglish ASR hypothesis pairs + ground truth + 5,000-item Indian pharmacy/grocery lexicon (public_starter_pack); hidden_judge_pack contains 150 unseen homophone traps.",
+  "judging": "Entity Error Rate (EER) and Numeric Quantity Accuracy on the hidden test set, plus latency per utterance (< 400 ms).",
+  "green": "Uses phonetic/edit-distance trie lookup over the domain lexicon rather than unconstrained LLM rewriting.",
+  "red": "Pure prompt-based rewriting that hallucinates items not in the catalog."
+ },
+ {
+  "id": "GAI-04",
+  "track": "Generative AI & AI Agents",
+  "title": "Multi-Agent Verifiable Advisory With Claim-Level Citation Proofs",
+  "core": "Claim-Decomposition & NLI Verification",
+  "example": "Extension workers advising farmers or MSME owners on government subsidy schemes need exact eligibility numbers (land-holding cap, interest subvention %, deadline) backed by official circulars, where a single hallucinated digit causes application rejection.",
+  "problem": "Standard RAG pipelines blend multiple circulars and produce fluent paragraphs where half the numbers are extrapolated or misattributed to the wrong state scheme.",
+  "build": [
+   "Decompose every generated answer into atomic factual claims (subject, predicate, numeric value, condition).",
+   "Run a deterministic Natural Language Inference (NLI) + numeric span verifier linking each atomic claim to an exact character offset in retrieved source documents.",
+   "Automatically strip or flag any claim lacking strict entailment support, refusing to guess when source documents conflict."
+  ],
+  "scope": "Index 40 official Indian government scheme circulars (PM-KISAN, PMEGP, MUDRA, state MSME policies) and serve verified answers with click-to-highlight source proofs.",
+  "data": "Public official scheme PDFs from data.gov.in / myScheme (public_starter_pack: 40 circulars + 50 QA pairs; hidden_judge_pack: 25 adversarial questions asking about expired schemes, trick numeric thresholds, and out-of-scope states).",
+  "judging": "Unsupported Claim Rate (must be near 0%) and Abstention Accuracy on unanswerable/tricky questions.",
+  "green": "Sentence/claim-level NLI verification with exact span offsets and strict abstention on missing facts.",
+  "red": "Standard naive vector-search + single-prompt RAG wrapper."
+ },
+ {
+  "id": "GAI-05",
+  "track": "Generative AI & AI Agents",
+  "title": "Automated Unit-Test & Mutation-Killer Generator for Legacy Code",
+  "core": "AST Control-Flow Analysis & Mutation Testing",
+  "example": "Engineering teams maintaining legacy Python or Java billing modules lack unit tests, making every refactoring risky because existing AI test generators write trivial happy-path tests that miss boundary bugs.",
+  "problem": "Code coverage alone is misleading—a test suite can hit 95% line coverage while still passing even when `<` is mutated to `<=` or tax rounding logic is broken.",
+  "build": [
+   "Analyze target functions using AST control-flow graphs to identify uncovered branches, boundary conditions, and exception paths.",
+   "Run an iterative generate-and-mutate loop: generate pytest/JUnit tests, run a mutation testing engine (`mutmut` / custom AST mutator), and feed surviving mutants back to the agent to synthesize targeted killer tests.",
+   "Output a compact, deterministic test suite with a before/after mutation-score report."
+  ],
+  "scope": "Run on 5 legacy Python/Java financial calculation modules (~1,500 LOC total), raising mutation kill score from <30% to >85% automatically.",
+  "data": "Organizers provide 5 legacy Python modules with subtle tax/discount edge cases (public_starter_pack); hidden_judge_pack provides 3 unseen modules with 20 planted logic bugs that the generated tests must catch.",
+  "judging": "Mutation Kill Score and Bug-Catch Rate on the 20 planted hidden defects, plus zero flaky/failing tests on clean code.",
+  "green": "Closes the loop with actual AST mutation execution rather than generating tests in one shot.",
+  "red": "Generating tests that assert the buggy behavior of broken code without checking docstrings/specs."
+ },
+ {
+  "id": "GAI-06",
+  "track": "Generative AI & AI Agents",
+  "title": "Bhashini-Aligned Low-Resource Dialect Glossary & Translation Guard",
+  "core": "Terminology-Constrained Decoding",
+  "example": "State health and agriculture portals translating English advisories into Telugu, Kannada, or Odia often lose critical domain terms (e.g., translating \"earthing\" in electrical safety literally as \"soil/mud\" instead of electrical grounding).",
+  "problem": "General neural machine translation ignores mandatory domain glossaries and alters units, dosage numbers, or proper nouns across Indic scripts.",
+  "build": [
+   "Build a terminology-constrained translation pipeline that detects domain terms via Aho-Corasick trie matching and enforces approved target-language equivalents during decoding/post-editing.",
+   "Verify cross-script preservation of all numbers, percentages, URLs, and emergency helpline digits between source English and target Indic text.",
+   "Provide a side-by-side translator workbench highlighting enforced glossary terms and flagged semantic drift."
+  ],
+  "scope": "Translate technical safety/agricultural bulletins into 2 Indic languages (e.g., Hindi & Telugu) using open models (IndicTrans2/NLLB) with strict glossary enforcement.",
+  "data": "Public AI4Bharat / Bhashini terminology glossaries + 300 domain sentences (public_starter_pack); hidden_judge_pack: 100 technical sentences packed with polysemous safety/medical terms and numbers.",
+  "judging": "Glossary Term Adherence Rate (target >98%), Numeric Preservation (100%), and chrF++ score on hidden reference translations.",
+  "green": "Uses deterministic trie matching + constrained verification rather than hoping an LLM remembers a 500-word glossary.",
+  "red": "Dropping or altering numbers during translation."
+ },
+ {
+  "id": "GAI-07",
+  "track": "Generative AI & AI Agents",
+  "title": "Executable Financial Regulation Compiler for RBI Master Directions",
+  "core": "Deontic Logic Extraction & Rule Engine",
+  "example": "Fintech compliance teams must translate dense Reserve Bank of India (RBI) circulars on digital lending, KYC, and transaction limits into deterministic backend validation rules whenever regulations update.",
+  "problem": "Natural-language compliance checklists drift from actual microservice code, and pure LLMs are too slow and non-deterministic to run inline on every loan or payment request.",
+  "build": [
+   "Extract deontic obligations (MUST, MUST NOT, IF-THEN thresholds, cooling-off periods) from regulatory paragraphs into a structured intermediate representation (IR).",
+   "Compile that IR into executable Python/OPA Rego validation rules along with auto-generated pass/fail test cases per clause.",
+   "Run the compiled rules against a stream of mock loan/payment payloads, citing exact circular section numbers for every rejected transaction."
+  ],
+  "scope": "Compile 15 core clauses from RBI Digital Lending / UPI guidelines into executable rules and audit 1,000 mock loan applications.",
+  "data": "Public RBI Master Direction text excerpts + 1,000 labeled synthetic loan/transaction records (public_starter_pack); hidden_judge_pack: 250 edge-case transactions (e.g., hidden cooling-off fee violations, unauthorized auto-debit increases) + 1 amended circular clause.",
+  "judging": "Rule execution accuracy on hidden violation cases, sub-5ms per-transaction evaluation latency, and clean recompilation when a threshold is amended.",
+  "green": "Separates offline LLM-assisted rule compilation from fast deterministic runtime execution.",
+  "red": "Calling an LLM API for every single loan transaction at runtime."
+ },
+ {
+  "id": "GAI-08",
+  "track": "Generative AI & AI Agents",
+  "title": "Agentic SQL Query Optimizer With Rollback-Safe Execution Plan Diff",
+  "core": "Cost-Model Search & Equivalence Verification",
+  "example": "Data analysts frequently write correlated subqueries or `SELECT DISTINCT` joins that run for 45 seconds on analytics warehouses when an equivalent CTE or window-function rewrite runs in 0.4 seconds.",
+  "problem": "LLM SQL rewriters occasionally change query semantics subtly (e.g., turning `LEFT JOIN` into `INNER JOIN` or mishandling `NULL`s), silently corrupting business reports.",
+  "build": [
+   "Inspect slow SQL queries using `EXPLAIN ANALYZE` plan trees to pinpoint sequential scans, nested-loop explosions, and redundant sorts.",
+   "Generate candidate semantic-preserving rewrites and verify exact result-set equivalence (row count, column types, checksum hash of sorted rows) against randomized edge-case test tables (including `NULL`s and duplicates).",
+   "Rank verified rewrites by measured execution time and buffer reads."
+  ],
+  "scope": "Optimize 20 slow analytical queries on a local PostgreSQL/DuckDB instance, proving 100% result equivalence and measurable speedup.",
+  "data": "Organizers provide a populated DuckDB/Postgres benchmark database + 20 slow queries (public_starter_pack); hidden_judge_pack contains 10 unseen slow queries designed with `NULL` edge cases to trap semantic-breaking rewrites.",
+  "judging": "Zero semantic-mismatch rewrites accepted (mandatory) and median geometric speedup across hidden queries.",
+  "green": "Tests rewrites on synthetic `NULL`/duplicate edge-case fixtures before approving them.",
+  "red": "Accepting a faster query that returns different rows on `NULL` values."
+ },
+ {
+  "id": "GAI-09",
+  "track": "Generative AI & AI Agents",
+  "title": "Layout-Preserving Vernacular Form Digitizer & Schema Mapper",
+  "core": "Vision-Layout Alignment & Schema Validation",
+  "example": "District cooperative banks and land-record offices scan thousands of bilingual paper application forms where handwritten or typed entries sit inside complex multi-column tables and checkboxes.",
+  "problem": "Standard OCR dumps jumbled reading-order text, losing which value belongs to which field label when forms are rotated, skewed, or partially bilingual.",
+  "build": [
+   "Detect form layout primitives (bounding boxes, table cells, checkboxes, key-value spatial pairs) using OpenCV + open OCR (PaddleOCR/Tesseract).",
+   "Align extracted spatial key-value clusters against a target JSON schema using geometric graph matching + constrained structured decoding.",
+   "Validate field-level rules (IFSC format, date validity, checkbox mutual exclusivity) and highlight low-confidence boxes on the image."
+  ],
+  "scope": "Digitize 30 scanned/synthetic bilingual application forms into validated JSON records with visual bounding-box overlay.",
+  "data": "Organizers provide 30 synthetic scanned form images (with rotation/noise) + target JSON schemas (public_starter_pack) and 15 unseen form layouts with checked boxes and skewed scans (hidden_judge_pack).",
+  "judging": "Field-level Extraction F1 and Checkbox State Accuracy on the hidden form pack.",
+  "green": "Uses 2D spatial coordinates (x, y) to bind labels to values rather than flattening to 1D text.",
+  "red": "Failing completely when a form is rotated by 5 degrees."
+ },
+ {
+  "id": "GAI-10",
+  "track": "Generative AI & AI Agents",
+  "title": "Multi-Turn Tool-Use Trajectory Debugger & Failure-Mode Clusterer",
+  "core": "Execution Trace Graphs & Root-Cause Mining",
+  "example": "Engineering teams building multi-step AI agents for customer operations face silent 15% failure rates caused by infinite tool-retry loops, stale state assumptions, or wrong parameter types across 10-step traces.",
+  "problem": "Reading thousands of raw JSON agent logs manually is impossible, and generic LLM judges give vague feedback instead of actionable engineering bug clusters.",
+  "build": [
+   "Parse multi-turn agent execution logs (prompts, tool calls, tool responses, latency, token cost) into normalized state-transition graphs.",
+   "Detect structural failure motifs deterministically (retry loops, schema validation errors, context-overflow truncation, ungrounded tool arguments) and cluster recurring failures via trace embeddings.",
+   "Generate an automated regression benchmark suite extracted directly from the top failure clusters."
+  ],
+  "scope": "Ingest 1,000 multi-turn agent traces, cluster the root-cause failure modes, and export reproducible unit test cases for each cluster.",
+  "data": "Organizers provide 1,000 synthetic multi-step agent execution logs (JSONL) containing 6 planted systemic failure modes (public_starter_pack); hidden_judge_pack contains 400 unseen logs with 3 new subtle failure patterns.",
+  "judging": "Cluster Purity / Adjusted Mutual Information against hidden failure root causes and accuracy of loop/error detection.",
+  "green": "Combines deterministic trace-graph cycle/error detection with trace clustering.",
+  "red": "Just counting total errors without distinguishing root-cause failure modes."
+ },
+ {
+  "id": "HMT-01",
+  "track": "HealthTech & MedTech",
+  "title": "ICU Alarm Fatigue Suppressor Using Multi-Signal Artifact Rejection",
+  "core": "Biomedical Signal Processing (ECG/PPG)",
+  "example": "In busy Indian hospital ICUs, up to 85% of bedside monitor alarms (asystole, ventricular tachycardia, low SpO2) are false alarms triggered by patient movement, loose ECG leads, or arterial line flushing—desensitizing nurses to true emergencies.",
+  "problem": "Threshold-based bedside monitors analyze each waveform channel in isolation, failing to cross-check whether an apparent flatline on ECG is contradicted by a clean pulsatile wave on the arterial blood pressure (ABP) or PPG channel.",
+  "build": [
+   "Ingest synchronized multi-channel waveform streams (ECG, PPG, ABP) from PhysioNet and compute signal quality indices (SQI) per channel (baseline wander, clipping, flatline noise).",
+   "Cross-correlate R-peak pulse arrival times across channels to suppress false arrhythmia/hypoxia alarms when mechanical pulse waveforms remain regular.",
+   "Emit a real-time alarm triage feed classifying alarms into True Critical vs Sensor Artifact with sub-second latency and visual waveform evidence."
+  ],
+  "scope": "Replay 50 PhysioNet ICU alarm recordings, suppressing >60% of false alarms while maintaining ≥99% sensitivity on true life-threatening events.",
+  "data": "Public PhysioNet / Computing in Cardiology 2015 \"Reducing False Arrhythmia Alarms in the ICU\" dataset (public_starter_pack: 50 labeled multi-channel WFDB records; hidden_judge_pack: 25 unseen records).",
+  "judging": "True Alarm Sensitivity (must be ≥99%—missing a true alarm is heavily penalized) and False Alarm Suppression Rate on the hidden set.",
+  "green": "Uses multi-modal cross-correlation (ECG R-peaks vs PPG/ABP systolic peaks) and SQI metrics.",
+  "red": "Tuning thresholds to suppress alarms indiscriminately, causing missed true emergencies."
+ },
+ {
+  "id": "HMT-02",
+  "track": "HealthTech & MedTech",
+  "title": "Polypharmacy & Renal-Dose Conflict Checker for Discharge Summaries",
+  "core": "Knowledge Graph & PK/PD Rule Engine",
+  "example": "Elderly patients in India often visit separate cardiologists, diabetologists, and orthopedists, ending up on 8–10 medications where dangerous drug-drug interactions or unadjusted doses for reduced kidney function (eGFR) go unnoticed.",
+  "problem": "Generic interaction checkers flood doctors with hundreds of minor theoretical warnings while missing critical patient-specific lab contraindications (e.g., Metformin or NSAIDs prescribed despite low eGFR or elevated serum creatinine).",
+  "build": [
+   "Parse prescribed drugs (mapping Indian brand names to generic active ingredients via public drug tables) alongside patient lab values (eGFR, creatinine, potassium, liver enzymes).",
+   "Query a structured interaction and renal-dosing knowledge graph to detect severe drug-drug, drug-lab, and duplicate-therapy conflicts.",
+   "Rank alerts by clinical severity with concrete dose-adjustment rules and safer therapeutic alternatives (decision support aid, not autonomous diagnosis)."
+  ],
+  "scope": "Audit complex discharge prescriptions against lab panels and output prioritized conflict reports with mechanistic explanations.",
+  "data": "Public FDA FAERS / DrugBank Open Vocabulary + Indian generic-brand mapping CSV + 40 synthetic clinical discharge cases (public_starter_pack); hidden_judge_pack: 20 complex multi-morbid prescriptions with disguised brand names and borderline eGFR values.",
+  "judging": "Recall on severe planted drug-drug and drug-lab contraindications and Low Noise Score (not flooding minor warnings).",
+  "green": "Links prescriptions to patient lab values (eGFR/potassium) and resolves Indian brand names to generic molecules.",
+  "red": "Relying solely on an ungrounded LLM prompt without deterministic pharmacological rules."
+ },
+ {
+  "id": "HMT-03",
+  "track": "HealthTech & MedTech",
+  "title": "Smartphone Camera Anemia Screening Under Variable Ambient Lighting",
+  "core": "Color Calibration & Pallor Segmentation",
+  "example": "ASHA workers conducting community anemia screening in rural schools use smartphone cameras to photograph lower-eyelid conjunctiva or fingernail beds, but yellow tungsten bulbs or harsh sunlight distort color ratios and ruin hemoglobin estimates.",
+  "problem": "Uncalibrated RGB thresholds fail completely across different phone sensors and room lighting, producing unreliable triage results.",
+  "build": [
+   "Include a printable white/gray reference card calibration step (or sclera white-balance normalization) to transform raw smartphone RGB values into device-independent CIE L*a*b* color space.",
+   "Segment the region of interest (nail bed / conjunctiva) and extract erythema/pallor chromaticity features robust to shadow gradients.",
+   "Output a non-diagnostic triage risk band (Low / Moderate / High risk—refer for CBC blood test) alongside an image quality/lighting rejection gate."
+  ],
+  "scope": "Demonstrate live smartphone photo capture with color-card white-balance correction across warm, cool, and dim lighting conditions on a public nail/conjunctiva dataset.",
+  "data": "Public Kaggle / Zenodo Conjunctiva & Fingernail Anemia datasets + organizer lighting-perturbation test pack (public_starter_pack and hidden_judge_pack).",
+  "judging": "Consistency of predicted risk score when the same subject image is re-captured under simulated warm/cool lighting shifts, plus rejection of blurry/underexposed photos.",
+  "green": "Performs explicit white-balance calibration in CIE L*a*b* space and rejects poor lighting automatically.",
+  "red": "Making definitive medical diagnosis claims instead of screening triage."
+ },
+ {
+  "id": "HMT-04",
+  "track": "HealthTech & MedTech",
+  "title": "Neonatal Cry & Respiratory Acoustic Biomarker Triage Aid",
+  "core": "Audio Spectrogram & MFCC/WavLM Features",
+  "example": "Primary health centers lacking pediatricians struggle to quickly distinguish normal hunger cries from high-pitched neurological distress cries or stridor/wheezing respiratory distress in newborns.",
+  "problem": "Existing audio classifiers break down in noisy hospital wards where fan noise, talking, and reverberation mask high-frequency acoustic harmonics.",
+  "build": [
+   "Build an audio preprocessing pipeline with voice-activity detection, spectral noise gating, and fundamental-frequency (F0) / harmonic-to-noise ratio extraction.",
+   "Fine-tune a lightweight pre-trained audio encoder (WavLM/YAMNet) on open neonatal cry and respiratory sound datasets to flag acoustic distress markers.",
+   "Display interpretable spectrogram highlights (e.g., hyperphonation pitch bursts or expiratory wheeze bands) with clear clinical triage disclaimers."
+  ],
+  "scope": "Classify streaming or uploaded 5-second audio clips under simulated ward background noise with <500 ms inference time.",
+  "data": "Public Donate-a-Cry corpus + ICBHI Respiratory Sound Database + ambient hospital noise mixes (public_starter_pack and hidden_judge_pack).",
+  "judging": "Macro-F1 and AUROC on unseen noisy test clips at 10 dB SNR, plus per-clip inference latency.",
+  "green": "Evaluates robustness under realistic ward background noise and highlights acoustic features.",
+  "red": "Overfitting on clean studio clips that collapse when fan noise is mixed in."
+ },
+ {
+  "id": "HMT-05",
+  "track": "HealthTech & MedTech",
+  "title": "Zero-Hardware Fall-Risk Gait Asymmetry Analyzer via Phone IMU",
+  "core": "Accelerometer/Gyroscope Signal Kinematics",
+  "example": "Post-stroke and elderly orthopedic patients in India rarely have access to expensive gait-lab force plates to track recovery or fall risk between physiotherapy visits.",
+  "problem": "Subjective visual observation by family members misses subtle stride-time variability and left-right step asymmetry that precede falls.",
+  "build": [
+   "Capture 3-axis accelerometer and gyroscope streams from a standard smartphone placed in a trouser pocket or waistband during a 15-meter walk test.",
+   "Detect heel-strike events via wavelet/peak-detection filtering to compute cadence, stride time variability, harmonic ratio, and left-right step symmetry index.",
+   "Generate a longitudinal recovery scorecard comparing current walk metrics against baseline sessions."
+  ],
+  "scope": "Run both on public smartphone IMU gait datasets and live on a judge's smartphone browser/app during a 10-second walk demo.",
+  "data": "Public PhysioNet / UCI Smartphone Gait & Fall-Risk IMU datasets (public_starter_pack: 60 labeled walk recordings; hidden_judge_pack: 25 unseen recordings including simulated limp/asymmetric walks).",
+  "judging": "Step-count error (<2%), Asymmetry Index separation between normal and asymmetric gait records, and live phone walk test stability.",
+  "green": "Orientation-invariant signal processing (using vector magnitude / PCA projection so phone tilt in pocket does not break results).",
+  "red": "Assuming the phone is taped flat at a fixed angle."
+ },
+ {
+  "id": "HMT-06",
+  "track": "HealthTech & MedTech",
+  "title": "Clinical Trial Eligibility Matcher Across Unstructured Lab Ranges",
+  "core": "Temporal Constraint & Unit Normalization",
+  "example": "Oncology and diabetes clinical trials in Indian tertiary hospitals struggle to screen patients because inclusion/exclusion rules combine temporal conditions (\"HbA1c > 7.5% within last 90 days AND no steroid use in past 30 days\") with mixed lab units.",
+  "problem": "Keyword search fails on temporal negation (\"ruled out\", \"history of\", \"stopped 6 months ago\") and unit differences (mg/dL vs mmol/L).",
+  "build": [
+   "Parse trial eligibility criteria into structured temporal-numeric predicates with automatic clinical unit conversion.",
+   "Extract dated lab results, medications, and negated conditions from patient summaries into a timeline table.",
+   "Evaluate every patient against every trial criterion deterministically, outputting a criterion-by-criterion Match / Fail / Missing-Data matrix."
+  ],
+  "scope": "Match 100 synthetic patient histories against 10 real ClinicalTrials.gov protocols, explaining every exclusion with exact date/value proof.",
+  "data": "Public ClinicalTrials.gov API / XML protocols + synthetic longitudinal patient records (public_starter_pack and hidden_judge_pack).",
+  "judging": "Criterion-level Precision/Recall on hidden patient-trial pairs containing unit conversions and expired lab dates.",
+  "green": "Enforces temporal lookback windows (e.g., rejecting a lab test that is 120 days old when limit is 90 days) and unit normalization.",
+  "red": "Ignoring dates and treating historical resolved conditions as active."
+ },
+ {
+  "id": "HMT-07",
+  "track": "HealthTech & MedTech",
+  "title": "Cold-Chain Vaccine Vial Temperature Excursion & Potency Estimator",
+  "core": "Arrhenius Thermal Decay Modeling",
+  "example": "Rural Primary Health Centres (PHCs) experience frequent power cuts where ice-lined refrigerators drift between 8°C and 18°C for a few hours, forcing staff to guess whether vaccines are still potent or must be discarded.",
+  "problem": "Simple min/max threshold logs discard viable vaccines after brief door openings or conversely keep vaccines ruined by cumulative heat exposure or accidental freezing.",
+  "build": [
+   "Ingest standard CSV/JSON temperature logger time series alongside WHO Vaccine Vial Monitor (VVM) thermal stability parameters (Arrhenius degradation kinetics and freeze-sensitivity flags).",
+   "Compute cumulative potency loss curves across multiple excursions and flag instant freeze-damage events (<0°C for freeze-sensitive toxoids/HepB).",
+   "Prioritize vials for immediate \"First-Expiry-First-Out\" redistribution based on remaining thermal shelf life."
+  ],
+  "scope": "Replay 50 simulated cold-chain logger traces across 6 vaccine types and generate batch disposition recommendations.",
+  "data": "WHO PQS thermal stability reference tables + organizer synthetic cold-chain temperature logs (public_starter_pack and hidden_judge_pack).",
+  "judging": "Accuracy of potency-remaining calculations and 100% catch rate on freeze-damaged or heat-exhausted batches in the hidden test set.",
+  "green": "Implements cumulative Arrhenius integration over variable temperature curves plus strict freeze-point rules.",
+  "red": "Checking only if max temperature ever exceeded 8°C."
+ },
+ {
+  "id": "HMT-08",
+  "track": "HealthTech & MedTech",
+  "title": "Ophthalmic Fundus Image Quality & Gradability Gate for Rural Camps",
+  "core": "No-Reference Image Quality & Vessel Focus",
+  "example": "Mobile eye-screening vans in rural India capture hundreds of retinal fundus images daily for diabetic retinopathy screening, only for 25–30% to be rejected days later by central specialists due to lens smudge, eyelash shadow, or macula blur.",
+  "problem": "By the time central graders reject an ungradable photo, the patient has already returned to a remote village.",
+  "build": [
+   "Build a fast on-device/laptop image quality gate that detects optic disc/macula visibility, blood-vessel sharpness (Laplacian/Gabor energy), uneven illumination, and lens glare.",
+   "Classify images into Gradable / Borderline / Recapture-Required in under 200 ms with actionable operator feedback (\"Clean lens smudge\", \"Ask patient to open wider\").",
+   "Include an automatic contrast-limited enhancement preview (CLAHE) for borderline low-contrast captures."
+  ],
+  "scope": "Run real-time batch and single-image quality gating on public EyeQ / APTOS fundus datasets with visual artifact heatmaps.",
+  "data": "Public EyeQ (Eye-Quality) / Kaggle APTOS 2019 Blindness Detection fundus images (public_starter_pack: 300 labeled Good/Usable/Reject images; hidden_judge_pack: 150 unseen images).",
+  "judging": "Macro-F1 on 3-class gradability (Good / Usable / Reject) and inference speed (<200 ms per image on CPU).",
+  "green": "Pinpoints the specific artifact cause (blur vs illumination vs occlusion) rather than outputting an opaque score.",
+  "red": "Attempting to diagnose diabetic retinopathy severity instead of solving capture gradability."
+ },
+ {
+  "id": "HMT-09",
+  "track": "HealthTech & MedTech",
+  "title": "Regional Antibiogram & Antibiotic Stewardship Prescription Auditor",
+  "core": "Graph Epidemiology & Resistance Rules",
+  "example": "Over-prescription of broad-spectrum Watch/Reserve antibiotics (WHO AWaRe classification) in secondary hospitals accelerates antimicrobial resistance (AMR) when local culture data shows narrow-spectrum Access antibiotics remain effective.",
+  "problem": "Hospital antibiogram PDFs sit unused in microbiology departments while clinicians prescribe empirically without checking local resistance trends or culture de-escalation windows at 48 hours.",
+  "build": [
+   "Digitize hospital culture-and-sensitivity logs into a live pathogen-antibiotic susceptibility matrix stratified by ward (ICU vs OPD) and specimen type.",
+   "Audit empirical prescriptions against WHO AWaRe tiers and local susceptibility thresholds (<80% susceptibility warning), plus flag patients still on broad-spectrum drugs 48 hours after narrow-spectrum culture results arrive.",
+   "Recommend evidence-backed de-escalation options ranked by local efficacy and narrowest spectrum."
+  ],
+  "scope": "Process 5,000 synthetic microbiology culture records + active prescriptions and surface de-escalation alerts.",
+  "data": "Public ICMR AMR surveillance summary tables + WHO AWaRe classification CSV + synthetic hospital microbiology/prescription logs (public_starter_pack and hidden_judge_pack).",
+  "judging": "Precision/Recall on missed 48-hour de-escalation opportunities and empirical mismatch flags on the hidden test pack.",
+  "green": "Cross-links microbiology lab timestamps with active medication orders to catch delayed de-escalation.",
+  "red": "Ignoring ward stratification (ICU vs outpatient resistance rates)."
+ },
+ {
+  "id": "HMT-10",
+  "track": "HealthTech & MedTech",
+  "title": "Automated ICD-11 & ABDM FHIR Bundle Normalizer From Discharge Notes",
+  "core": "Clinical NER & FHIR Schema Validation",
+  "example": "Under India's Ayushman Bharat Digital Mission (ABDM), thousands of nursing homes still type free-text discharge summaries (\"Pt k/c/o T2DM, HTN; admitted c/o acute febrile illness, NS1 Ag +ve\") that fail insurance and health-exchange interoperability checks.",
+  "problem": "Manual clinical coding is scarce outside metro hospitals, and unvalidated LLM JSON outputs routinely fail official HL7 FHIR schema validation or invent invalid ICD-11 codes.",
+  "build": [
+   "Extract clinical entities (diagnoses, comorbidities, lab findings, procedures, medications) with clinical abbreviation expansion (e.g., \"k/c/o\", \"T2DM\", \"SOB\").",
+   "Map extracted diagnoses to exact WHO ICD-11 codes via lexical/embedding retrieval over the official ICD-11 code table (no hallucinated codes allowed).",
+   "Assemble and validate a compliant HL7 FHIR DiagnosticReport / Discharge Bundle JSON passing strict schema validation."
+  ],
+  "scope": "Convert 50 unstructured Indian hospital discharge notes into validated FHIR bundles with verified ICD-11 codes.",
+  "data": "Public WHO ICD-11 tabular code list + HL7 FHIR JSON schemas + 50 synthetic Indian discharge summaries (public_starter_pack and hidden_judge_pack).",
+  "judging": "100% HL7 FHIR JSON schema validation pass rate, zero nonexistent ICD-11 codes, and clinical entity F1 score.",
+  "green": "Grounds every ICD-11 code against the official lookup table and runs a real FHIR JSON validator.",
+  "red": "Letting an LLM invent plausible-looking alphanumeric ICD codes from memory."
+ },
+ {
+  "id": "SCI-01",
+  "track": "Smart Cities & IoT",
+  "title": "Urban Micro-Flooding & Underpass Inundation Simulator",
+  "core": "DEM Hydrology & Stormwater Graph Flow",
+  "example": "During intense 60 mm/hour monsoon spells in Bengaluru, Gurugram, or Hyderabad, low-lying railway underpasses flood within 25 minutes while adjacent roads stay dry, stranding school buses and ambulances.",
+  "problem": "City-wide weather alerts give coarse district warnings without modeling street-level terrain sinks, clogged storm drains, or safe detour routes around flooded underpasses.",
+  "build": [
+   "Combine Digital Elevation Model (DEM) terrain depressions with OpenStreetMap road/underpass graphs to identify natural water-accumulation sinks.",
+   "Run a fast shallow-water / runoff routing simulation driven by replayed hourly/15-min rainfall intensities and drain-blockage scenarios.",
+   "Compute real-time passable emergency detour routes and rank high-risk underpasses for pre-monsoon desilting."
+  ],
+  "scope": "Simulate rainfall inundation across a 10 km × 10 km urban ward map with interactive rainfall slider and safe-route recalculation.",
+  "data": "Public Copernicus/SRTM 30m DEM + OpenStreetMap road/underpass layer + IMD historical storm hyetographs (public_starter_pack and hidden_judge_pack).",
+  "judging": "Correlation against historical flood-hotspot coordinates in the hidden ward test set and rerouting latency (<1 second).",
+  "green": "Uses real elevation gradients and drainage accumulation rather than random map coloring.",
+  "red": "Claiming 30m satellite pixels can directly see inside covered underground pipes without hydrological modeling."
+ },
+ {
+  "id": "SCI-02",
+  "track": "Smart Cities & IoT",
+  "title": "Nighttime Streetlight Outage & Substation Load Disaggregation",
+  "core": "Time-Series Load & Feeder Topology",
+  "example": "Municipal corporations pay flat energy bills or rely on citizen complaints to discover dark streetlamp stretches, even though feeder pillars already log 15-minute interval smart-meter kW telemetry.",
+  "problem": "A feeder pillar powers 80–150 lamps plus illegal tapping; gradual lamp failures drop total feeder load slightly, hiding dark stretches inside normal voltage fluctuations.",
+  "build": [
+   "Model expected nightly load profiles per feeder circuit using rated lamp wattage, sunset/sunrise astronomical schedules, and historical power-factor baselines.",
+   "Disaggregate step-drops and phase imbalances across 3-phase feeder telemetry to estimate the exact number of failed lamps per phase and detect unauthorized nighttime tapping spikes.",
+   "Prioritize maintenance crew dispatch routes along OpenStreetMap street segments mapped to degraded feeders."
+  ],
+  "scope": "Replay 30 days of 15-minute feeder telemetry across 50 circuits, pinpointing planted lamp-bank failures and phase theft anomalies.",
+  "data": "Organizers provide a simulated/anonymized 50-feeder smart-meter telemetry dataset + OSM street-segment mapping (public_starter_pack and hidden_judge_pack).",
+  "judging": "Estimation error on failed lamp counts per phase and F1 score on planted outage/tapping events.",
+  "green": "Accounts for astronomical sunset/sunrise shift and 3-phase load balance.",
+  "red": "Claiming single-lamp detection from coarse 500m VIIRS nighttime satellite imagery."
+ },
+ {
+  "id": "SCI-03",
+  "track": "Smart Cities & IoT",
+  "title": "Hyperlocal PM2.5 Plume Attribution Using Wind-Vector Backtracking",
+  "core": "Atmospheric Dispersion & Graph Inference",
+  "example": "When a CPCB air-quality station in Delhi-NCR or Kanpur spikes to 450 AQI at 2:00 AM, regulators cannot tell whether the spike came from a nearby industrial cluster, highway corridor, or crop-residue plume upwind.",
+  "problem": "Monitoring stations report scalar concentration numbers without linking spikes to upwind emission sources using meteorological transport physics.",
+  "build": [
+   "Ingest multi-station hourly PM2.5/PM10/NOx readings alongside wind speed, wind direction, and boundary-layer height.",
+   "Implement a Gaussian plume / backward Lagrangian trajectory model over OpenStreetMap land-use zones (industrial estates, highways, brick kilns) to score upwind source probability.",
+   "Visualize probable emission source sectors and cross-station lag correlations during pollution episodes."
+  ],
+  "scope": "Replay multi-station CPCB + Open-Meteo wind datasets for 2 Indian cities and attribute planted/historical pollution spikes to upwind zones.",
+  "data": "Public CPCB / OpenAQ hourly pollutant data + Open-Meteo wind vectors + OSM land-use polygons (public_starter_pack and hidden_judge_pack).",
+  "judging": "Source-sector attribution accuracy on synthetic Gaussian-plume dispersion benchmarks and lag consistency across downwind stations.",
+  "green": "Uses physical wind-vector advection and multi-station arrival time lags.",
+  "red": "Simply picking the nearest factory regardless of wind direction."
+ },
+ {
+  "id": "SCI-04",
+  "track": "Smart Cities & IoT",
+  "title": "Non-Revenue Water Leak Localization via Night-Flow Pressure Transients",
+  "core": "Hydraulic Pipe Graph & Acoustic/Flow Residuals",
+  "example": "Indian municipal water boards lose 35–45% of treated water to underground pipe leaks before it ever reaches household taps, often discovering leaks only when road asphalt collapses.",
+  "problem": "Installing flow meters on every street is unaffordable, so utilities only have pressure and flow logs at District Metered Area (DMA) inlets and a few strategic junctions.",
+  "build": [
+   "Model a District Metered Area water distribution network as a weighted hydraulic pipe graph (EPANET / Hazen-Williams head-loss equations).",
+   "Analyze Minimum Night Flow (2:00– 4:00 AM) residuals and pressure-drop gradients across sparse sensor nodes to narrow down the leaking pipe segment.",
+   "Rank candidate pipe segments for acoustic ground-crew inspection with estimated daily kiloliter loss."
+  ],
+  "scope": "Run leak localization on an EPANET-simulated municipal DMA pipe network (150 pipes, 8 pressure sensors) under varying night demand noise.",
+  "data": "Public BattLeDIM (Battle of the Leakage Detection and Isolation Methods) benchmark dataset / EPANET INP network + replayed sensor CSVs (public_starter_pack and hidden_judge_pack).",
+  "judging": "Top-3 Pipe Localization Accuracy (whether the true leaking pipe is inside the top 3 ranked segments) and leak flow-rate estimation error.",
+  "green": "Solves hydraulic head-loss conservation equations over the pipe graph.",
+  "red": "Treating pipe nodes as Euclidean points without network connectivity or pipe diameters."
+ },
+ {
+  "id": "SCI-05",
+  "track": "Smart Cities & IoT",
+  "title": "Dynamic Ambulance Green-Corridor Preemption Simulator",
+  "core": "Shortest-Path Routing & Queueing Theory",
+  "example": "Creating a manual police green corridor for an organ-transport or critical trauma ambulance in Indian cities currently locks down an entire 15 km arterial road for 30 minutes, paralyzing cross-traffic across dozens of intersections.",
+  "problem": "Static route locking wastes green time long before the ambulance arrives and fails to clear standing queues ahead of the vehicle.",
+  "build": [
+   "Simulate a multi-intersection urban road network (SUMO or custom mesoscopic queue simulator) with realistic mixed-traffic congestion waves.",
+   "Compute just-in-time rolling horizon signal preemption—calculating exact queue-clearance lead time per intersection based on current queue length and ambulance ETA.",
+   "Minimize ambulance transit time while bounding cross-street queue spillover below critical gridlock thresholds."
+  ],
+  "scope": "Demonstrate live rolling-horizon preemption vs static lock-down and no-preemption baselines on a 20-intersection OpenStreetMap network.",
+  "data": "OpenStreetMap urban road network + SUMO / organizer traffic demand profiles (public_starter_pack and hidden_judge_pack).",
+  "judging": "Ambulance travel-time reduction AND total civilian cross-traffic delay penalty compared to static green-corridor locking.",
+  "green": "Explicitly models queue dissipation time ahead of the ambulance rather than flipping lights at fixed 500m radius.",
+  "red": "Ignoring cross-street gridlock consequences."
+ },
+ {
+  "id": "SCI-06",
+  "track": "Smart Cities & IoT",
+  "title": "Last-Mile E-Rickshaw & Feeder Micro-Transit Route Optimizer",
+  "core": "Vehicle Routing Problem (VRP) With Demand Clustering",
+  "example": "Metro stations in Delhi, Lucknow, and Hyderabad suffer from severe first/last-mile gaps where shared e-rickshaws bunch up on main roads while residential colonies 2 km away have zero feeder service.",
+  "problem": "Fixed bus routes cannot enter narrow colony lanes, while uncoordinated drivers leave passengers stranded during peak metro arrival waves.",
+  "build": [
+   "Cluster origin-destination passenger demand bursts synchronized with metro train arrival schedules over an OpenStreetMap walkable/e-rickshaw street network.",
+   "Solve a dynamic Capacitated Vehicle Routing Problem with Time Windows (CVRPTW) for a fleet of 6-seater e-rickshaws including battery swap/charging constraints.",
+   "Output dynamic micro-loop routes and pickup bay assignments that maximize passengers served per kWh."
+  ],
+  "scope": "Simulate peak-hour metro egress waves for a 3-station feeder zone with 40 e-rickshaws, comparing optimized micro-loops against static routes.",
+  "data": "OpenStreetMap street graph + public DMRC/HMRL metro timetable frequencies + synthetic OD demand logs (public_starter_pack and hidden_judge_pack).",
+  "judging": "Average passenger wait time, fleet utilization %, and zero battery-depletion strandings on hidden surge scenarios.",
+  "green": "Models vehicle capacity (6 seats), battery state-of-charge, and bursty metro arrival waves.",
+  "red": "Allowing infinite vehicle capacity or ignoring narrow-road speed limits."
+ },
+ {
+  "id": "SCI-07",
+  "track": "Smart Cities & IoT",
+  "title": "Construction Dust & Noise Compliance Audit via Edge Audio-Telemetry",
+  "core": "Acoustic Event Classification & Spatio-Temporal Rules",
+  "example": "Urban metro and real-estate construction sites violate night-time noise bans (post-10 PM piling/drilling) and dusty demolition rules near schools and hospitals, evading infrequent manual inspections.",
+  "problem": "Simple decibel meters cannot tell the difference between a passing ambulance siren, thunder, and illegal night-time concrete breaking.",
+  "build": [
+   "Process replayed edge-sensor streams combining calibrated dBA sound levels, acoustic event classification (jackhammer/piling vs traffic/siren), and local PM10/PM2.5 spikes.",
+   "Evaluate compliance against CPCB zone-specific day/night limits (Silent Zone near hospitals vs Commercial Zone) with duration-weighted violation rules.",
+   "Generate tamper-evident timestamped violation dossiers with acoustic spectral signatures for municipal enforcement."
+  ],
+  "scope": "Replay 24-hour multimodal audio + particulate streams across 10 simulated construction sites, separating true violations from ambulance/thunder false alarms.",
+  "data": "Public UrbanSound8K audio clips + CPCB noise/dust regulatory limit tables + organizer multimodal site telemetry logs (public_starter_pack and hidden_judge_pack).",
+  "judging": "Violation Detection F1 score and False Positive Rate during simulated ambulance siren and thunderstorm events.",
+  "green": "Combines acoustic source classification with CPCB zone/time-of-day rules.",
+  "red": "Flagging every dBA spike without distinguishing sirens or weather."
+ },
+ {
+  "id": "SCI-08",
+  "track": "Smart Cities & IoT",
+  "title": "Transformer Oil & Peak-Load Failure Predictor for Distribution Grids",
+  "core": "Thermal-Electrical Physics & Survival Analysis",
+  "example": "During peak summer heatwaves in North India, neighborhood 11kV/415V distribution transformers fail abruptly as sustained air-conditioning loads push winding temperatures past insulation limits.",
+  "problem": "Utilities replace transformers reactively after blackouts occur because simple current thresholds ignore thermal inertia (how long a transformer has been running hot without nighttime cooling).",
+  "build": [
+   "Implement the IEEE C57.91 thermal loading model coupling ambient temperature, load current (kVA), and top-oil/hot-spot thermal time constants.",
+   "Combine physics-based insulation aging rates with Dissolved Gas Analysis (DGA) / load-imbalance telemetry to estimate remaining health index and failure hazard over a 72-hour forecast window.",
+   "Recommend load-shedding or phase-balancing actions for the highest-risk transformers before failure occurs."
+  ],
+  "scope": "Score a fleet of 200 distribution transformers across a 60-day summer heatwave telemetry log, predicting failures 24–48 hours ahead.",
+  "data": "Public UCI / Kaggle Transformer DGA & ETT (Electricity Transformer Temperature) datasets + ambient temperature series (public_starter_pack and hidden_judge_pack).",
+  "judging": "Precision@20 on impending transformer failures and lead-time hours before breakdown on the hidden test fleet.",
+  "green": "Models cumulative thermal heat buildup and lack of overnight cooling rather than instantaneous current spikes alone.",
+  "red": "Data leakage using future failure timestamps as input features."
+ },
+ {
+  "id": "SCI-09",
+  "track": "Smart Cities & IoT",
+  "title": "Urban Heat Island & Cool-Roof Priority Planner From Sentinel-2/Landsat",
+  "core": "Multispectral Remote Sensing (LST & NDVI)",
+  "example": "Low-income dense settlements with tin/asbestos roofs in cities like Ahmedabad and Nagpur experience indoor temperatures 4–6°C higher than shaded neighborhoods, driving heatstroke hospitalizations.",
+  "problem": "Municipal cool-roof reflective paint programs have limited budgets and need objective ward-level targeting combining surface heat, lack of tree canopy, and social vulnerability.",
+  "build": [
+   "Compute Land Surface Temperature (LST) from Landsat 8/9 thermal bands alongside NDVI vegetation index and NDBI built-up index from Sentinel-2 imagery.",
+   "Overlay ward boundaries and vulnerable facility locations (government schools, primary clinics, dense settlements) from OpenStreetMap.",
+   "Solve a budget-constrained spatial allocation problem ranking exact building clusters/wards for maximum heat-exposure reduction per rupee spent."
+  ],
+  "scope": "Process pre-downloaded multi-band GeoTIFF tiles for an Indian city, generate LST/NDVI maps, and output a ranked cool-roof intervention plan.",
+  "data": "Pre-packaged Sentinel-2 & Landsat 8/9 GeoTIFF tiles (from AWS Earth Search / Planetary Computer) + OSM ward & building polygons (public_starter_pack and hidden_judge_pack).",
+  "judging": "Radiometric LST calculation accuracy against reference thermal values and optimality of budget-constrained heat-reduction coverage.",
+  "green": "Properly uses thermal infrared bands (Landsat Band 10) for LST rather than confusing RGB brightness with heat.",
+  "red": "Hardcoding static map overlays instead of computing spectral indices from GeoTIFF bands."
+ },
+ {
+  "id": "SCI-10",
+  "track": "Smart Cities & IoT",
+  "title": "Multi-Modal Metro-Bus Timetable Synchronization Optimizer",
+  "core": "Mixed-Integer Linear Programming (MILP)",
+  "example": "Commuters exiting suburban railway or metro stations in Mumbai, Chennai, or Bengaluru frequently watch their connecting feeder bus pull away 2 minutes before their train arrives, forcing a 25-minute wait.",
+  "problem": "Metro and city bus agencies publish timetables independently without optimizing transfer buffer windows across shared interchange hubs.",
+  "build": [
+   "Parse GTFS transit feeds (metro/suburban rail + city bus routes) to build a multi-modal transfer graph with realistic pedestrian walking times between platforms and bus bays.",
+   "Formulate a Mixed-Integer Linear Program (MILP) or CP-SAT schedule-offset optimizer that shifts bus departure offsets within ±5 minutes to maximize synchronized transfers without breaking bus fleet turnaround constraints.",
+   "Quantify total commuter transfer wait-minutes saved across peak and off-peak hours."
+  ],
+  "scope": "Optimize bus departure offsets across 15 interchange stations and 40 bus routes in under 15 seconds, exporting a valid updated GTFS `stop_times.txt`.",
+  "data": "Public OpenMobilityData / GTFS transit feeds (Kochi/Bengaluru/Chennai or organizer multi-modal GTFS pack) + interchange transfer demand matrix (public_starter_pack and hidden_judge_pack).",
+  "judging": "Valid GTFS constraint compliance (no impossible bus turnarounds) and % reduction in total commuter transfer waiting time on hidden demand weights.",
+  "green": "Enforces fleet layover/turnaround conservation so no extra buses are invented out of thin air.",
+  "red": "Shifting bus departures arbitrarily without checking route cycle feasibility."
+ },
+ {
+  "id": "CSDP-01",
+  "track": "Cybersecurity & Data Privacy",
+  "title": "Session-Scoped Delegation & Revocation for Autonomous AI Agents",
+  "core": "Attenuated Tokens & Stateful OPA Gate"
+ },
+ {
+  "id": "CSDP-02",
+  "track": "Cybersecurity & Data Privacy",
+  "title": "Contextual Integrity Enforcement Against Indirect Prompt Injection",
+  "core": "Taint Tracking & Canary Argument Firewall"
+ },
+ {
+  "id": "CSDP-03",
+  "track": "Cybersecurity & Data Privacy",
+  "title": "Shadow-AI Discovery & Inline Sensitive Data Protection",
+  "core": "Inline HTTP Proxy & Reversible Tokenizer"
+ },
+ {
+  "id": "CSDP-04",
+  "track": "Cybersecurity & Data Privacy",
+  "title": "Verifiable Right-to-Erasure & Behavioral Unlearning in RAG Pipelines",
+  "core": "Lineage Graph & Paraphrase Probe Audit"
+ },
+ {
+  "id": "CSDP-05",
+  "track": "Cybersecurity & Data Privacy",
+  "title": "Automated Patch Validation & Regression Assurance Sandbox",
+  "core": "Ephemeral Docker Differential Verification"
+ },
+ {
+  "id": "CSDP-06",
+  "track": "Cybersecurity & Data Privacy",
+  "title": "Semantic Cryptographic Inventory & Post-Quantum Migration Readiness",
+  "core": "AST Call-Site Context & CycloneDX CBOM"
+ },
+ {
+  "id": "CSDP-07",
+  "track": "Cybersecurity & Data Privacy",
+  "title": "Behavioral Detection of Malicious Open-Source Dependencies",
+  "core": "Containerized strace & DNS/HTTP Sinkhole"
+ },
+ {
+  "id": "CSDP-08",
+  "track": "Cybersecurity & Data Privacy",
+  "title": "Low-Latency Synthetic Voice Detection Under Real-Time Call Degradation",
+  "core": "Sliding-Window ONNX & Codec Simulation"
+ },
+ {
+  "id": "CSDP-09",
+  "track": "Cybersecurity & Data Privacy",
+  "title": "Privacy-Preserving Federated Analytics Under Local Privacy Budgets",
+  "core": "Isolated Silos, k-Cohorts & DP ε-Ledger"
+ },
+ {
+  "id": "CSDP-10",
+  "track": "Cybersecurity & Data Privacy",
+  "title": "Automated Consent-to-Code Compliance & Policy Verification (DPDP/GDPR)",
+  "core": "OPA/Rego Compiler & Telemetry Auditing"
+ },
+ {
+  "id": "OPI-01",
+  "track": "Open Innovation",
+  "title": "Indian Court Cause-List Delay & Adjournment Cascade Predictor",
+  "core": "Queueing Theory & Survival Analysis",
+  "example": "Litigants, witnesses, and junior advocates travel hours to district courts for Item #48 on the daily cause list, only for the court to rise after Item #19, wasting an entire workday and legal fee.",
+  "problem": "Daily cause lists show a flat serial list of 60+ cases without estimating realistic hearing durations by case stage (admission vs final arguments) or judge bench speed.",
+  "build": [
+   "Parse public eCourts daily cause lists and historical order sheets to estimate stage-wise hearing duration distributions and adjournment probabilities per bench.",
+   "Run a Monte Carlo / queueing simulation of the day's docket to predict a realistic hearing time window (with 80% confidence interval) and probability of rollover for each item number.",
+   "Send simulated rolling updates as earlier items conclude or adjourn during the court session."
+  ],
+  "scope": "Process 50 historical/synthetic district court cause lists and simulate live docket progression with dynamic ETA updates.",
+  "data": "Public eCourts / NJDG sample cause-list structures + organizer historical court docket dataset (public_starter_pack and hidden_judge_pack).",
+  "judging": "Continuous Ranked Probability Score (CRPS) / interval calibration accuracy and Rollover Prediction F1 on hidden court days.",
+  "green": "Models stage-specific duration distributions (evidence/cross-examination takes longer than routine summons) and cascading rollover.",
+  "red": "Assigning a uniform 5 minutes to every case number."
+ },
+ {
+  "id": "OPI-02",
+  "track": "Open Innovation",
+  "title": "Offline-First UPI Dispute & Double-Debit Reconciliation Engine",
+  "core": "Deterministic State-Machine & Graph Matching",
+  "example": "Small merchants and cooperative societies reconciling daily UPI QR settlements against bank statements face \"hanging\" DEEMED-APPROVED transactions, split refunds, and partial settlement batches that leave books unbalanced at month-end.",
+  "problem": "Simple exact-amount matching fails when settlements are batched minus MDR fees, refunded across two partial credits, or delayed across midnight cutoffs.",
+  "build": [
+   "Build a deterministic multi-party ledger reconciliation engine handling T+1 settlement batching, fee deductions, and many-to-one partial refund matching (subset-sum bounded search).",
+   "Model NPCI/UPI transaction state transitions (INITIATED → DEEMED → SETTLED / REVERSED) to flag stuck transactions exceeding statutory reversal windows.",
+   "Export an audit-ready exception ledger with exact unmatched RRN (Retrieval Reference Number) trails."
+  ],
+  "scope": "Reconcile 50,000 synthetic merchant UPI logs against bank settlement statements in under 5 seconds, catching planted missing settlements and duplicate debits.",
+  "data": "Organizers provide 50,000 synthetic UPI switch logs + bank settlement CSVs with planted anomalies (public_starter_pack and hidden_judge_pack).",
+  "judging": "100% precision/recall on planted missing batches, double debits, and partial-refund mismatches without false positives on valid T+1 midnight rollovers.",
+  "green": "Handles subset-sum batch matching and T+1 date-boundary tolerances cleanly.",
+  "red": "Failing whenever a bank statement groups 10 transactions into one NEFT settlement credit."
+ },
+ {
+  "id": "OPI-03",
+  "track": "Open Innovation",
+  "title": "Screen-Reader-First Tactile Math & Diagram Navigator for Blind Students",
+  "core": "MathML/SVG Semantic Tree & Sonification",
+  "example": "Visually impaired B.Tech and Class 12 students in India struggle with digital STEM textbooks because standard screen readers read complex equations linearly (\"x squared plus y squared over a squared...\") or skip SVG circuit/geometry diagrams entirely.",
+  "problem": "Linear text-to-speech destroys hierarchical equation structure and offers zero spatial exploration of graphs or geometry figures.",
+  "build": [
+   "Parse LaTeX/MathML equations and structured SVG diagrams into a keyboard-navigable semantic tree (allowing arrow-key drilling into numerator, denominator, exponent, or graph nodes).",
+   "Pair structured screen-reader ARIA descriptions with Web Audio API pitch/stereo sonification for function curves (mapping y-value to pitch and x-axis zero-crossings to distinct audio ticks).",
+   "Demonstrate live keyboard-only navigation on 10 JEE/B.Tech calculus and graph theory problems."
+  ],
+  "scope": "Working browser-based accessible STEM reader supporting keyboard tree-walking, braille-ready text output, and curve sonification.",
+  "data": "Organizers provide 25 sample STEM MathML equations and labeled SVG geometry/graph figures (public_starter_pack and hidden_judge_pack).",
+  "judging": "Blindfolded keyboard-only navigation test by judges, ARIA tree semantic completeness, and accurate audio rendering of hidden equations/curves.",
+  "green": "Full keyboard navigation with zero mouse dependency and hierarchical MathML AST walking.",
+  "red": "Just piping raw text into `window.speechSynthesis` linearly."
+ },
+ {
+  "id": "OPI-04",
+  "track": "Open Innovation",
+  "title": "Small-Scale MSME Loom & Lathe Power-Factor Penalty Optimizer",
+  "core": "Integer Scheduling & Tariff Optimization",
+  "example": "Small power-loom and CNC workshop owners in Surat, Tiruppur, and Coimbatore pay steep Time-of-Day (ToD) peak tariffs and low Power Factor (PF < 0.90) penalties on monthly industrial electricity bills without knowing which machine combinations cause them.",
+  "problem": "Smart meters record 15-minute kW and kVArh logs, yet workshop owners only see a lump-sum penalty at the end of the month.",
+  "build": [
+   "Analyze 15-minute industrial smart-meter kW/kVArh logs to compute rolling power factor, maximum demand (kVA) spikes, and ToD slab costs under state electricity tariff rules.",
+   "Solve an integer job-scheduling optimizer that shifts non-urgent high-inductive machine runs out of peak evening ToD windows and sizes capacitor-bank switching steps to keep PF ≥ 0.95.",
+   "Output a concrete weekly machine-shift schedule with projected rupee savings."
+  ],
+  "scope": "Process 60 days of 15-minute MSME workshop load logs and generate an optimized shift schedule reducing simulated monthly bill penalties by >15%.",
+  "data": "Public industrial load profile datasets + state ToD tariff schedules + synthetic MSME machine-level power logs (public_starter_pack and hidden_judge_pack).",
+  "judging": "Exact tariff bill calculation accuracy and verified % reduction in ToD + kVA demand penalties without violating job deadlines.",
+  "green": "Models both real power (kW), reactive power (kVAr), and 15-minute rolling kVA demand peaks accurately.",
+  "red": "Scheduling all machines at 2:00 AM without respecting shift-hour labor constraints."
+ },
+ {
+  "id": "OPI-05",
+  "track": "Open Innovation",
+  "title": "Vernacular Audio-Guided Digital Literacy Sandbox With Anti-Scam Drills",
+  "core": "Interactive UI State Machine & Speech Prompts",
+  "example": "First-time smartphone users and senior citizens in India frequently lose savings to fake UPI \"collect request\" pins, screen-sharing traps, or fake KYC links because they have never practiced spotting traps in a safe environment.",
+  "problem": "Passive awareness videos are forgotten immediately, while practicing on real banking apps risks real money.",
+  "build": [
+   "Build an interactive, zero-real-network smartphone UI simulator mimicking common UPI payment, QR scan, and SMS/call workflows with vernacular voice guidance (Web Speech / pre-recorded Indic audio).",
+   "Inject realistic interactive scam scenarios (e.g., \"Enter UPI PIN to receive prize money\", fake customer-care remote-access prompt) where the user must spot the red flag and decline.",
+   "Track mastery across 8 realistic scenarios and adaptively repeat missed trap types."
+  ],
+  "scope": "Complete interactive mobile-web training sandbox in at least 2 Indian languages with 8 playable safe-vs-scam scenarios.",
+  "data": "Organizers provide translated scenario scripts and UI mock assets in English, Hindi, and Telugu (public_starter_pack); judges test with 3 unseen scam-variant scenarios at hour 24.",
+  "judging": "State-machine correctness across safe vs scam flows, usability without reading English text, and responsiveness on a standard smartphone browser.",
+  "green": "Pure client-side interactive simulation with clear visual/audio feedback on why an action is dangerous.",
+  "red": "Building a static quiz form or an open-ended chatbot."
+ },
+ {
+  "id": "OPI-06",
+  "track": "Open Innovation",
+  "title": "Open-Source License & Dependency Compatibility Resolver for Indian GovTech",
+  "core": "SAT Solver & SPDX Dependency Graph",
+  "example": "Public digital infrastructure teams shipping open-source GovTech modules under MIT/Apache-2.0 licenses accidentally pull in transitive AGPL or proprietary-clause libraries that violate government procurement IP rules.",
+  "problem": "Checking top-level `requirements.txt` or `package.json` misses deep transitive dependency license conflicts and dual-license nuances.",
+  "build": [
+   "Parse lockfiles (`package-lock.json`, `poetry.lock`, `pom.xml`) into a full transitive dependency DAG and normalize license expressions using SPDX identifiers.",
+   "Encode license compatibility rules (e.g., MIT ← Apache-2.0 allowed; MIT ← AGPL-3.0 conflict; GPL-2.0-only vs Apache-2.0 incompatibility) as Boolean SAT constraints.",
+   "Identify exact conflict paths from root package to offending transitive leaf and suggest compatible version upgrades/alternatives."
+  ],
+  "scope": "Scan real multi-hundred-package lockfiles in under 3 seconds, export an SPDX report, and flag planted transitive license incompatibilities.",
+  "data": "Public SPDX License List JSON + 10 sample repo lockfiles (public_starter_pack); hidden_judge_pack: 5 complex lockfiles with hidden 4-hop AGPL/CC-BY-NC transitive traps.",
+  "judging": "100% catch rate on planted transitive license conflicts and zero false positives on valid permissive/weak-copyleft combinations.",
+  "green": "Parses compound SPDX expressions (`MIT OR GPL-3.0`) properly via SAT/Boolean logic.",
+  "red": "Simple string search for \"GPL\" that flags `MIT OR GPL-3.0` dual-licensed packages as errors."
+ },
+ {
+  "id": "OPI-07",
+  "track": "Open Innovation",
+  "title": "Fair Gig-Worker Batch Assignment Under Multi-Objective Starvation Bounds",
+  "core": "Min-Cost Max-Flow & Envy-Freeness Bounds",
+  "example": "Hyperlocal delivery riders in Indian cities face extreme earnings inequality when greedy dispatch algorithms assign all short, high-tip orders to top-ranked riders while leaving others idle for hours in hot weather.",
+  "problem": "Pure shortest-distance dispatch maximizes short-term platform speed at the cost of rider starvation and high churn, while random round-robin ruins customer delivery SLAs.",
+  "build": [
+   "Model live order-rider dispatch as a rolling-window Min-Cost Max-Flow / bipartite matching problem over an OpenStreetMap road network.",
+   "Incorporate explicit fairness constraints— bounding maximum idle-time starvation and balancing expected earnings-per-hour across active riders while respecting food/grocery delivery SLAs.",
+   "Simulate a 4-hour dinner rush comparing greedy dispatch vs fairness-bounded optimization on both SLA compliance and rider Gini coefficient."
+  ],
+  "scope": "Run a 4-hour city dispatch simulation (1,000 orders, 80 riders) with live Pareto frontier tuning between SLA latency and rider earnings fairness.",
+  "data": "OpenStreetMap city road graph + organizer synthetic order-arrival and rider-shift logs (public_starter_pack and hidden_judge_pack).",
+  "judging": "Simultaneous improvement in rider earnings Gini coefficient and zero starved riders (>45 min idle) while keeping on-time SLA ≥95%.",
+  "green": "Uses formal bipartite matching / min-cost flow with dual fairness weights.",
+  "red": "Assigning orders to riders 10 km away just to equalize earnings, breaking delivery SLAs."
+ },
+ {
+  "id": "OPI-08",
+  "track": "Open Innovation",
+  "title": "Automated Braille & Large-Print STEM Textbook Layout Compiler",
+  "core": "Nemeth/UEB Translation & Constraint Typesetting",
+  "example": "NGOs and university disability cells in India spend weeks manually reformatting NCERT science and math chapters into Embossed Braille (BRF) and low-vision large-print editions because standard PDF-to-Braille tools scramble tables and equations.",
+  "problem": "Blind and low-vision students receive accessible textbooks months after the semester starts, falling behind in STEM courses.",
+  "build": [
+   "Parse structured Markdown/LaTeX STEM chapters containing headings, multi-column tables, and inline equations.",
+   "Translate math expressions into Nemeth / Unified English Braille (UEB) codes and linearize complex tables into Braille-compliant row-by-row cards respecting 40-cell × 25-line embosser page limits.",
+   "Output both a validated `.brf` (Braille Ready Format) file and a reflowed high-contrast 24pt large-print PDF without horizontal scrolling."
+  ],
+  "scope": "Compile a 10-page NCERT Physics/Math chapter into valid `.brf` and 24pt large-print PDF in under 5 seconds with visual Braille dot preview.",
+  "data": "Public NCERT open-licensed chapter excerpts + UEB/Nemeth rule tables (public_starter_pack and hidden_judge_pack).",
+  "judging": "Strict 40-character line-width compliance in generated `.brf` output, Nemeth math symbol accuracy, and zero clipped tables in large-print PDF.",
+  "green": "Enforces strict 40×25 Braille embosser pagination and proper table linearization.",
+  "red": "Simply outputting plain ASCII text renamed as `.brf`."
+ },
+ {
+  "id": "OPI-09",
+  "track": "Open Innovation",
+  "title": "Rural Cold-Storage Slot Auction & Spoilage-Risk Arbitrage Scheduler",
+  "core": "Perishability Decay & Mechanism Design",
+  "example": "Horticulture farmers harvesting tomatoes, grapes, or flowers face sudden mandi gluts where prices crash below transport cost, while nearby cold-storage chambers sit half-empty due to rigid seasonal bulk contracts.",
+  "problem": "Without dynamic short-term slot allocation that factors in crop respiration/spoilage rates and forecasted mandi price recovery, small farmers cannot decide whether to sell immediately at a loss or store for 5 days.",
+  "build": [
+   "Model crop-specific post-harvest shelf-life decay curves (temperature/humidity sensitivity) alongside historical mandi price-rebound distributions.",
+   "Build a Vickrey-Clarke-Groves (VCG) / truthful combinatorial slot allocator that matches small farmer lots into compatible temperature-zone cold-storage chambers (preventing ethylene-incompatible crop mixing).",
+   "Recommend optimal hold-vs-sell durations maximizing net farmer profit after storage fees."
+  ],
+  "scope": "Simulate a 30-day harvest glut across 200 small farmers and 5 multi-chamber cold storages, proving higher net farmer revenue and lower spoilage waste.",
+  "data": "Public Agmarknet daily price series + ICAR post-harvest crop compatibility/shelf-life tables (public_starter_pack and hidden_judge_pack).",
+  "judging": "Zero incompatible crop co-storage violations (e.g., ethylene-sensitive produce stored with high-ethylene emitters) and net farmer profit gain on hidden glut scenarios.",
+  "green": "Enforces chamber temperature/ethylene compatibility constraints and spoilage decay math.",
+  "red": "Treating cold storage as an infinite undifferentiated warehouse."
+ },
+ {
+  "id": "OPI-10",
+  "track": "Open Innovation",
+  "title": "Browser-Local Zero-Upload Video Lecture Bandwidth Compressor for 2G/3G",
+  "core": "WebAssembly / Canvas Keyframe & Slide Vectorizer",
+  "example": "Engineering students in rural hostels on weak mobile data connections struggle to stream 1-hour recorded screen-share lectures (500 MB+ MP4s) where 95% of pixels are static presentation slides with a small cursor or handwriting update.",
+  "problem": "Standard H.264/MP4 video re-encodes static slide frames thousands of times, wasting bandwidth, while cloud transcoding requires expensive servers.",
+  "build": [
+   "Build a browser-local (WebAssembly / WebCodecs / Canvas) lecture compressor that separates the audio track (Opus 24 kbps) from the video stream and detects slide transitions via perceptual hash / SSIM differencing.",
+   "Extract high-resolution WebP/AVIF slide keyframes plus compact delta bounding-box overlays only for moving cursor/pen strokes, packaging them into a self-contained replayable web bundle.",
+   "Achieve >85% file size reduction on screen-recorded lectures while keeping slide text sharper than standard low-bitrate MP4."
+  ],
+  "scope": "Compress a 15-minute 1080p screen-recorded coding/math lecture locally in the browser in under 30 seconds and play it back with synced audio and seek bar.",
+  "data": "Organizers provide 3 sample 1080p screen-recorded STEM lectures (public_starter_pack) and 2 unseen lectures with live stylus annotations (hidden_judge_pack).",
+  "judging": "Compression ratio (target ≥85% size reduction), Slide Text OCR readability retention (≥98%), and audio-visual sync drift (<50 ms).",
+  "green": "Runs 100% client-side using keyframe + dirty-rectangle delta encoding so static slides stay crystal clear.",
+  "red": "Just running `ffmpeg -crf 40` that turns slide equations into unreadable mush."
+ }
+]

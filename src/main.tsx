@@ -3,10 +3,12 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import App from './App.tsx';
 import { AdminPortal } from './pages/AdminPortal.tsx';
-import { Hackathon } from './pages/Hackathon.tsx';
-import { Register } from './pages/Register.tsx';
-import { HackDashboard } from './pages/HackDashboard.tsx';
 import './index.css';
+
+// Hackathon pages (with the 60 problem briefs + college list) load only when visited, keeping the home page light on phones.
+const Hackathon = lazy(() => import('./pages/Hackathon.tsx').then((m) => ({ default: m.Hackathon })));
+const Register = lazy(() => import('./pages/Register.tsx').then((m) => ({ default: m.Register })));
+const HackDashboard = lazy(() => import('./pages/HackDashboard.tsx').then((m) => ({ default: m.HackDashboard })));
 
 // Organiser console: its own chunk, so public visitors never download it.
 const ClaudeAdmin = lazy(() => import('./pages/claude/ClaudeAdmin.tsx').then((m) => ({ default: m.ClaudeAdmin })));

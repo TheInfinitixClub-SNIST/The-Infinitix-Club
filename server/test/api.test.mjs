@@ -76,13 +76,18 @@ test('draft autosave, validation and submit', async () => {
   assert.match(tooSmall.body.error, /2–3 members/);
   await A.put('/student/draft', { team_name: 'Byte Benders', members: [member(1, 'whatever@x.test'), member(2, 'bad-email')] });
   assert.match((await A.post('/student/submit')).body.error, /valid email/);
-  await A.put('/student/draft', { team_name: 'Byte Benders', problem: 'PS-03', members: [member(1, 'whatever@x.test'), member(2, 'member.a2@student.test')] });
+  // Branch and roll number are optional; roll is stored upper-case.
+  await A.put('/student/draft', { team_name: 'Byte Benders', problem: 'GAI-03', members: [member(1, 'whatever@x.test', { roll: '23311a6701' }), member(2, 'member.a2@student.test', { branch: '' })] });
   const ok = await A.post('/student/submit');
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
   assert.equal(ok.body.status, 'submitted');
   const me2 = await A.get('/student/me');
   regA = me2.body.registration;
   assert.equal(regA.fee_expected, 398);
+  assert.equal(regA.problem, 'GAI-03');
+  assert.equal(me2.body.members[0].roll_no, '23311A6701');
+  assert.equal(me2.body.members[1].branch, '');
+  assert.equal(me2.body.members[1].roll_no, '');
   // Leader email is always the Google account, whatever was typed.
   assert.equal(me2.body.members[0].email, 'leader.a@student.test');
   // Draft is locked after submit.

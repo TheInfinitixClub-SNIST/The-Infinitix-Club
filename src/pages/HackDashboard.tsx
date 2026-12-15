@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Loader2, Download, Check, Clock, AlertTriangle, MapPin, CalendarDays, Mail, Megaphone, FileText, Ticket } from 'lucide-react';
 import { Shell, ErrorBox, GoogleButton } from './Register.tsx';
+import { HACKATHON } from './Hackathon.tsx';
 import { QrImage } from '../components/QrImage.tsx';
 import { api, useApi, signInUrl, AUTH_ERRORS, PAY_LABEL, REG_LABEL, inr, when } from '../lib/hk.ts';
 
@@ -136,15 +137,21 @@ export const HackDashboard: React.FC = () => {
 
         <section className={card} aria-labelledby="team-h">
           <h2 id="team-h" className="text-xl">Team</h2>
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="text-left text-[#8f89bf]"><th className="py-2 pr-3 font-normal">Name</th><th className="pr-3 font-normal">Email</th><th className="pr-3 font-normal">College</th><th className="font-normal">Branch · Year</th></tr></thead>
-              <tbody>{members.map((m: any) => (
-                <tr key={m.id} className="border-t border-white/10"><td className="py-2 pr-3">{m.name}{m.position === 0 && <span className="ml-1.5 text-[10px] text-[#5ff0e6]">LEADER</span>}</td><td className="pr-3 break-all">{m.email}</td><td className="pr-3">{m.college}</td><td>{m.branch} · {m.year}</td></tr>
-              ))}</tbody>
-            </table>
-          </div>
-          {reg.problem && <p className="mt-3 text-sm text-[#bdb8e0]">Problem statement: <b className="text-white">{reg.problem}</b></p>}
+          <ul className="mt-4 grid sm:grid-cols-2 gap-3">
+            {members.map((m: any) => (
+              <li key={m.id} className="border-2 border-[#2b2160] p-3.5 text-sm space-y-1 min-w-0">
+                <p className="font-semibold text-white">{m.name}{m.position === 0 && <span className="ml-1.5 text-[10px] text-[#5ff0e6]">LEADER</span>}</p>
+                <p className="text-[#d6d1f5] break-all">{m.email}</p>
+                <p className="text-[#bdb8e0]">{m.college}</p>
+                <p className="text-[#bdb8e0]">{[m.branch, m.roll_no, m.year && `Year ${m.year}`].filter(Boolean).join(' · ')}</p>
+              </li>
+            ))}
+          </ul>
+          {reg.problem && (
+            <p className="mt-3 text-sm text-[#bdb8e0]">Problem statement: <b className="text-white">{reg.problem}</b>
+              {HACKATHON.problemStatements.find((p) => p.id === reg.problem)?.title && <> · {HACKATHON.problemStatements.find((p) => p.id === reg.problem)!.title}</>}
+            </p>
+          )}
         </section>
 
         {payments.length > 0 && (
