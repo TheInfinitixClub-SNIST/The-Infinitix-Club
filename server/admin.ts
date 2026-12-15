@@ -59,8 +59,9 @@ export function adminRoutes(): Router {
                 where r.is_demo = $1 and p.status = 'approved' and p.decided_at::date = d) as approvals
          from generate_series((now() at time zone 'Asia/Kolkata')::date - 20, (now() at time zone 'Asia/Kolkata')::date, '1 day') d`, [demo]);
     const colleges = await q(
-      `select m.college, count(*) n from hk_members m join hk_registrations r on r.id = m.registration_id
-        where r.is_demo = $1 and r.status not in ('draft','cancelled') group by 1 order by 2 desc limit 8`, [demo]);
+      // "SNIST", "Snist" and "S.N.I.S.T" are one college: group on letters/digits only, show the most common spelling.
+      `select mode() within group (order by m.college) as college, count(*) n from hk_members m join hk_registrations r on r.id = m.registration_id
+        where r.is_demo = $1 and r.status not in ('draft','cancelled') group by lower(regexp_replace(m.college, '[^a-zA-Z0-9]', '', 'g')) order by 2 desc limit 8`, [demo]);
     const hourly = await q(
       `select to_char(date_trunc('hour', ci.created_at at time zone 'Asia/Kolkata'), 'DD Mon HH24:00') as hour, count(*) n
          from hk_checkins ci join hk_passes ps on ps.id = ci.pass_id join hk_registrations r on r.id = ps.registration_id
@@ -91,14 +92,6 @@ export function adminRoutes(): Router {
     if (!sheetsReady()) alerts.push({ level: 'warn', text: 'Google Sheets is not configured: syncs are recorded as "mock".' });
     if (!env.googleClientId) alerts.push({ level: 'error', text: 'Google sign-in is not configured (GOOGLE_CLIENT_ID / SECRET missing).' });
     if (Number(flagged.n)) alerts.push({ level: 'error', text: `${flagged.n} payment submission(s) flagged (duplicate transaction ID, reused receipt or amount mismatch).` });
-    // People already in two active teams (registered before the phone check existed, or edited by an admin).
-    const dupes = await q(
-      `select k, string_agg(distinct coalesce(r.team_name, r.ref), ', ') teams from (
-         select m.registration_id, unnest(array['Phone ' || m.phone, m.email]) k from hk_members m) x
-         join hk_registrations r on r.id = x.registration_id
-        where r.is_demo = $1 and r.status in ('submitted','waitlisted','confirmed')
-        group by k having count(distinct r.id) > 1 limit 10`, [demo]);
-    for (const d of dupes) alerts.push({ level: 'error', text: `Duplicate: ${d.k} is in more than one team (${d.teams}).` });
     if (Number(j.failed_emails)) alerts.push({ level: 'error', text: `${j.failed_emails} confirmation email(s) failed. Retry from the participant's page.` });
     if (Number(j.failed_sheets)) alerts.push({ level: 'warn', text: `${j.failed_sheets} Google Sheets sync(s) failed.` });
     if (Number(c.waitlisted)) alerts.push({ level: 'info', text: `${c.waitlisted} team(s) on the waiting list.` });
