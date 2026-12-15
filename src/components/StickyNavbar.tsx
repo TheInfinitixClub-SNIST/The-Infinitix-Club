@@ -75,7 +75,7 @@ export const StickyNavbar: React.FC<StickyNavbarProps> = () => {
   ];
 
   return (
-    <header className="fixed top-4 inset-x-0 mx-auto w-[92%] max-w-6xl z-50 select-none">
+    <header className="fixed top-4 inset-x-0 mx-auto w-[92%] max-w-6xl z-40 select-none">
       {/* 
         ========================================================================
         Floating Island Geometry & Translucent Glassmorphism

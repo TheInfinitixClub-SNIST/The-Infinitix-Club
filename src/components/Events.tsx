@@ -1,4 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Calendar,
@@ -212,13 +213,12 @@ export const Events: React.FC = () => {
 
           <button
             onClick={() => handleTabChange('upcoming')}
-            className={`flex-1 py-2 px-4 rounded-xl text-xs font-semibold transition-all duration-300 flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`flex-1 py-2 px-4 rounded-xl text-xs font-semibold transition-all duration-300 cursor-pointer ${
               activeTab === 'upcoming'
                 ? 'bg-cyan-500/20 text-white border border-cyan-400/50 shadow-[0_0_15px_rgba(0,242,254,0.2)]'
                 : 'text-slate-300 hover:text-white hover:bg-white/[0.04] border border-transparent'
             }`}
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
             Upcoming ({upcomingEvents.length})
           </button>
         </div>
@@ -442,15 +442,15 @@ const EventModal: React.FC<EventModalProps> = ({ event, onClose }) => {
     event.cover_image_url ||
     (isUpcoming ? workshopImg : orientationImg);
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
       {/* Backdrop */}
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         onClick={onClose}
-        className="fixed inset-0 bg-[#0b0d19]/80 backdrop-blur-xl -z-10"
+        className="fixed inset-0 bg-black/80 backdrop-blur-sm -z-10"
       />
 
       {/* Modal Dialog Card */}
@@ -459,7 +459,7 @@ const EventModal: React.FC<EventModalProps> = ({ event, onClose }) => {
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 20 }}
         transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-        className="relative w-full max-w-3xl rounded-3xl bg-slate-950/95 border border-cyan-400/40 shadow-[0_24px_80px_rgba(0,0,0,0.8),0_0_50px_rgba(0,242,254,0.15)] overflow-hidden my-8"
+        className="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto my-auto rounded-3xl bg-slate-950/95 border border-cyan-400/40 shadow-[0_24px_80px_rgba(0,0,0,0.8),0_0_50px_rgba(0,242,254,0.15)]"
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-event-title"
@@ -604,6 +604,7 @@ const EventModal: React.FC<EventModalProps> = ({ event, onClose }) => {
           </div>
         </div>
       </motion.div>
-    </div>
+    </div>,
+    document.body
   );
 };
