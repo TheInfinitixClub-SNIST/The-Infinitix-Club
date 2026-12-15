@@ -5,7 +5,7 @@ export const VisionCard: React.FC = () => {
   return (
     <section
       id="vision-section"
-      className="relative w-full max-w-7xl mx-auto my-10 sm:my-14"
+      className="relative w-full max-w-7xl mx-auto my-10 sm:my-14 scroll-mt-28 md:scroll-mt-32"
     >
       {/* Background radial glow */}
       <div className="absolute -inset-1 bg-gradient-to-r from-cyan-500/15 via-indigo-600/15 to-purple-600/15 rounded-3xl blur-xl opacity-75 -z-10" />

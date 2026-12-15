@@ -108,7 +108,7 @@ export const Team: React.FC = () => {
   const nonTechMembers = members.filter((m) => m.tier === 'working_non_tech');
 
   return (
-    <section id="team" className="relative w-full max-w-7xl mx-auto my-20 sm:my-28 px-4 sm:px-6 lg:px-8">
+    <section id="team" className="relative w-full max-w-7xl mx-auto my-20 sm:my-28 px-4 sm:px-6 lg:px-8 scroll-mt-28 md:scroll-mt-32">
       <div className="space-y-20 sm:space-y-24">
         {/*
           ========================================================================

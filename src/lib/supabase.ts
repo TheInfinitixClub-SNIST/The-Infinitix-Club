@@ -46,6 +46,7 @@ export interface ClubEvent {
   instagram_url?: string | null;
   linkedin_url?: string | null;
   photos_url?: string | null;
+  order_index?: number | null;
   created_at?: string;
 }
 
