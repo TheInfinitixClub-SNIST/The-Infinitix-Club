@@ -23,6 +23,7 @@ export const PERMS = {
   'checkin.reverse': ['super', 'coordinator'],
   'passes.manage': ['super', 'coordinator'],
   'announce': ['super', 'coordinator'],
+  'eval': ['super', 'coordinator'],
   'export': ['super', 'payment', 'coordinator'],
   'settings': ['super'],
   'admins': ['super'],

@@ -1,4 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Calendar,
@@ -88,6 +89,23 @@ const FALLBACK_EVENTS: ClubEvent[] = [
   },
 ];
 
+const isEventWithin30Days = (eventDate?: string | null): boolean => {
+  if (!eventDate) return false;
+  let parsed = Date.parse(eventDate);
+  if (Number.isNaN(parsed)) {
+    const normalized = eventDate.replace(/(\d+)\s*[-–]\s*(\d+)/, '$2');
+    parsed = Date.parse(normalized);
+  }
+  if (Number.isNaN(parsed)) return false;
+
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const evDateObj = new Date(parsed);
+  const evDay = new Date(evDateObj.getFullYear(), evDateObj.getMonth(), evDateObj.getDate()).getTime();
+  const diffDays = (today - evDay) / (1000 * 60 * 60 * 24);
+  return diffDays >= 0 && diffDays <= 30;
+};
+
 export const Events: React.FC = () => {
   const [events, setEvents] = useState<ClubEvent[]>([]);
   const [activeTab, setActiveTab] = useState<'events' | 'upcoming'>('events');
@@ -100,6 +118,7 @@ export const Events: React.FC = () => {
       const { data, error } = await supabase
         .from('events')
         .select('*')
+        .order('order_index', { ascending: true, nullsFirst: false })
         .order('created_at', { ascending: false });
 
       if (error) {
@@ -169,7 +188,7 @@ export const Events: React.FC = () => {
   }, [selectedEvent]);
 
   return (
-    <section id="events" className="relative w-full max-w-7xl mx-auto my-16 sm:my-24 px-4 sm:px-6 lg:px-8">
+    <section id="events" className="relative w-full max-w-7xl mx-auto my-16 sm:my-24 px-4 sm:px-6 lg:px-8 scroll-mt-28 md:scroll-mt-32">
       {/* Section Header */}
       <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-14">
         <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white tracking-tight">
@@ -194,13 +213,12 @@ export const Events: React.FC = () => {
 
           <button
             onClick={() => handleTabChange('upcoming')}
-            className={`flex-1 py-2 px-4 rounded-xl text-xs font-semibold transition-all duration-300 flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`flex-1 py-2 px-4 rounded-xl text-xs font-semibold transition-all duration-300 cursor-pointer ${
               activeTab === 'upcoming'
                 ? 'bg-cyan-500/20 text-white border border-cyan-400/50 shadow-[0_0_15px_rgba(0,242,254,0.2)]'
                 : 'text-slate-300 hover:text-white hover:bg-white/[0.04] border border-transparent'
             }`}
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
             Upcoming ({upcomingEvents.length})
           </button>
         </div>
@@ -265,6 +283,7 @@ interface EventCardProps {
 const EventCard: React.FC<EventCardProps> = ({ event, onSelect }) => {
   const cardRef = useRef<HTMLDivElement>(null);
   const isUpcoming = event.category === 'upcoming';
+  const showRecentBadge = !isUpcoming && isEventWithin30Days(event.event_date);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!cardRef.current) return;
@@ -322,15 +341,17 @@ const EventCard: React.FC<EventCardProps> = ({ event, onSelect }) => {
             </span>
           )}
 
-          <span
-            className={`px-2 py-0.5 md:px-2.5 md:py-1 rounded-full text-[9px] md:text-[10px] font-bold tracking-wider uppercase backdrop-blur-md shadow-md shrink-0 ${
-              isUpcoming
-                ? 'bg-cyan-950/90 border border-cyan-400/50 text-cyan-300'
-                : 'bg-purple-950/90 border border-purple-400/40 text-purple-300'
-            }`}
-          >
-            {isUpcoming ? 'Upcoming' : 'Recent'}
-          </span>
+          {(isUpcoming || showRecentBadge) && (
+            <span
+              className={`px-2 py-0.5 md:px-2.5 md:py-1 rounded-full text-[9px] md:text-[10px] font-bold tracking-wider uppercase backdrop-blur-md shadow-md shrink-0 ${
+                isUpcoming
+                  ? 'bg-cyan-950/90 border border-cyan-400/50 text-cyan-300'
+                  : 'bg-purple-950/90 border border-purple-400/40 text-purple-300'
+              }`}
+            >
+              {isUpcoming ? 'Upcoming' : 'Recent'}
+            </span>
+          )}
         </div>
 
         {/* Venue Chip bottom left */}
@@ -416,19 +437,20 @@ interface EventModalProps {
 
 const EventModal: React.FC<EventModalProps> = ({ event, onClose }) => {
   const isUpcoming = event.category === 'upcoming';
+  const showRecentBadge = !isUpcoming && isEventWithin30Days(event.event_date);
   const imageSrc =
     event.cover_image_url ||
     (isUpcoming ? workshopImg : orientationImg);
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
       {/* Backdrop */}
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         onClick={onClose}
-        className="fixed inset-0 bg-[#0b0d19]/80 backdrop-blur-xl -z-10"
+        className="fixed inset-0 bg-black/80 backdrop-blur-sm -z-10"
       />
 
       {/* Modal Dialog Card */}
@@ -437,7 +459,7 @@ const EventModal: React.FC<EventModalProps> = ({ event, onClose }) => {
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 20 }}
         transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-        className="relative w-full max-w-3xl rounded-3xl bg-slate-950/95 border border-cyan-400/40 shadow-[0_24px_80px_rgba(0,0,0,0.8),0_0_50px_rgba(0,242,254,0.15)] overflow-hidden my-8"
+        className="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto my-auto rounded-3xl bg-slate-950/95 border border-cyan-400/40 shadow-[0_24px_80px_rgba(0,0,0,0.8),0_0_50px_rgba(0,242,254,0.15)]"
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-event-title"
@@ -465,15 +487,17 @@ const EventModal: React.FC<EventModalProps> = ({ event, onClose }) => {
 
           {/* Badges on image */}
           <div className="absolute bottom-4 left-6 right-6 flex flex-wrap items-center gap-2">
-            <span
-              className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider backdrop-blur-md ${
-                isUpcoming
-                  ? 'bg-cyan-950/90 border border-cyan-400/50 text-cyan-300'
-                  : 'bg-purple-950/90 border border-purple-400/40 text-purple-300'
-              }`}
-            >
-              {isUpcoming ? 'Upcoming Event' : 'Recent Event'}
-            </span>
+            {(isUpcoming || showRecentBadge) && (
+              <span
+                className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider backdrop-blur-md ${
+                  isUpcoming
+                    ? 'bg-cyan-950/90 border border-cyan-400/50 text-cyan-300'
+                    : 'bg-purple-950/90 border border-purple-400/40 text-purple-300'
+                }`}
+              >
+                {isUpcoming ? 'Upcoming Event' : 'Recent Event'}
+              </span>
+            )}
             {event.event_date && (
               <span className="px-3 py-1 rounded-full text-xs font-medium bg-slate-900/80 border border-white/20 text-slate-300 backdrop-blur-md flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5 text-cyan-400" />
@@ -566,7 +590,7 @@ const EventModal: React.FC<EventModalProps> = ({ event, onClose }) => {
                   className="bg-gradient-to-r from-cyan-500 to-purple-500 text-white px-4 py-2 rounded-lg text-xs font-medium flex items-center gap-2 hover:opacity-90 transition cursor-pointer"
                 >
                   <Images className="w-4 h-4" />
-                  <span>Photos</span>
+                  <span>Gallery</span>
                 </a>
               )}
             </div>
@@ -580,6 +604,7 @@ const EventModal: React.FC<EventModalProps> = ({ event, onClose }) => {
           </div>
         </div>
       </motion.div>
-    </div>
+    </div>,
+    document.body
   );
 };

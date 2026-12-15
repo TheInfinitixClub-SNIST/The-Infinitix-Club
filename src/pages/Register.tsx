@@ -333,6 +333,7 @@ const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () => void
   const [err, setErr] = useState('');
   const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad/i.test(navigator.userAgent);
   const link = s.upiId ? upiLink(s, amount, reg.ref) : '';
+  const ownQr: string | undefined = s.qrByAmount?.[String(amount)]; // organiser's own fixed-amount QR images, one per team size
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
@@ -376,7 +377,17 @@ const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () => void
         </div>
         <div className="mt-5 grid md:grid-cols-2 gap-6 items-start">
           <div className="text-center">
-            {link && (
+            {ownQr && (
+              <>
+                <img src={`/api/files/${ownQr}`} alt={`Payment QR for ${inr(amount)}`} className="inline-block w-56 h-auto rounded" />
+                <p className="mt-2 text-xs text-[#8f89bf]">This QR already has the exact amount ({inr(amount)}). Add your registration ID in the payment note if your app allows it.</p>
+                <div className="mt-3 flex flex-wrap justify-center gap-2">
+                  {isMobile && link && <a href={link} className={ghostBtn}><Smartphone className="w-4 h-4" /> Open UPI app</a>}
+                  <a href={`/api/files/${ownQr}?download=1`} className={ghostBtn}><Download className="w-4 h-4" /> Download QR</a>
+                </div>
+              </>
+            )}
+            {link && !ownQr && (
               <>
                 <div className="inline-block bg-white p-3"><QrImage data={link} size={200} alt={`UPI QR for ${inr(amount)}`} onReady={setQrUrl} /></div>
                 <p className="mt-2 text-xs text-[#8f89bf]">This QR already has the exact amount and your registration ID.</p>
@@ -386,14 +397,14 @@ const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () => void
                 </div>
               </>
             )}
-            {s.qrFileId && (
+            {s.qrFileId && !ownQr && (
               <div className={link ? 'mt-6 pt-5 border-t border-white/10' : ''}>
                 <p className="text-xs text-[#bdb8e0] mb-2">{link ? 'Or scan our official QR and type the amount:' : 'Scan our official QR and pay exactly this amount:'}</p>
                 <img src={`/api/files/${s.qrFileId}`} alt="Official Infinitix payment QR" className="inline-block w-52 h-auto bg-white p-2" />
                 <div className="mt-2"><a href={`/api/files/${s.qrFileId}?download=1`} className="text-xs text-[#5ff0e6] hover:underline inline-flex items-center gap-1"><Download className="w-3.5 h-3.5" /> Download QR</a></div>
               </div>
             )}
-            {!link && !s.qrFileId && <p className="text-sm text-amber-200">The payment QR hasn't been published yet. Please check back soon.</p>}
+            {!link && !s.qrFileId && !ownQr && <p className="text-sm text-amber-200">The payment QR hasn't been published yet. Please check back soon.</p>}
           </div>
           <div className="space-y-3 text-sm">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
@@ -408,7 +419,7 @@ const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () => void
               <li>Add <b className="font-mono">{reg.ref}</b> in the payment note if your app allows it.</li>
               <li>Screenshot the success screen and upload it below with the UTR.</li>
             </ol>
-            <p className="text-xs text-[#8f89bf]">An organiser matches every receipt against our account before confirming. Edited or reused screenshots are rejected.</p>
+            <p className="text-xs text-[#8f89bf]">Upload the screenshot that shows the <b>amount, "Successful" and the UPI transaction ID / UTR</b> (open the payment's details in your app) — it gets checked faster. An organiser still matches every receipt against our account before confirming. Edited or reused screenshots are rejected.</p>
           </div>
         </div>
       </div>

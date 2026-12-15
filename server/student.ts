@@ -6,6 +6,7 @@ import { requireUser, rateLimit, can } from './auth';
 import { passPdf } from './pdf';
 import { passesFor } from './approve';
 import { sendMail, templates } from './mail';
+import { checkReceipt } from './receiptCheck';
 
 const ACTIVE = ['submitted', 'waitlisted', 'confirmed'];
 const MAX_FILE = 10 * 1024 * 1024;
@@ -78,7 +79,7 @@ async function myRegistration(user: { id: string; email: string }) {
 export function publicRoutes(): Router {
   const r = express.Router();
   r.get('/settings', async (_req, res) => {
-    const s = await getSettings();
+    const { upiAccountName, ...s } = await getSettings();
     const taken = await takenCount(s.demoMode);
     res.json({ ...s, taken, window: registrationWindow(s, taken), spotsLeft: s.maxTeams ? Math.max(0, s.maxTeams - taken) : null });
   });
@@ -100,7 +101,7 @@ export function studentRoutes(): Router {
     if (!reg) return res.json({ user: u, registration: null, asMember: false });
     const members = await q(`select id, position, name, email, phone, college, branch, year from hk_members where registration_id = $1 order by position`, [reg.id]);
     const payments = asMember ? [] : await q(
-      `select id, file_id, utr, claimed_amount, paid_on, expected_amount, status, verified_amount, reason, created_at, decided_at
+      `select id, file_id, utr, claimed_amount, paid_on, expected_amount, status, verified_amount, reason, created_at, decided_at, auto_check->>'status' as auto_status
          from hk_payments where registration_id = $1 and status <> 'superseded' order by created_at desc`, [reg.id]);
     const passes = reg.payment_status === 'approved'
       ? (await passesFor(reg.id, asMember || undefined)).map(({ id, member_id, token, code, status, name }) => ({ id, member_id, token, code, status, name }))
@@ -147,13 +148,17 @@ export function studentRoutes(): Router {
       if (!reg) throw bad('Fill in the form first.');
       if (reg.status !== 'draft') return { already: true, reg };
       const { members, teamName, problem } = validate(s, reg.draft, u.email);
-      // Nobody can be on two active teams.
+      // Nobody can be on two active teams: same email or same phone number blocks the submit.
       const clash = (await c.query(
-        `select m.email from hk_members m join hk_registrations r on r.id = m.registration_id
-          where m.email = any($1) and r.status = any($2) and r.is_demo = $3 and r.id <> $4`,
-        [members.map((m) => m.email), ACTIVE, reg.is_demo, reg.id],
+        `select m.email, m.phone, coalesce(r.team_name, r.ref) as team from hk_members m join hk_registrations r on r.id = m.registration_id
+          where (m.email = any($1) or m.phone = any($5)) and r.status = any($2) and r.is_demo = $3 and r.id <> $4`,
+        [members.map((m) => m.email), ACTIVE, reg.is_demo, reg.id, members.map((m) => m.phone)],
       )).rows;
-      if (clash.length) throw new HttpError(409, `${clash.map((x) => x.email).join(', ')} is already registered in another team.`);
+      if (clash.length) {
+        const x = clash[0];
+        const mine = members.find((m) => m.email === x.email) ? x.email : `Phone ${x.phone}`;
+        throw new HttpError(409, `${mine} is already registered in team "${x.team}". One person can only be in one team.`);
+      }
       // Serialise capacity checks so two last-minute submissions can't both take the final slot.
       await c.query('select pg_advisory_xact_lock(724002)');
       const taken = Number((await c.query(`select count(*) n from hk_registrations where is_demo = $1 and status in ('submitted','confirmed')`, [reg.is_demo])).rows[0].n);
@@ -244,8 +249,9 @@ export function studentRoutes(): Router {
       )).rows[0];
       await c.query(`update hk_registrations set payment_status = 'pending', updated_at = now() where id = $1`, [reg.id]);
       await audit(u.email, 'payment.submit', reg.id, { paymentId: pay.id, utr, amount, flags }, c);
-      return { reg, flags };
+      return { reg, flags, paymentId: pay.id as string };
     });
+    checkReceipt(out.paymentId).catch((err) => console.error('[receipt-check]', err.message)); // advisory, runs in the background
     const leader = await q1(`select name from hk_members where registration_id = $1 and position = 0`, [out.reg.id]);
     sendMail({
       to: u.email, template: 'payment_submitted', registrationId: out.reg.id, by: 'system',
