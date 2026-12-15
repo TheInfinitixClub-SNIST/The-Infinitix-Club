@@ -37,6 +37,9 @@ export const RegBadge: React.FC<{ s: string }> = ({ s }) => <Badge tone={REG_TON
 const JOB_TONE: Record<string, string> = { ok: 'emerald', sent: 'emerald', mock: 'violet', failed: 'rose', pending: 'amber', none: 'slate', skipped: 'slate' };
 const JOB_LABEL: Record<string, string> = { ok: 'Sent', sent: 'Sent', mock: 'Mock (not sent)', failed: 'Failed', pending: 'Pending', none: '—', skipped: 'Skipped' };
 export const JobBadge: React.FC<{ s: string; okLabel?: string }> = ({ s, okLabel }) => <Badge tone={JOB_TONE[s]}>{s === 'ok' && okLabel ? okLabel : JOB_LABEL[s] || s}</Badge>;
+/** Result of the automatic OCR pre-check of the screenshot. Advisory: approval stays manual. */
+export const AutoBadge: React.FC<{ a?: { status: string } | null }> = ({ a }) =>
+  !a ? <Badge tone="slate">Auto-check…</Badge> : a.status === 'auto_verified' ? <Badge tone="cyan">Partially verified</Badge> : <Badge tone="amber">Under verification</Badge>;
 export const FLAG_LABEL: Record<string, string> = { duplicate_utr: 'Duplicate UTR', duplicate_receipt: 'Reused receipt', amount_mismatch: 'Amount mismatch' };
 
 type BtnProps = React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger' | 'success' | 'subtle'; size?: 'sm' | 'md'; busy?: boolean };

@@ -419,7 +419,7 @@ const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () => void
               <li>Add <b className="font-mono">{reg.ref}</b> in the payment note if your app allows it.</li>
               <li>Screenshot the success screen and upload it below with the UTR.</li>
             </ol>
-            <p className="text-xs text-[#8f89bf]">An organiser matches every receipt against our account before confirming. Edited or reused screenshots are rejected.</p>
+            <p className="text-xs text-[#8f89bf]">Upload the screenshot that shows the <b>amount, "Successful" and the UPI transaction ID / UTR</b> (open the payment's details in your app) — it gets checked faster. An organiser still matches every receipt against our account before confirming. Edited or reused screenshots are rejected.</p>
           </div>
         </div>
       </div>

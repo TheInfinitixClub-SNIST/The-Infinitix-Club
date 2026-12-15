@@ -102,7 +102,11 @@ export const HackDashboard: React.FC = () => {
           <ErrorBox><b>{reg.payment_status === 'rejected' ? 'Payment not verified.' : 'Please resubmit your payment details.'}</b> {last.reason}</ErrorBox>
         )}
         {['pending', 'under_review'].includes(reg.payment_status) && (
-          <div className={card}><h2 className="text-lg flex items-center gap-2"><Clock className="w-5 h-5 text-amber-200" /> Verifying your payment</h2><p className="mt-1 text-sm text-[#bdb8e0]">An organiser is matching your receipt against our account. You'll get an email with your entry pass once it's approved — usually within a day.</p></div>
+          last?.auto_status === 'auto_verified' ? (
+            <div className={card}><h2 className="text-lg flex items-center gap-2"><Clock className="w-5 h-5 text-[#5ff0e6]" /> Partially verified</h2><p className="mt-1 text-sm text-[#bdb8e0]">Our automatic check found your transaction ID, amount and our UPI ID on the screenshot. An organiser will now confirm it in our bank account. You'll get an email with your entry pass once it's approved.</p></div>
+          ) : (
+            <div className={card}><h2 className="text-lg flex items-center gap-2"><Clock className="w-5 h-5 text-amber-200" /> Under verification</h2><p className="mt-1 text-sm text-[#bdb8e0]">An organiser is matching your receipt against our account. You'll get an email with your entry pass once it's approved — usually within a day.</p></div>
+          )
         )}
         {canPay && <Link to="/register" className="px-btn w-full inline-flex items-center justify-center px-6 py-3 font-semibold">{reg.payment_status === 'not_paid' ? `Pay ${inr(reg.fee_expected)} now` : 'Resubmit payment'}</Link>}
 

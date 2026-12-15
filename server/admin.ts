@@ -91,6 +91,14 @@ export function adminRoutes(): Router {
     if (!sheetsReady()) alerts.push({ level: 'warn', text: 'Google Sheets is not configured: syncs are recorded as "mock".' });
     if (!env.googleClientId) alerts.push({ level: 'error', text: 'Google sign-in is not configured (GOOGLE_CLIENT_ID / SECRET missing).' });
     if (Number(flagged.n)) alerts.push({ level: 'error', text: `${flagged.n} payment submission(s) flagged (duplicate transaction ID, reused receipt or amount mismatch).` });
+    // People already in two active teams (registered before the phone check existed, or edited by an admin).
+    const dupes = await q(
+      `select k, string_agg(distinct coalesce(r.team_name, r.ref), ', ') teams from (
+         select m.registration_id, unnest(array['Phone ' || m.phone, m.email]) k from hk_members m) x
+         join hk_registrations r on r.id = x.registration_id
+        where r.is_demo = $1 and r.status in ('submitted','waitlisted','confirmed')
+        group by k having count(distinct r.id) > 1 limit 10`, [demo]);
+    for (const d of dupes) alerts.push({ level: 'error', text: `Duplicate: ${d.k} is in more than one team (${d.teams}).` });
     if (Number(j.failed_emails)) alerts.push({ level: 'error', text: `${j.failed_emails} confirmation email(s) failed. Retry from the participant's page.` });
     if (Number(j.failed_sheets)) alerts.push({ level: 'warn', text: `${j.failed_sheets} Google Sheets sync(s) failed.` });
     if (Number(c.waitlisted)) alerts.push({ level: 'info', text: `${c.waitlisted} team(s) on the waiting list.` });
@@ -266,7 +274,7 @@ export function adminRoutes(): Router {
     const status = text(req.query.status, 20) || null;
     const like = req.query.q ? `%${text(req.query.q, 80)}%` : null;
     res.json(await q(
-      `select p.id, p.registration_id, p.utr, p.claimed_amount, p.expected_amount, p.verified_amount, p.paid_on, p.status, p.flags,
+      `select p.id, p.registration_id, p.utr, p.claimed_amount, p.expected_amount, p.verified_amount, p.paid_on, p.status, p.flags, p.auto_check,
               p.created_at, p.decided_at, p.decided_by, p.reason, p.notes, p.file_id, f.mime, r.ref, r.team_name, r.status as reg_status,
               l.name as leader, l.email, l.phone, l.college,
               (select count(*) from hk_payments d where upper(d.utr) = upper(p.utr) and d.id <> p.id and d.status <> 'superseded') as utr_dupes
@@ -466,6 +474,44 @@ export function adminRoutes(): Router {
   r.delete('/announcements/:id', requirePerm('announce'), async (req, res) => {
     await pool.query(`delete from hk_announcements where id = $1`, [req.params.id]);
     await audit(req.user!.email, 'announcement.delete', null, { id: req.params.id });
+    res.json({ ok: true });
+  });
+
+  // ---------- Evaluation: judges score on paper, organisers type each sheet in (one row per team per judge) ----------
+  r.get('/eval', requirePerm('eval'), async (req, res) => {
+    const demo = await demoParam(req.query.demo);
+    const s = await getSettings();
+    const teams = await q(
+      `select r.id, r.ref, r.team_name, r.problem,
+              (select count(*) from hk_checkins c join hk_passes ps on ps.id = c.pass_id where ps.registration_id = r.id and c.reversed_at is null) as checked_in,
+              coalesce((select json_agg(json_build_object('id', sc.id, 'judge', sc.judge, 'scores', sc.scores, 'total', sc.total, 'comment', sc.comment) order by sc.judge)
+                          from hk_scores sc where sc.registration_id = r.id), '[]') as sheets
+         from hk_registrations r where r.is_demo = $1 and r.status = 'confirmed' order by r.team_name`, [demo]);
+    res.json({ criteria: s.evalCriteria, max: 10, teams });
+  });
+  r.put('/eval/:id', requirePerm('eval'), express.json(), async (req, res) => {
+    const s = await getSettings();
+    const judge = text(req.body?.judge, 60).replace(/\s+/g, ' ');
+    if (!judge) throw bad('Enter the judge name (as on the paper sheet).');
+    const scores: Record<string, number> = {};
+    for (const c of s.evalCriteria) {
+      const v = Number(req.body?.scores?.[c]);
+      if (!Number.isFinite(v) || v < 0 || v > 10) throw bad(`${c}: enter marks from 0 to 10.`);
+      scores[c] = Math.round(v * 2) / 2; // paper sheets allow half marks
+    }
+    const total = Object.values(scores).reduce((a, b) => a + b, 0);
+    const reg = await q1(`select id from hk_registrations where id = $1 and status = 'confirmed'`, [req.params.id]);
+    if (!reg) throw bad('Only confirmed teams can be scored.');
+    await pool.query(
+      `insert into hk_scores (registration_id, judge, scores, total, comment, entered_by) values ($1,$2,$3,$4,$5,$6)
+       on conflict (registration_id, judge) do update set scores = excluded.scores, total = excluded.total, comment = excluded.comment, entered_by = excluded.entered_by, updated_at = now()`,
+      [reg.id, judge, JSON.stringify(scores), total, text(req.body?.comment, 500) || null, req.user!.email]);
+    await audit(req.user!.email, 'eval.score', reg.id, { judge, total });
+    res.json({ ok: true, total });
+  });
+  r.delete('/eval/score/:id', requirePerm('eval'), async (req, res) => {
+    const row = await q1(`delete from hk_scores where id = $1 returning registration_id, judge`, [req.params.id]);
+    if (row) await audit(req.user!.email, 'eval.delete', row.registration_id, { judge: row.judge });
     res.json({ ok: true });
   });
 

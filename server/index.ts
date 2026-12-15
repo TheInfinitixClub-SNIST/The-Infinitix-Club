@@ -5,6 +5,7 @@ import { env, migrate, pool, HttpError } from './core';
 import { authRoutes, loadSession, csrf, rateLimit } from './auth';
 import { publicRoutes, studentRoutes, fileRoutes } from './student';
 import { adminRoutes } from './admin';
+import { backfillReceiptChecks } from './receiptCheck';
 
 const app = express();
 app.set('trust proxy', true); // Render → (Netlify →) client: use X-Forwarded-For for rate limits
@@ -44,6 +45,7 @@ app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
 migrate()
   .then(() => {
     app.listen(env.port, () => console.log(`[api] listening on ${env.port} (${env.production ? 'production' : 'dev'})`));
+    backfillReceiptChecks().catch((err) => console.error('[receipt-check] backfill', err.message));
     // Render's free plan sleeps after 15 idle minutes; a self-ping keeps the gate scanner instant (same trick as Overlay).
     if (env.keepAwakeUrl) setInterval(() => fetch(env.keepAwakeUrl).catch(() => {}), 10 * 60 * 1000);
   })

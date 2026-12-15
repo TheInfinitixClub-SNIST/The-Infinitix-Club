@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Search, ZoomIn, ZoomOut, Download, AlertTriangle, CheckCircle2, XCircle, RotateCcw, Eye, ChevronRight, RefreshCw } from 'lucide-react';
 import { api, useApi, inr, when } from '../../lib/hk.ts';
-import { Card, Badge, PayBadge, Btn, Modal, Empty, Skeleton, ErrorLine, FLAG_LABEL, input, Field, useToast, cx, JobBadge } from './ui.tsx';
+import { Card, Badge, PayBadge, Btn, Modal, Empty, Skeleton, ErrorLine, FLAG_LABEL, input, Field, useToast, cx, JobBadge, AutoBadge } from './ui.tsx';
 
 type Step = { step: string; status: string; detail?: string };
 const FILTERS = [
@@ -112,7 +112,18 @@ const Review: React.FC<{ p: any; onDone: (next?: boolean) => void }> = ({ p, onD
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-mono text-base text-white">{p.ref}</span> <PayBadge s={p.status} />
           {p.flags.map((f: string) => <Badge key={f} tone="rose"><AlertTriangle className="h-3 w-3" />{FLAG_LABEL[f] || f}</Badge>)}
+          <AutoBadge a={p.auto_check} />
         </div>
+        {p.auto_check && (
+          <div className="rounded-lg border border-white/10 p-3 text-xs">
+            <div className="mb-1.5 text-slate-500">Automatic screenshot check (advisory — still confirm in the bank account)</div>
+            <ul className="grid grid-cols-2 gap-1">
+              {([['utr', 'UTR on screenshot'], ['amount', 'Exact amount'], ['success', '"Successful" status'], ['payee', 'Our UPI ID / name']] as const).map(([k, l]) => (
+                <li key={k} className={p.auto_check.checks[k] ? 'text-emerald-300' : 'text-rose-300'}>{p.auto_check.checks[k] ? '✓' : '✗'} {l}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
           <dt className="text-slate-500">Team</dt><dd className="text-slate-100">{p.team_name || '—'}</dd>
           <dt className="text-slate-500">Leader</dt><dd className="text-slate-100">{p.leader}</dd>
@@ -226,7 +237,7 @@ export const Payments: React.FC<{ demo: string; preset?: string }> = ({ demo, pr
                   <td className={cx('px-3 tabular-nums', p.claimed_amount !== p.expected_amount ? 'text-rose-300' : 'text-slate-100')}>{inr(p.claimed_amount)}</td>
                   <td className="px-3 font-mono text-xs text-slate-300">{p.utr}</td>
                   <td className="px-3"><div className="flex flex-wrap gap-1">{p.flags.map((f: string) => <Badge key={f} tone="rose">{FLAG_LABEL[f] || f}</Badge>)}</div></td>
-                  <td className="px-3"><PayBadge s={p.status} /></td>
+                  <td className="px-3"><div className="flex flex-wrap gap-1"><PayBadge s={p.status} />{['pending', 'under_review'].includes(p.status) && <AutoBadge a={p.auto_check} />}</div></td>
                   <td className="px-3 text-xs text-slate-400">{when(p.created_at)}</td>
                 </tr>
               ))}

@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import {
   LayoutDashboard, Users, UsersRound, Wallet, ScanLine, ClipboardCheck, Mail, Megaphone, Sheet, FileDown, Settings as Cog,
-  ShieldCheck, ScrollText, LogOut, Menu, X, Loader2, AlertTriangle, Info, CheckCircle2, ExternalLink,
+  ShieldCheck, ScrollText, LogOut, Menu, X, Loader2, AlertTriangle, Info, CheckCircle2, ExternalLink, Trophy,
 } from 'lucide-react';
 import { useApi, signInUrl, signOut, AUTH_ERRORS, inr, when } from '../../lib/hk.ts';
 const InfinitixBadge: React.FC<{ size: number }> = ({ size }) => (
@@ -13,6 +13,7 @@ import { Card, Badge, PayBadge, Bars, HBars, ErrorLine, Skeleton, ToastProvider,
 import { Payments } from './Payments.tsx';
 import { Participants, Teams } from './People.tsx';
 import { Scanner } from './Scanner.tsx';
+import { Evaluation } from './Evaluation.tsx';
 import { Attendance, Emails, Announcements, Sheets, Reports, Settings, Admins, Audit } from './Ops.tsx';
 
 type Section = { key: string; label: string; icon: React.ElementType; perm: string; badge?: 'pending' | 'failed' };
@@ -23,6 +24,7 @@ const SECTIONS: Section[] = [
   { key: 'payments', label: 'Payment verification', icon: Wallet, perm: 'pay.view', badge: 'pending' },
   { key: 'scanner', label: 'Gate scanner', icon: ScanLine, perm: 'gate.scan' },
   { key: 'attendance', label: 'Attendance', icon: ClipboardCheck, perm: 'gate.scan' },
+  { key: 'evaluation', label: 'Evaluation', icon: Trophy, perm: 'eval' },
   { key: 'emails', label: 'Email', icon: Mail, perm: 'mail.send', badge: 'failed' },
   { key: 'announcements', label: 'Announcements', icon: Megaphone, perm: 'regs.view' },
   { key: 'sheets', label: 'Google Sheets', icon: Sheet, perm: 'sheets' },
@@ -236,6 +238,7 @@ const Console: React.FC<{ scannerOnly?: boolean }> = ({ scannerOnly }) => {
           {section === 'payments' && <Payments demo={demo} preset={preset.preset} />}
           {section === 'scanner' && <Scanner demo={demo} />}
           {section === 'attendance' && <Attendance demo={demo} perms={perms} />}
+          {section === 'evaluation' && <Evaluation demo={demo} />}
           {section === 'emails' && <Emails />}
           {section === 'announcements' && <Announcements perms={perms} />}
           {section === 'sheets' && <Sheets />}

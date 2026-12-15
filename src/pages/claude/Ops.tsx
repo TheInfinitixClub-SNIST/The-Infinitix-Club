@@ -216,7 +216,7 @@ export const Settings: React.FC<{ onSaved: () => void }> = ({ onSaved }) => {
   const [qrBusy, setQrBusy] = useState(false);
   const [purge, setPurge] = useState(false);
   const [purgeText, setPurgeText] = useState('');
-  useEffect(() => { if (d.data) setF({ ...d.data, rulesText: (d.data.rules || []).join('\n') }); }, [d.data]);
+  useEffect(() => { if (d.data) setF({ ...d.data, rulesText: (d.data.rules || []).join('\n'), criteriaText: (d.data.evalCriteria || []).join('\n') }); }, [d.data]);
   if (!f) return d.error ? <ErrorLine error={d.error} retry={d.reload} /> : <Skeleton rows={10} />;
   const set = (k: string, v: any) => setF({ ...f, [k]: v });
   const text = (k: string, labelText: string, hint?: string) => <Field label={labelText} hint={hint}><input className={input} value={f[k] ?? ''} onChange={(e) => set(k, e.target.value)} /></Field>;
@@ -232,8 +232,9 @@ export const Settings: React.FC<{ onSaved: () => void }> = ({ onSaved }) => {
     if (d.data.demoMode && !f.demoMode && !window.confirm('Switch OFF demo mode? From now on new registrations are REAL. Demo data stays separate and can be purged.')) return;
     setBusy(true);
     try {
-      const { rulesText, ...rest } = f;
-      await api('/admin/settings', { method: 'PUT', body: { ...rest, rules: rulesText.split('\n').map((s: string) => s.trim()).filter(Boolean) } });
+      const { rulesText, criteriaText, ...rest } = f;
+      const lines = (t: string) => t.split('\n').map((s: string) => s.trim()).filter(Boolean);
+      await api('/admin/settings', { method: 'PUT', body: { ...rest, rules: lines(rulesText), evalCriteria: lines(criteriaText) } });
       toast('Settings saved — the public page updates immediately');
       d.reload();
       onSaved();
@@ -256,6 +257,7 @@ export const Settings: React.FC<{ onSaved: () => void }> = ({ onSaved }) => {
           {date('endsAt', 'Event ends')}{date('regOpensAt', 'Registration opens', 'Empty = open now')}{date('regClosesAt', 'Registration closes')}
           <Field label="Tagline" className="md:col-span-3"><textarea className={input} rows={2} value={f.tagline} onChange={(e) => set('tagline', e.target.value)} /></Field>
           <Field label="Rules (one per line; empty = keep the page's built-in rules)" className="md:col-span-3"><textarea className={input} rows={5} value={f.rulesText} onChange={(e) => set('rulesText', e.target.value)} /></Field>
+          <Field label="Judging criteria (one per line, 10 marks each — match the judges' paper sheet)" className="md:col-span-3"><textarea className={input} rows={5} value={f.criteriaText} onChange={(e) => set('criteriaText', e.target.value)} /></Field>
         </div>
       </Card>
       <Card title="Teams & capacity">
@@ -269,6 +271,7 @@ export const Settings: React.FC<{ onSaved: () => void }> = ({ onSaved }) => {
           {num('fee', 'Fee (₹)')}
           <Field label="Fee is"><select className={input} value={f.feeMode} onChange={(e) => set('feeMode', e.target.value)}><option value="per_member">Per member</option><option value="per_team">Per team</option></select></Field>
           {text('upiId', 'UPI ID', 'Enables the exact-amount QR')}{text('upiName', 'Receiver name')}
+          {text('upiAccountName', 'Bank account holder name', 'As payers see it on their receipt. Used only by the automatic screenshot check; not shown publicly.')}
           {text('contactEmail', 'Contact email')}{text('contactPhone', 'Contact phone')}
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-4 rounded-lg border border-white/10 p-3">

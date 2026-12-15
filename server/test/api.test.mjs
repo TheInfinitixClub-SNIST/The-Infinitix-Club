@@ -99,6 +99,11 @@ test('duplicates: team name and a member already on another team', async () => {
   const r2 = await B.post('/student/submit');
   assert.equal(r2.status, 409);
   assert.match(r2.body.error, /already registered/);
+  // Same phone number as a member of another team, with a new email: also blocked.
+  await B.put('/student/draft', { team_name: 'Null Pointers', members: [member(3, ''), member(4, 'member.b2@student.test', { phone: member(1, '').phone })] });
+  const r3 = await B.post('/student/submit');
+  assert.equal(r3.status, 409);
+  assert.match(r3.body.error, /Phone \d{10} is already registered in team/);
   await B.put('/student/draft', { team_name: 'Null Pointers', members: [member(3, ''), member(4, 'member.b2@student.test')] });
   assert.equal((await B.post('/student/submit')).status, 200);
 });
@@ -251,6 +256,23 @@ test('settings drive the public page and fee', async () => {
   const audit = await boss.get('/admin/audit');
   assert.ok(audit.body.some((a) => a.action === 'settings.update'));
   assert.ok(audit.body.some((a) => a.action === 'payment.approve'));
+});
+
+test('evaluation: organisers type judge sheets; gate volunteers cannot', async () => {
+  assert.equal((await gate.get('/admin/eval')).status, 403);
+  const e = (await boss.get('/admin/eval')).body;
+  const team = e.teams.find((t) => t.id === regA.id);
+  assert.ok(team, 'confirmed team is listed');
+  const marks = (n) => Object.fromEntries(e.criteria.map((c) => [c, n]));
+  assert.equal((await boss.put(`/admin/eval/${regA.id}`, { judge: 'Dr. Rao', scores: { ...marks(8), [e.criteria[0]]: 11 } })).status, 400);
+  assert.equal((await boss.put(`/admin/eval/${regA.id}`, { judge: '', scores: marks(8) })).status, 400);
+  assert.equal((await boss.put(`/admin/eval/${regA.id}`, { judge: 'Dr. Rao', scores: marks(8) })).body.total, 8 * e.criteria.length);
+  assert.equal((await boss.put(`/admin/eval/${regA.id}`, { judge: 'Dr. Rao', scores: marks(7.5) })).body.total, 7.5 * e.criteria.length); // re-entry updates, no duplicate
+  await boss.put(`/admin/eval/${regA.id}`, { judge: 'Ms. Iyer', scores: marks(6) });
+  const sheets = (await boss.get('/admin/eval')).body.teams.find((t) => t.id === regA.id).sheets;
+  assert.deepEqual(sheets.map((s) => s.judge), ['Dr. Rao', 'Ms. Iyer']);
+  assert.equal((await boss.del(`/admin/eval/score/${sheets[1].id}`)).status, 200);
+  assert.equal((await boss.get('/admin/eval')).body.teams.find((t) => t.id === regA.id).sheets.length, 1);
 });
 
 test('overview numbers come from the database', async () => {

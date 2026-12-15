@@ -159,6 +159,8 @@ export const DEFAULT_SETTINGS = {
   maxTeams: 150,
   upiId: '',
   upiName: 'The Infinitix Club',
+  upiAccountName: '',      // bank account holder's name payers see on their receipt; used by the screenshot check, never sent to the public site
+  evalCriteria: ['Innovation', 'Technical depth', 'Design / UX', 'Presentation', 'Impact'] as string[], // judging sheet, 10 marks each
   qrFileId: '',            // official QR uploaded in /claude → Settings
   contactEmail: 'theinfinitixclubsnist@gmail.com',
   contactPhone: '',
