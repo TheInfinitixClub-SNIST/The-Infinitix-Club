@@ -113,7 +113,7 @@ export async function sendMail(opts: {
       const info = await transport.sendMail({
         from: env.smtp.from,
         to: opts.to,
-        replyTo: env.smtp.user,
+        replyTo: env.smtp.from.match(/<([^>]+)>/)?.[1] || env.smtp.user, // relay logins (e.g. Brevo) aren't real inboxes
         subject: opts.mail.subject,
         html: opts.mail.html,
         text: opts.mail.text,

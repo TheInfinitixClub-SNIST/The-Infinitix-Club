@@ -35,12 +35,21 @@ function useCamera(onCode: (text: string) => void, paused: boolean) {
     stream?.getTracks().forEach((t) => t.stop());
     if (!navigator.mediaDevices?.getUserMedia) return setError('This browser cannot open the camera. Use Chrome or Safari, or type the backup code.');
     try {
-      const s = await navigator.mediaDevices.getUserMedia({
+      let s = await navigator.mediaDevices.getUserMedia({
         video: id ? { deviceId: { exact: id } } : { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } },
         audio: false,
       });
+      // A laptop's linked phone (iPhone Continuity Camera, Desk View) is the backup camera: list it last and
+      // don't open it by default when the laptop has its own camera. Labels are only readable after permission.
+      const isPhone = (label: string) => /iphone|ipad|continuity|desk view|android|phone/i.test(label);
+      const all = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput')
+        .sort((a, b) => Number(isPhone(a.label)) - Number(isPhone(b.label)));
+      const own = all.find((d) => !isPhone(d.label));
+      if (!id && own && isPhone(s.getVideoTracks()[0]?.label || '')) {
+        s.getTracks().forEach((t) => t.stop());
+        s = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: own.deviceId } }, audio: false });
+      }
       setStream(s);
-      const all = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
       setDevices(all);
       const caps: any = s.getVideoTracks()[0].getCapabilities?.() || {};
       setTorch(caps.torch ? false : null);
@@ -215,7 +224,7 @@ export const Scanner: React.FC<{ demo: string; standalone?: boolean }> = ({ demo
           <div className="flex flex-wrap items-center gap-2">
             {cam.devices.length > 1 && (
               <select className={cx(input, 'w-auto py-1.5')} value={cam.deviceId} onChange={(e) => cam.choose(e.target.value)} aria-label="Camera">
-                <option value="">Rear camera (auto)</option>
+                <option value="">Auto (phone: rear · laptop: built-in)</option>
                 {cam.devices.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Camera ${i + 1}`}</option>)}
               </select>
             )}
