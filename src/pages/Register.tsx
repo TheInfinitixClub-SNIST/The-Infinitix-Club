@@ -255,11 +255,21 @@ function check(d: Draft, s: any) {
   return e;
 }
 
+const draftKey = (uid: string) => `hk-draft:${uid}`;
+const localDraft = (uid: string): Partial<Draft> | null => {
+  try { return JSON.parse(localStorage.getItem(draftKey(uid)) || 'null'); } catch { return null; }
+};
+
 const DetailsForm: React.FC<{ s: any; user: any; initial: Partial<Draft> | null; onReview: (d: Draft) => void }> = ({ s, user, initial, onReview }) => {
   const [params] = useSearchParams();
   const minM = s.teamMode === 'individual' ? 1 : s.teamMin;
   const maxM = s.teamMode === 'individual' ? 1 : s.teamMax;
   const [d, setD] = useState<Draft>(() => {
+    // This device's copy wins: it is saved on every keystroke, while the server copy lags 700 ms and
+    // `initial` is whatever /student/me returned when the page first loaded.
+    // ponytail: a stale copy from this device beats a newer one typed on another device; add timestamps if that bites.
+    const local = localDraft(user.id);
+    if (local) initial = local;
     const members = (initial?.members?.length ? initial.members : [blankMember()]).map((m) => ({ ...blankMember(), ...m }));
     members[0] = { ...members[0], email: user.email, name: members[0].name || user.name || '' };
     while (members.length < minM) members.push(blankMember());
@@ -272,6 +282,7 @@ const DetailsForm: React.FC<{ s: any; user: any; initial: Partial<Draft> | null;
   // Autosave 700 ms after the last keystroke, so a refresh or a later sign-in resumes here.
   useEffect(() => {
     if (first.current) { first.current = false; return; }
+    try { localStorage.setItem(draftKey(user.id), JSON.stringify(d)); } catch { /* private mode / full: server copy still saves */ }
     setSaved('saving');
     const t = setTimeout(() => api('/student/draft', { method: 'PUT', body: d }).then(() => setSaved('saved')).catch(() => setSaved('error')), 700);
     return () => clearTimeout(t);
@@ -592,7 +603,8 @@ export const Register: React.FC = () => {
   const settings = useApi('/public/settings');
   const user = auth.data?.user;
   const me = useApi(user ? '/student/me' : null, [user?.id]);
-  const [view, setView] = useState<'form' | 'review'>('form');
+  // Review is its own history entry, so the phone's Back button returns to the form instead of leaving the page.
+  const inReview = params.get('step') === 'review';
   const [review, setReview] = useState<Draft | null>(null);
   const reg = me.data?.registration;
   const s = settings.data;
@@ -613,8 +625,8 @@ export const Register: React.FC = () => {
   else if (!user) body = <SignIn devLogin={!!auth.data?.devLogin} error={params.get('auth_error')} />;
   else if (!reg || reg.status === 'draft') {
     if (!s.window.open && !reg) body = <div className={card}><h2 className="text-xl">{s.window.reason}</h2><p className="mt-2 text-sm text-[#bdb8e0]">Questions? {s.contactEmail}</p></div>;
-    else if (view === 'review' && review) { step = 2; body = <Review d={review} s={s} onBack={() => setView('form')} onSubmitted={() => { setView('form'); me.reload(); }} />; }
-    else { step = 1; body = <DetailsForm s={s} user={user} initial={reg?.draft || null} onReview={(d) => { setReview(d); setView('review'); window.scrollTo(0, 0); }} />; }
+    else if (inReview && review) { step = 2; body = <Review d={review} s={s} onBack={() => nav(-1)} onSubmitted={() => { try { localStorage.removeItem(draftKey(user.id)); } catch { /* ignore */ } nav('/register', { replace: true }); me.reload(); }} />; }
+    else { step = 1; body = <DetailsForm s={s} user={user} initial={reg?.draft || null} onReview={(d) => { setReview(d); nav('/register?step=review'); window.scrollTo(0, 0); }} />; }
   } else if (reg.status === 'waitlisted') {
     step = 3;
     body = <div className={card}><h2 className="text-xl">You're on the waiting list</h2><p className="mt-2 text-sm text-[#bdb8e0]">All {s.maxTeams} team slots are taken. Your registration <b className="font-mono text-white">{reg.ref}</b> is saved — please <b>don't pay yet</b>. We'll email you if a slot opens.</p><Link to="/hackathon/me" className={`${ghostBtn} mt-5`}>Open my dashboard</Link></div>;
