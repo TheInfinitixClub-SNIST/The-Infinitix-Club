@@ -3,8 +3,9 @@ import React, { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import {
   LayoutDashboard, Users, UsersRound, Wallet, ScanLine, ClipboardCheck, Mail, Megaphone, Sheet, FileDown, Settings as Cog,
-  ShieldCheck, ScrollText, LogOut, Menu, X, Loader2, AlertTriangle, Info, CheckCircle2, ExternalLink, Trophy,
+  ShieldCheck, ScrollText, LogOut, Menu, X, Loader2, AlertTriangle, Info, CheckCircle2, ExternalLink, Trophy, Lightbulb,
 } from 'lucide-react';
+import { Ideas } from './Ideas.tsx';
 import { useApi, signInUrl, signOut, AUTH_ERRORS, inr, when } from '../../lib/hk.ts';
 const InfinitixBadge: React.FC<{ size: number }> = ({ size }) => (
   <span className="inline-flex items-center rounded-md bg-white px-1.5 py-1"><img src="/infinitix_logo_1.png" alt="The Infinitix Club" style={{ height: size * 0.6 }} className="w-auto" /></span>
@@ -22,6 +23,7 @@ const SECTIONS: Section[] = [
   { key: 'participants', label: 'Participants', icon: Users, perm: 'regs.view' },
   { key: 'teams', label: 'Teams', icon: UsersRound, perm: 'regs.view' },
   { key: 'payments', label: 'Payment verification', icon: Wallet, perm: 'pay.view', badge: 'pending' },
+  { key: 'ideas', label: 'Ideathon review', icon: Lightbulb, perm: 'ideas.review' },
   { key: 'scanner', label: 'Gate scanner', icon: ScanLine, perm: 'gate.scan' },
   { key: 'attendance', label: 'Attendance', icon: ClipboardCheck, perm: 'gate.scan' },
   { key: 'evaluation', label: 'Evaluation', icon: Trophy, perm: 'eval' },
@@ -236,6 +238,7 @@ const Console: React.FC<{ scannerOnly?: boolean }> = ({ scannerOnly }) => {
           {section === 'participants' && <Participants demo={demo} perms={perms} preset={preset} />}
           {section === 'teams' && <Teams demo={demo} perms={perms} />}
           {section === 'payments' && <Payments demo={demo} preset={preset.preset} />}
+          {section === 'ideas' && <Ideas demo={demo} />}
           {section === 'scanner' && <Scanner demo={demo} />}
           {section === 'attendance' && <Attendance demo={demo} perms={perms} />}
           {section === 'evaluation' && <Evaluation demo={demo} />}

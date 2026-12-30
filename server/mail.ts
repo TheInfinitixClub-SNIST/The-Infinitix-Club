@@ -83,6 +83,24 @@ export const templates = {
     html: layout(s, 'Please resubmit your payment details', p(`Hi ${esc(r.name)},`) + p(`We need a clearer receipt or corrected details: <b>${esc(r.reason)}</b>`) + p('Upload it again from your dashboard. No need to pay twice.'), { label: 'Resubmit receipt', url: dash() }),
     text: `Hi ${r.name}, please re-upload your payment receipt for ${r.ref}: ${r.reason}. ${dash()}`,
   }),
+  idea_fee_approved: (s: Settings, r: { name: string; ref: string; uploaded: boolean }): Mail => {
+    const by = new Date(s.ideaDeadline).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+    const next = r.uploaded ? 'Your idea file is in. You can still replace it from your dashboard until the deadline.' : `Next step: upload your idea as a PDF or PowerPoint (.pptx) from your dashboard by ${by}.`;
+    return {
+      subject: `Ideathon entry confirmed – ${r.ref}`,
+      html: layout(s, 'Your ideathon entry is confirmed', p(`Hi ${esc(r.name)},`) + p('We received your ideathon entry fee.') + p(esc(next)) +
+        p('Our team reviews every idea. Shortlisted teams get an email to pay the hackathon fee and confirm their place.'), { label: r.uploaded ? 'Open my dashboard' : 'Upload my idea', url: dash() }),
+      text: `Hi ${r.name}, your ideathon fee for ${r.ref} is confirmed. ${next} ${dash()}`,
+    };
+  },
+  idea_shortlisted: (s: Settings, r: { name: string; ref: string; team: string | null; fee: number }): Mail => ({
+    subject: `You're shortlisted for ${s.name} ${s.edition}!`,
+    html: layout(s, 'Congratulations — your team is shortlisted!', p(`Hi ${esc(r.name)},`) +
+      p(`Your idea made it through the ideathon. To confirm your place in the ${esc(s.name)} hackathon, pay the hackathon fee and upload the receipt from your dashboard.`) +
+      kvTable([['Registration ID', r.ref], ['Team', r.team || 'Individual'], ['Amount to pay', `Rs. ${r.fee}`], ['Hackathon', `${s.dateLabel} · ${s.venue}`]]) +
+      p('Your entry passes arrive by email once the payment is verified.'), { label: `Pay Rs. ${r.fee}`, url: `${env.appBaseUrl}/register` }),
+    text: `Hi ${r.name}, your team ${r.team || ''} (${r.ref}) is shortlisted for ${s.name}! Pay Rs. ${r.fee} at ${env.appBaseUrl}/register to confirm your place.`,
+  }),
   checked_in: (s: Settings, r: { name: string }): Mail => ({
     subject: `Checked in – welcome to ${s.name}!`,
     html: layout(s, `Welcome, ${r.name}!`, p(`You're checked in at ${esc(s.name)} ${esc(s.edition)}. Have a great hack!`)),

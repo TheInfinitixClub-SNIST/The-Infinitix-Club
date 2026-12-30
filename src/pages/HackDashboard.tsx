@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Loader2, Download, Check, Clock, AlertTriangle, MapPin, CalendarDays, Mail, Megaphone, FileText, Ticket } from 'lucide-react';
-import { Shell, ErrorBox, GoogleButton } from './Register.tsx';
+import { Loader2, Download, Check, Clock, AlertTriangle, MapPin, CalendarDays, Mail, Megaphone, FileText, Ticket, Lightbulb, Upload, RefreshCw } from 'lucide-react';
+import { Shell, ErrorBox, GoogleButton, ideaBy } from './Register.tsx';
 import { HACKATHON } from './Hackathon.tsx';
 import { QrImage } from '../components/QrImage.tsx';
-import { api, useApi, signInUrl, AUTH_ERRORS, PAY_LABEL, REG_LABEL, inr, when } from '../lib/hk.ts';
+import { api, upload, useApi, signInUrl, AUTH_ERRORS, PAY_LABEL, REG_LABEL, inr, when } from '../lib/hk.ts';
 
 const card = 'px p-5 sm:p-7';
 const ghostBtn = 'px-ghost inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold';
@@ -13,17 +13,96 @@ const TONE: Record<string, string> = {
   rejected: 'text-rose-200 border-rose-400/50', resubmit: 'text-orange-200 border-orange-300/50', not_paid: 'text-slate-300 border-slate-400/40', refunded: 'text-violet-200 border-violet-300/50',
 };
 
+const IDEA: Record<string, [string, string]> = {
+  pending: ['Under review', 'text-amber-200 border-amber-300/50'],
+  shortlisted: ['Shortlisted', 'text-emerald-300 border-emerald-400/50'],
+  rejected: ['Not selected', 'text-rose-200 border-rose-400/50'],
+};
+const IDEA_TYPES = '.pdf,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation';
+
+const IdeaCard: React.FC<{ reg: any; s: any; canEdit: boolean; onChange: () => void }> = ({ reg, s, canEdit, onChange }) => {
+  const [progress, setProgress] = useState<number | null>(null);
+  const [err, setErr] = useState('');
+  const f = reg.idea_file;
+  const closed = !!s?.ideaDeadline && Date.now() > Date.parse(s.ideaDeadline);
+  const by = s ? ideaBy(s) : '';
+  const pick = async (file?: File | null) => {
+    setErr('');
+    if (!file) return;
+    if (!/\.(pdf|pptx)$/i.test(file.name)) return setErr('Choose a PDF or a PowerPoint (.pptx) file. For an old .ppt, open it and save as PDF or .pptx.');
+    if (file.size > 10 * 1024 * 1024) return setErr('That file is over 10 MB. Export a smaller PDF (compress images) and try again.');
+    try {
+      setProgress(0);
+      await upload('/student/idea', file, setProgress);
+      onChange();
+    } catch (e: any) { setErr(e.message); } finally { setProgress(null); }
+  };
+  const [label, tone] = IDEA[reg.idea_status] || IDEA.pending;
+  return (
+    <section className={card} aria-labelledby="idea-h">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="idea-h" className="text-xl flex items-center gap-2"><Lightbulb className="w-5 h-5 text-[#5ff0e6]" /> Your idea</h2>
+        <span className={`border-2 px-2.5 py-0.5 text-xs ${tone}`}>{label}</span>
+      </div>
+      <p className="mt-2 text-sm text-[#bdb8e0]">
+        {reg.idea_status === 'shortlisted' ? "Congratulations — your idea is shortlisted for the hackathon!"
+          : reg.idea_status === 'rejected' ? "Thank you for taking part. Your idea wasn't shortlisted this time."
+          : closed ? (f ? 'Submissions are closed. Your file is with the reviewers — we\'ll email you the result.' : 'The submission deadline has passed.')
+          : f ? `Uploaded. You can replace it until ${by}.` : `Upload your idea as a PDF or PowerPoint (.pptx), up to 10 MB, by ${by}.`}
+      </p>
+      {reg.idea_status === 'pending' && reg.stage === 'ideathon' && reg.payment_status !== 'approved' && (
+        <p className="mt-1 text-xs text-amber-200">Your {inr(s?.ideathonFee ?? 99)} entry fee also has to be verified before we review the idea.</p>
+      )}
+      {f && (
+        <div className="mt-4 flex items-center gap-3 border-2 border-[#2b2160] px-3.5 py-3 text-sm">
+          <FileText className="w-4 h-4 text-[#b57bff] shrink-0" />
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold truncate">{f.name}</div>
+            <div className="text-xs text-[#8f89bf]">{f.size < 1048576 ? `${Math.max(1, Math.round(f.size / 1024))} KB` : `${(f.size / 1048576).toFixed(1)} MB`} · {when(f.at)}</div>
+          </div>
+          <a href="/api/student/idea" target="_blank" rel="noreferrer" className="shrink-0 text-[#5ff0e6] hover:underline text-xs">Open</a>
+        </div>
+      )}
+      {canEdit && reg.idea_status === 'pending' && !closed && (
+        <div className="mt-4">
+          <input id="idea-file" type="file" accept={IDEA_TYPES} className="sr-only" disabled={progress !== null} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+          <label htmlFor="idea-file" className={`${f ? ghostBtn : 'px-btn inline-flex items-center justify-center gap-2 px-5 py-3 font-semibold'} w-full cursor-pointer`}>
+            {f ? <RefreshCw className="w-4 h-4" /> : <Upload className="w-4 h-4" />} {f ? 'Replace file' : 'Upload idea (PDF or PPTX)'}
+          </label>
+          {progress !== null && (
+            <div className="mt-3" aria-live="polite">
+              <div className="h-2 bg-white/10"><div className="h-2 bg-[#5ff0e6] transition-all" style={{ width: `${progress}%` }} /></div>
+              <p className="mt-1 text-xs text-[#8f89bf]">{progress < 100 ? `Uploading… ${progress}%` : 'Saving…'}</p>
+            </div>
+          )}
+          <p className="mt-2 text-xs text-[#8f89bf]">Tip: a PDF opens instantly for reviewers — export your slides as PDF if you can.</p>
+        </div>
+      )}
+      {err && <div className="mt-3"><ErrorBox>{err}</ErrorBox></div>}
+    </section>
+  );
+};
+
 const Progress: React.FC<{ reg: any; payments: any[]; passes: any[]; checkins: any[] }> = ({ reg, payments, passes, checkins }) => {
   // Team members get no payment rows, so go by the registration's payment status.
   const paid = payments.length > 0 || reg.payment_status !== 'not_paid';
-  const steps = [
+  const checkedIn = checkins.some((c) => passes.some((p) => p.member_id === c.member_id));
+  const inReview = ['pending', 'under_review'].includes(reg.payment_status);
+  const steps = reg.idea_status ? [
+    { label: 'Registered', done: true },
+    { label: 'Entry fee verified', done: reg.stage === 'hackathon' || reg.payment_status === 'approved', current: reg.stage === 'ideathon' && inReview },
+    { label: 'Idea uploaded', done: !!reg.idea_file },
+    { label: reg.idea_status === 'rejected' ? 'Not shortlisted' : 'Shortlisted', done: reg.idea_status === 'shortlisted', current: reg.idea_status === 'pending' && !!reg.idea_file },
+    { label: 'Hackathon fee verified', done: reg.stage === 'hackathon' && reg.payment_status === 'approved', current: reg.stage === 'hackathon' && inReview },
+    { label: 'Entry pass', done: passes.length > 0 },
+  ] : [
     { label: 'Registration completed', done: reg.status !== 'draft' },
     { label: 'Payment submitted', done: paid },
     { label: 'Verification pending', done: paid, current: ['pending', 'under_review'].includes(reg.payment_status) },
     { label: 'Payment approved', done: reg.payment_status === 'approved' },
     { label: 'Entry pass generated', done: passes.length > 0 },
     // Only the passes this viewer can see (a member sees just their own).
-    { label: 'Checked in', done: checkins.some((c) => passes.some((p) => p.member_id === c.member_id)) },
+    { label: 'Checked in', done: checkedIn },
   ];
   return (
     <ol className="grid grid-cols-2 sm:grid-cols-6 gap-2" aria-label="Your progress">
@@ -104,12 +183,17 @@ export const HackDashboard: React.FC = () => {
         )}
         {['pending', 'under_review'].includes(reg.payment_status) && (
           last?.auto_status === 'auto_verified' ? (
-            <div className={card}><h2 className="text-lg flex items-center gap-2"><Clock className="w-5 h-5 text-[#5ff0e6]" /> Partially verified</h2><p className="mt-1 text-sm text-[#bdb8e0]">Our automatic check found your transaction ID, amount and our UPI ID on the screenshot. An organiser will now confirm it in our bank account. You'll get an email with your entry pass once it's approved.</p></div>
+            <div className={card}><h2 className="text-lg flex items-center gap-2"><Clock className="w-5 h-5 text-[#5ff0e6]" /> Partially verified</h2><p className="mt-1 text-sm text-[#bdb8e0]">Our automatic check found your transaction ID, amount and our UPI ID on the screenshot. An organiser will now confirm it in our bank account. You'll get an email {reg.stage === 'ideathon' ? '' : 'with your entry pass '}once it's approved.</p></div>
           ) : (
-            <div className={card}><h2 className="text-lg flex items-center gap-2"><Clock className="w-5 h-5 text-amber-200" /> Under verification</h2><p className="mt-1 text-sm text-[#bdb8e0]">An organiser is matching your receipt against our account. You'll get an email with your entry pass once it's approved — usually within a day.</p></div>
+            <div className={card}><h2 className="text-lg flex items-center gap-2"><Clock className="w-5 h-5 text-amber-200" /> Under verification</h2><p className="mt-1 text-sm text-[#bdb8e0]">An organiser is matching your receipt against our account. You'll get an email {reg.stage === 'ideathon' ? '' : 'with your entry pass '}once it's approved — usually within a day.</p></div>
           )
         )}
-        {canPay && <Link to="/register" className="px-btn w-full inline-flex items-center justify-center px-6 py-3 font-semibold">{reg.payment_status === 'not_paid' ? `Pay ${inr(reg.fee_expected)} now` : 'Resubmit payment'}</Link>}
+        {canPay && <Link to="/register" className="px-btn w-full inline-flex items-center justify-center px-6 py-3 font-semibold">
+          {reg.payment_status !== 'not_paid' ? 'Resubmit payment'
+            : reg.idea_status === 'shortlisted' ? `You're shortlisted — pay ${inr(reg.fee_expected)} to confirm`
+            : reg.stage === 'ideathon' ? `Pay the ${inr(reg.fee_expected)} ideathon entry fee` : `Pay ${inr(reg.fee_expected)} now`}
+        </Link>}
+        {reg.idea_status && reg.status !== 'cancelled' && <IdeaCard reg={reg} s={s} canEdit={!asMember} onChange={me.reload} />}
 
         {passes.length > 0 && (
           <section className={card} aria-labelledby="passes-h">
@@ -161,7 +245,7 @@ export const HackDashboard: React.FC = () => {
               {payments.map((p: any) => (
                 <li key={p.id} className="py-3 flex flex-wrap items-center gap-x-5 gap-y-1">
                   <span className={`border px-2 py-0.5 text-xs ${TONE[p.status] || 'border-white/20'}`}>{PAY_LABEL[p.status]}</span>
-                  <span>{inr(p.claimed_amount)}</span>
+                  <span>{inr(p.claimed_amount)}{p.stage === 'ideathon' && <span className="text-[#8f89bf]"> · ideathon fee</span>}</span>
                   <span className="font-mono text-[#bdb8e0]">UTR {p.utr}</span>
                   <span className="text-[#8f89bf]">{when(p.created_at)}</span>
                   <a href={`/api/files/${p.file_id}`} target="_blank" rel="noreferrer" className="text-[#5ff0e6] hover:underline inline-flex items-center gap-1"><FileText className="w-3.5 h-3.5" /> Receipt</a>

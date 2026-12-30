@@ -253,11 +253,18 @@ export const Settings: React.FC<{ onSaved: () => void }> = ({ onSaved }) => {
       <Card title="Event">
         <div className="grid gap-4 md:grid-cols-3">
           {text('name', 'Hackathon name')}{text('edition', 'Edition')}{text('venue', 'Venue')}
-          {text('dateLabel', 'Date (as shown)', 'e.g. January 9–10, 2027')}{text('timeLabel', 'Time (as shown)')}{date('startsAt', 'Opening ceremony (countdown)')}
+          {text('dateLabel', 'Date (as shown)', 'e.g. January 19–20, 2027')}{text('timeLabel', 'Time (as shown)')}{date('startsAt', 'Opening ceremony (countdown)')}
           {date('endsAt', 'Event ends')}{date('regOpensAt', 'Registration opens', 'Empty = open now')}{date('regClosesAt', 'Registration closes')}
           <Field label="Tagline" className="md:col-span-3"><textarea className={input} rows={2} value={f.tagline} onChange={(e) => set('tagline', e.target.value)} /></Field>
           <Field label="Rules (one per line; empty = keep the page's built-in rules)" className="md:col-span-3"><textarea className={input} rows={5} value={f.rulesText} onChange={(e) => set('rulesText', e.target.value)} /></Field>
           <Field label="Judging criteria (one per line, 10 marks each — match the judges' paper sheet)" className="md:col-span-3"><textarea className={input} rows={5} value={f.criteriaText} onChange={(e) => set('criteriaText', e.target.value)} /></Field>
+        </div>
+      </Card>
+      <Card title="Ideathon (round 1)">
+        <div className="grid gap-4 md:grid-cols-3">
+          {toggle('ideathon', 'Ideathon round on', 'New teams pay the ideathon fee and upload a PPT/PDF; only shortlisted teams pay the hackathon fee.')}
+          {num('ideathonFee', 'Ideathon fee (₹ per team)')}
+          {date('ideaDeadline', 'Idea upload deadline', 'Registrations and uploads close at this time.')}
         </div>
       </Card>
       <Card title="Teams & capacity">

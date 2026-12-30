@@ -1,7 +1,8 @@
 // Student-facing API: draft → submit → pay → upload receipt → status, passes and PDF. Only ever the caller's own data.
 import express, { Router, Request } from 'express';
 import crypto from 'node:crypto';
-import { q, q1, tx, pool, audit, randomCode, getSettings, feeFor, bad, HttpError, Settings, env } from './core';
+import { q, q1, tx, pool, audit, randomCode, getSettings, feeFor, ideaDeadlinePassed, bad, HttpError, Settings, env } from './core';
+import { mountStudentIdeas, ideaStorageConfigured } from './ideas';
 import { requireUser, rateLimit, can } from './auth';
 import { passPdf } from './pdf';
 import { passesFor } from './approve';
@@ -27,10 +28,14 @@ export function registrationWindow(s: Settings, taken: number) {
   if (!s.registrationsOpen) return { open: false, reason: 'Registrations are paused right now.' };
   if (s.regOpensAt && now < Date.parse(s.regOpensAt)) return { open: false, reason: `Registrations open on ${new Date(s.regOpensAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}.` };
   if (s.regClosesAt && now > Date.parse(s.regClosesAt)) return { open: false, reason: 'Registrations are closed.' };
+  // Ideathon teams need time to pay and upload before the deadline; there's no team cap until the shortlist.
+  if (s.ideathon && !ideaStorageConfigured) return { open: false, reason: 'Ideathon registration is paused while uploads are being set up.' };
+  if (s.ideathon) return ideaDeadlinePassed(s) ? { open: false, reason: 'Ideathon registrations are closed.' } : { open: true, reason: '', waitlist: false };
   return { open: true, reason: '', waitlist: s.maxTeams > 0 && taken >= s.maxTeams };
 }
+/** Hackathon places taken. Ideathon teams don't hold one until they're shortlisted. */
 export const takenCount = async (isDemo: boolean) =>
-  Number((await q1(`select count(*) n from hk_registrations where is_demo = $1 and status in ('submitted','confirmed')`, [isDemo]))!.n);
+  Number((await q1(`select count(*) n from hk_registrations where is_demo = $1 and status in ('submitted','confirmed') and stage = 'hackathon'`, [isDemo]))!.n);
 
 interface MemberIn { name: string; email: string; phone: string; college: string; branch: string; roll: string; year: number }
 const clean = (v: unknown, max: number) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
@@ -102,7 +107,7 @@ export function studentRoutes(): Router {
     if (!reg) return res.json({ user: u, registration: null, asMember: false });
     const members = await q(`select id, position, name, email, phone, college, branch, roll_no, year from hk_members where registration_id = $1 order by position`, [reg.id]);
     const payments = asMember ? [] : await q(
-      `select id, file_id, utr, claimed_amount, paid_on, expected_amount, status, verified_amount, reason, created_at, decided_at, auto_check->>'status' as auto_status
+      `select id, file_id, utr, claimed_amount, paid_on, expected_amount, status, verified_amount, reason, created_at, decided_at, stage, auto_check->>'status' as auto_status
          from hk_payments where registration_id = $1 and status <> 'superseded' order by created_at desc`, [reg.id]);
     const passes = reg.payment_status === 'approved'
       ? (await passesFor(reg.id, asMember || undefined)).map(({ id, member_id, token, code, status, name }) => ({ id, member_id, token, code, status, name }))
@@ -162,11 +167,12 @@ export function studentRoutes(): Router {
       }
       // Serialise capacity checks so two last-minute submissions can't both take the final slot.
       await c.query('select pg_advisory_xact_lock(724002)');
-      const taken = Number((await c.query(`select count(*) n from hk_registrations where is_demo = $1 and status in ('submitted','confirmed')`, [reg.is_demo])).rows[0].n);
+      const taken = Number((await c.query(`select count(*) n from hk_registrations where is_demo = $1 and status in ('submitted','confirmed') and stage = 'hackathon'`, [reg.is_demo])).rows[0].n);
       const w = registrationWindow(s, taken);
       if (!w.open) throw new HttpError(409, w.reason);
       const status = w.waitlist ? 'waitlisted' : 'submitted';
-      const fee = feeFor(s, members.length);
+      const fee = s.ideathon ? s.ideathonFee : feeFor(s, members.length);
+      const stage = s.ideathon ? 'ideathon' : 'hackathon';
       for (const [i, m] of members.entries()) {
         await c.query(
           `insert into hk_members (registration_id, position, name, email, phone, college, branch, roll_no, year) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
@@ -176,10 +182,11 @@ export function studentRoutes(): Router {
       try {
         await c.query('savepoint s');
         const updated = (await c.query(
-          `update hk_registrations set status = $2, team_name = $3, problem = $4, fee_expected = $5, submitted_at = now(), updated_at = now() where id = $1 returning *`,
-          [reg.id, status, teamName, problem, fee],
+          `update hk_registrations set status = $2, team_name = $3, problem = $4, fee_expected = $5, stage = $6,
+             idea_status = case when $6 = 'ideathon' then 'pending' end, submitted_at = now(), updated_at = now() where id = $1 returning *`,
+          [reg.id, status, teamName, problem, fee, stage],
         )).rows[0];
-        await audit(u.email, 'registration.submit', reg.id, { status, fee }, c);
+        await audit(u.email, 'registration.submit', reg.id, { status, fee, stage }, c);
         return { already: false, reg: updated, leader: members[0] };
       } catch (err: any) {
         if (err.code === '23505') throw new HttpError(409, 'That team name is taken. Pick another one.');
@@ -245,8 +252,8 @@ export function studentRoutes(): Router {
       if (amount !== reg.fee_expected) flags.push('amount_mismatch');
       await c.query(`update hk_payments set status = 'superseded' where registration_id = $1 and status in ('rejected','resubmit')`, [reg.id]);
       const pay = (await c.query(
-        `insert into hk_payments (registration_id, file_id, utr, claimed_amount, paid_on, expected_amount, flags) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
-        [reg.id, file.id, utr, amount, paidOn, reg.fee_expected, flags],
+        `insert into hk_payments (registration_id, file_id, utr, claimed_amount, paid_on, expected_amount, flags, stage) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
+        [reg.id, file.id, utr, amount, paidOn, reg.fee_expected, flags, reg.stage],
       )).rows[0];
       await c.query(`update hk_registrations set payment_status = 'pending', updated_at = now() where id = $1`, [reg.id]);
       await audit(u.email, 'payment.submit', reg.id, { paymentId: pay.id, utr, amount, flags }, c);
@@ -272,6 +279,7 @@ export function studentRoutes(): Router {
     res.send(Buffer.from(pdf));
   });
 
+  mountStudentIdeas(r);
   return r;
 }
 

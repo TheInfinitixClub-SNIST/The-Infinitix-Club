@@ -9,6 +9,7 @@ import { sendMail, templates, mailReady, TemplateName } from './mail';
 import { syncSheets, sheetsReady, serviceAccountEmail } from './sheets';
 import { buildReports, toCsv } from './reports';
 import { rawUpload, sniff, takenCount } from './student';
+import { mountAdminIdeas } from './ideas';
 
 const demoParam = async (v: unknown) => (v === '1' ? true : v === '0' ? false : (await getSettings()).demoMode);
 const pageOf = (v: unknown, size: number) => Math.max(0, (Number(v) || 1) - 1) * size;
@@ -19,6 +20,7 @@ export function adminRoutes(): Router {
   r.use((req, _res, next) => (req.user && req.role ? next() : next(new HttpError(req.user ? 403 : 401, req.user ? 'This Google account is not an organiser.' : 'Please sign in.'))));
 
   r.get('/me', (req, res) => res.json({ user: req.user, role: req.role, perms: permsOf(req.role) }));
+  mountAdminIdeas(r, demoParam);
 
   // ---------- Overview ----------
   r.get('/overview', requirePerm('regs.view'), async (req, res) => {
@@ -270,7 +272,7 @@ export function adminRoutes(): Router {
     const status = text(req.query.status, 20) || null;
     const like = req.query.q ? `%${text(req.query.q, 80)}%` : null;
     res.json(await q(
-      `select p.id, p.registration_id, p.utr, p.claimed_amount, p.expected_amount, p.verified_amount, p.paid_on, p.status, p.flags, p.auto_check,
+      `select p.id, p.registration_id, p.utr, p.claimed_amount, p.expected_amount, p.verified_amount, p.paid_on, p.status, p.flags, p.auto_check, p.stage,
               p.created_at, p.decided_at, p.decided_by, p.reason, p.notes, p.file_id, f.mime, r.ref, r.team_name, r.status as reg_status,
               l.name as leader, l.email, l.phone, l.college,
               (select count(*) from hk_payments d where upper(d.utr) = upper(p.utr) and d.id <> p.id and d.status <> 'superseded') as utr_dupes
@@ -527,7 +529,7 @@ export function adminRoutes(): Router {
     }
     if (!['per_member', 'per_team'].includes(next.feeMode) || !['team', 'individual'].includes(next.teamMode)) throw bad('Invalid fee or team mode');
     if (next.teamMin < 1 || next.teamMax < next.teamMin || next.teamMax > 6) throw bad('Team size must be 1–6, min ≤ max');
-    for (const k of ['startsAt', 'endsAt', 'regOpensAt', 'regClosesAt']) if (next[k] && Number.isNaN(Date.parse(next[k]))) throw bad(`${k} is not a valid date`);
+    for (const k of ['startsAt', 'endsAt', 'regOpensAt', 'regClosesAt', 'ideaDeadline']) if (next[k] && Number.isNaN(Date.parse(next[k]))) throw bad(`${k} is not a valid date`);
     if (next.upiId && !/^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(next.upiId)) throw bad('UPI ID looks wrong (expected name@bank)');
     const changed = Object.keys(next).filter((k) => JSON.stringify(next[k]) !== JSON.stringify((cur as any)[k]));
     await pool.query(`update hk_settings set data = $1, updated_at = now(), updated_by = $2 where id = 1`, [JSON.stringify(next), req.user!.email]);

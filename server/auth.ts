@@ -24,6 +24,7 @@ export const PERMS = {
   'passes.manage': ['super', 'coordinator'],
   'announce': ['super', 'coordinator'],
   'eval': ['super', 'coordinator'],
+  'ideas.review': ['super', 'coordinator'],
   'export': ['super', 'payment', 'coordinator'],
   'settings': ['super'],
   'admins': ['super'],

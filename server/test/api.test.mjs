@@ -19,7 +19,13 @@ before(async () => {
   server.stderr.on('data', (d) => process.stderr.write(`[server] ${d}`));
   execSync('redis-cli -p 6390 -n 3 flushdb');
   for (let i = 0; i < 50; i++) {
-    try { if ((await fetch(`${BASE}/api/health`)).ok) return; } catch {}
+    try {
+      if ((await fetch(`${BASE}/api/health`)).ok) {
+        // The earlier tests cover direct hackathon registration; the ideathon test at the end switches the round on.
+        execSync(`psql -q -d ${DB} -c "update hk_settings set data = data || '{\\"ideathon\\": false}'"`);
+        return;
+      }
+    } catch {}
     await new Promise((r) => setTimeout(r, 200));
   }
   throw new Error('server did not start');
@@ -287,4 +293,90 @@ test('overview numbers come from the database', async () => {
   assert.equal(o.stats.approved, 1);
   assert.equal(o.stats.verifiedRevenue, 398);
   assert.equal(o.stats.checkedIn, 1);
+});
+
+const FAKE_PDF = new Uint8Array(Buffer.from('%PDF-1.4\n% idea deck\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n'));
+const FAKE_PPTX = new Uint8Array(Buffer.concat([Buffer.from('PK\x03\x04', 'latin1'), Buffer.alloc(40), Buffer.from('[Content_Types].xml ppt/presentation.xml ppt/slides/slide1.xml')]));
+const payFee = async (who, amount, n) => {
+  const up = await who.post('/student/receipt', new Uint8Array(pngVariant(n)), { 'content-type': 'image/png' });
+  const r = await who.post('/student/payment', { fileId: up.body.fileId, utr: `5123456789${n}`, amount, paidOn: '2026-12-20' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const p = (await boss.get('/admin/payments?status=open')).body.find((x) => x.utr === `5123456789${n}`);
+  return boss.post(`/admin/payments/${p.id}/decision`, { decision: 'approve', verifiedAmount: amount });
+};
+
+test('ideathon: ₹99 entry, idea upload, review, shortlist, then the hackathon fee', async () => {
+  assert.equal((await boss.put('/admin/settings', { ideathon: true, ideathonFee: 99, ideaDeadline: '2030-01-01T00:00:00+05:30' })).status, 200);
+  const C = await login('leader.c@student.test');
+  await C.put('/student/draft', { team_name: 'Idea Forge', members: [member(5, ''), member(6, 'member.c2@student.test')] });
+  assert.equal((await C.post('/student/submit')).status, 200);
+  let reg = (await C.get('/student/me')).body.registration;
+  assert.equal(reg.stage, 'ideathon');
+  assert.equal(reg.idea_status, 'pending');
+  assert.equal(reg.fee_expected, 99);
+
+  // Only PDF / PPTX, checked by content; the stored file's key is never sent to the browser.
+  assert.equal((await C.post('/student/idea', new Uint8Array(Buffer.from('not really a deck at all')), { 'x-file-name': 'idea.pdf' })).status, 400);
+  const up = await C.post('/student/idea', FAKE_PDF, { 'x-file-name': encodeURIComponent('Idea Forge deck.pdf') });
+  assert.equal(up.status, 200, JSON.stringify(up.body));
+  assert.equal(up.body.file.name, 'Idea Forge deck.pdf');
+  assert.equal(up.body.file.key, undefined);
+  assert.equal((await C.get('/student/idea')).body.subarray(0, 5).toString(), '%PDF-');
+  assert.equal((await stranger.get('/student/idea')).status, 404);
+
+  // Can't shortlist before the entry fee is verified; organisers without the role can't review at all.
+  const ideas = await boss.get('/admin/ideas');
+  const row = ideas.body.find((x) => x.ref === reg.ref);
+  assert.equal(row.idea_file.key, undefined);
+  assert.match((await boss.post(`/admin/ideas/${row.id}/decision`, { decision: 'shortlist' })).body.error, /ideathon fee/);
+  assert.equal((await gate.get('/admin/ideas')).status, 403);
+
+  // Approving the ₹99 creates no passes and keeps the team in review; the deck can still be replaced.
+  const ok = await payFee(C, 99, 41);
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.ok(ok.body.steps.some((s) => /Ideathon fee recorded/.test(s.step)));
+  let me = (await C.get('/student/me')).body;
+  assert.equal(me.registration.status, 'submitted');
+  assert.equal(me.registration.payment_status, 'approved');
+  assert.equal(me.passes.length, 0);
+  assert.equal((await C.post('/student/idea', FAKE_PPTX, { 'x-file-name': 'deck.pptx' })).status, 200);
+  assert.equal((await boss.get(`/admin/ideas/${row.id}/file`)).body.subarray(0, 2).toString(), 'PK');
+
+  // Shortlist: moves to the hackathon stage with the full fee and emails the leader.
+  const sl = await boss.post(`/admin/ideas/${row.id}/decision`, { decision: 'shortlist', score: 8.5, notes: 'Strong' });
+  assert.equal(sl.status, 200, JSON.stringify(sl.body));
+  assert.equal(sl.body.email, 'mock');
+  const fee = (await boss.get('/admin/settings')).body.fee;
+  reg = (await C.get('/student/me')).body.registration;
+  assert.equal(reg.stage, 'hackathon');
+  assert.equal(reg.payment_status, 'not_paid');
+  assert.equal(reg.fee_expected, fee * 2);
+  assert.equal((await C.post('/student/idea', FAKE_PDF)).status, 409); // reviewed: no more changes
+
+  // Second approved payment (the hackathon fee) confirms the team and creates the passes.
+  const ok2 = await payFee(C, fee * 2, 42);
+  assert.equal(ok2.status, 200, JSON.stringify(ok2.body));
+  me = (await C.get('/student/me')).body;
+  assert.equal(me.registration.status, 'confirmed');
+  assert.equal(me.passes.length, 2);
+  assert.deepEqual(me.payments.filter((p) => p.status === 'approved').map((p) => p.stage).sort(), ['hackathon', 'ideathon']);
+  assert.equal((await boss.post(`/admin/ideas/${row.id}/decision`, { decision: 'pending' })).status, 409); // paid: can't undo
+});
+
+test('ideathon: not selected, undo, and the deadline', async () => {
+  const D = await login('leader.d@student.test');
+  await D.put('/student/draft', { team_name: 'Late Owls', members: [member(7, ''), member(8, 'member.d2@student.test')] });
+  assert.equal((await D.post('/student/submit')).status, 200);
+  const id = (await boss.get('/admin/ideas')).body.find((x) => x.team_name === 'Late Owls').id;
+  assert.equal((await boss.post(`/admin/ideas/${id}/decision`, { decision: 'reject', score: 3 })).status, 200);
+  assert.equal((await D.get('/student/me')).body.registration.idea_status, 'rejected');
+  assert.equal((await D.post('/student/idea', FAKE_PDF)).status, 409);
+  assert.equal((await boss.post(`/admin/ideas/${id}/decision`, { decision: 'pending' })).status, 200);
+  assert.equal((await boss.post(`/admin/ideas/${id}/decision`, { decision: 'save', score: 11 })).status, 400);
+  assert.equal((await boss.put('/admin/settings', { ideaDeadline: '2026-01-01T00:00:00+05:30' })).status, 200);
+  assert.match((await D.post('/student/idea', FAKE_PDF)).body.error, /deadline has passed/);
+  const E = await login('leader.e@student.test');
+  const late = await E.put('/student/draft', { team_name: 'Too Late', members: [member(9, ''), member(10, 'member.e2@student.test')] });
+  assert.equal(late.status, 409);
+  assert.match(late.body.error, /Ideathon registrations are closed/);
 });

@@ -255,6 +255,9 @@ function check(d: Draft, s: any) {
   return e;
 }
 
+export const ideaBy = (s: { ideaDeadline?: string }) =>
+  s.ideaDeadline ? new Date(s.ideaDeadline).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'the deadline';
+
 const draftKey = (uid: string) => `hk-draft:${uid}`;
 const localDraft = (uid: string): Partial<Draft> | null => {
   try { return JSON.parse(localStorage.getItem(draftKey(uid)) || 'null'); } catch { return null; }
@@ -354,10 +357,23 @@ const DetailsForm: React.FC<{ s: any; user: any; initial: Partial<Draft> | null;
         </button>
       )}
 
-      <div className="flex items-center justify-between gap-4 border-2 border-[#2b2160] px-4 py-3">
-        <span className="text-sm text-[#bdb8e0]">Registration fee{s.feeMode === 'per_member' && ` (${inr(s.fee)} × ${d.members.length})`}</span>
-        <span className="text-xl font-extrabold tabular-nums">{inr(s.feeMode === 'per_team' ? s.fee : s.fee * d.members.length)}</span>
-      </div>
+      {s.ideathon ? (
+        <div className="border-2 border-[#2b2160] px-4 py-3 space-y-2">
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-sm text-[#bdb8e0]">Ideathon entry fee (per team)</span>
+            <span className="text-xl font-extrabold tabular-nums">{inr(s.ideathonFee)}</span>
+          </div>
+          <p className="text-xs leading-relaxed text-[#a49fcf]">
+            After paying, upload your idea as a PDF or PowerPoint by {ideaBy(s)}. Shortlisted teams then pay the hackathon fee
+            ({inr(s.fee)}{s.feeMode === 'per_member' ? ' per person' : ' per team'}) to confirm their place.
+          </p>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-4 border-2 border-[#2b2160] px-4 py-3">
+          <span className="text-sm text-[#bdb8e0]">Registration fee{s.feeMode === 'per_member' && ` (${inr(s.fee)} × ${d.members.length})`}</span>
+          <span className="text-xl font-extrabold tabular-nums">{inr(s.feeMode === 'per_team' ? s.fee : s.fee * d.members.length)}</span>
+        </div>
+      )}
       <button className={primaryBtn}>Review details <ArrowRight className="w-4 h-4" /></button>
     </form>
   );
@@ -366,7 +382,7 @@ const DetailsForm: React.FC<{ s: any; user: any; initial: Partial<Draft> | null;
 const Review: React.FC<{ d: Draft; s: any; onBack: () => void; onSubmitted: () => void }> = ({ d, s, onBack, onSubmitted }) => {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const fee = s.feeMode === 'per_team' ? s.fee : s.fee * d.members.length;
+  const fee = s.ideathon ? s.ideathonFee : s.feeMode === 'per_team' ? s.fee : s.fee * d.members.length;
   const submit = async () => {
     setBusy(true);
     setErr('');
@@ -388,7 +404,7 @@ const Review: React.FC<{ d: Draft; s: any; onBack: () => void; onSubmitted: () =
         <dl className="mt-5 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
           {s.teamMode === 'team' && <><dt className="text-[#8f89bf]">Team</dt><dd className="font-semibold">{d.team_name}</dd></>}
           <dt className="text-[#8f89bf]">Problem</dt><dd>{d.problem ? `${d.problem} · ${HACKATHON.problemStatements.find((p) => p.id === d.problem)?.title || ''}` : 'Decide later'}</dd>
-          <dt className="text-[#8f89bf]">Fee</dt><dd className="font-bold">{inr(fee)}</dd>
+          <dt className="text-[#8f89bf]">Fee</dt><dd className="font-bold">{inr(fee)}{s.ideathon && <span className="font-normal text-[#bdb8e0]"> · ideathon entry</span>}</dd>
         </dl>
         <ul className="mt-5 grid sm:grid-cols-2 gap-3">
           {d.members.map((m, i) => (
@@ -487,8 +503,9 @@ const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () => void
         <ErrorBox><b>{lastPayment.status === 'rejected' ? 'Your last payment was not verified.' : 'Please resubmit your payment details.'}</b> {lastPayment.reason}{lastPayment.status === 'resubmit' && ' You do not need to pay again — just upload a clear receipt with the correct details.'}</ErrorBox>
       )}
       <div className={card}>
+        {reg.idea_status === 'shortlisted' && <p className="mb-4 text-sm text-[#5ff0e6]">🎉 Your team is shortlisted! Pay the hackathon fee to confirm your place.</p>}
         <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h2 className="text-xl">Pay {inr(amount)}</h2>
+          <h2 className="text-xl">Pay {inr(amount)}{reg.stage === 'ideathon' && <span className="text-sm font-normal text-[#bdb8e0]"> · ideathon entry fee</span>}</h2>
           <span className="text-sm text-[#bdb8e0]">Registration ID <b className="text-white font-mono">{reg.ref}</b> <CopyBtn text={reg.ref} label="registration ID" /></span>
         </div>
         <div className="mt-5 grid md:grid-cols-2 gap-6 items-start">

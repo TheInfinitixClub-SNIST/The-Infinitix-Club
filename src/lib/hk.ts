@@ -26,6 +26,7 @@ export function upload<T = any>(path: string, file: File | Blob, onProgress?: (p
     x.open('POST', `/api${path}`);
     x.setRequestHeader('x-hk', '1');
     x.setRequestHeader('content-type', file.type || 'application/octet-stream');
+    if (file instanceof File) x.setRequestHeader('x-file-name', encodeURIComponent(file.name));
     x.upload.onprogress = (e) => e.lengthComputable && onProgress?.(Math.round((e.loaded / e.total) * 100));
     x.onload = () => {
       let json: any = {};

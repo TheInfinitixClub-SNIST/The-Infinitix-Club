@@ -133,7 +133,7 @@ const Review: React.FC<{ p: any; onDone: (next?: boolean) => void }> = ({ p, onD
           <dt className="text-slate-500">Submitted</dt><dd className="text-slate-100">{when(p.created_at)} · paid on {String(p.paid_on).slice(0, 10)}</dd>
         </dl>
         <div className="grid grid-cols-3 gap-2 rounded-lg border border-white/10 p-3 text-center">
-          <div><div className="text-[11px] text-slate-500">Expected</div><div className="text-lg font-semibold text-white">{inr(p.expected_amount)}</div></div>
+          <div><div className="text-[11px] text-slate-500">Expected{p.stage === 'ideathon' ? ' · ideathon fee' : ''}</div><div className="text-lg font-semibold text-white">{inr(p.expected_amount)}</div></div>
           <div><div className="text-[11px] text-slate-500">Student says</div><div className={cx('text-lg font-semibold', mismatch ? 'text-rose-300' : 'text-white')}>{inr(p.claimed_amount)}</div></div>
           <div><div className="text-[11px] text-slate-500">Verified</div><div className="text-lg font-semibold text-emerald-300">{p.verified_amount != null ? inr(p.verified_amount) : '—'}</div></div>
         </div>
@@ -184,7 +184,9 @@ const Review: React.FC<{ p: any; onDone: (next?: boolean) => void }> = ({ p, onD
           <dt className="text-slate-500">Transaction ID</dt><dd className="font-mono text-white">{p.utr}</dd>
         </dl>
         {Number(verified) !== p.expected_amount && <p className="mt-3 text-xs text-amber-300">The verified amount differs from the expected fee.</p>}
-        <p className="mt-3 text-xs text-slate-400">This confirms the registration, creates entry passes with QR + backup codes, emails the leader the PDF pass, and syncs Google Sheets.</p>
+        <p className="mt-3 text-xs text-slate-400">{p.stage === 'ideathon'
+          ? 'This records the ideathon entry fee and emails the leader. The idea then waits in Ideathon review; no entry passes yet.'
+          : 'This confirms the registration, creates entry passes with QR + backup codes, emails the leader the PDF pass, and syncs Google Sheets.'}</p>
         <div className="mt-5 flex justify-end gap-2">
           <Btn variant="subtle" onClick={() => setConfirm(false)}>Cancel</Btn>
           <Btn variant="success" busy={busy === 'approve'} onClick={() => decide('approve')}>Yes, approve</Btn>
@@ -233,7 +235,7 @@ export const Payments: React.FC<{ demo: string; preset?: string }> = ({ demo, pr
                 <tr key={p.id} className="cursor-pointer hover:bg-white/[0.03]" onClick={() => setOpenId(p.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setOpenId(p.id)}>
                   <td className="px-3 py-2.5"><div className="font-mono text-white">{p.ref}</div><div className="text-xs text-slate-500">{p.team_name}</div></td>
                   <td className="px-3"><div className="text-slate-100">{p.leader}</div><div className="text-xs text-slate-500">{p.college}</div></td>
-                  <td className="px-3 tabular-nums text-slate-300">{inr(p.expected_amount)}</td>
+                  <td className="px-3 tabular-nums text-slate-300">{inr(p.expected_amount)}{p.stage === 'ideathon' && <div className="text-[10px] text-amber-300">ideathon</div>}</td>
                   <td className={cx('px-3 tabular-nums', p.claimed_amount !== p.expected_amount ? 'text-rose-300' : 'text-slate-100')}>{inr(p.claimed_amount)}</td>
                   <td className="px-3 font-mono text-xs text-slate-300">{p.utr}</td>
                   <td className="px-3"><div className="flex flex-wrap gap-1">{p.flags.map((f: string) => <Badge key={f} tone="rose">{FLAG_LABEL[f] || f}</Badge>)}</div></td>

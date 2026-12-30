@@ -49,8 +49,8 @@ export const HACKATHON = {
   tagline:
     'A 24-hour flagship hackathon where student teams design, build, and ship real projects — with mentors on the floor the whole time.',
   // ISO date-time of the opening ceremony. Set your real date here.
-  startsAt: '2027-01-09T09:00:00+05:30',
-  dateLabel: 'January 9–10, 2027',
+  startsAt: '2027-01-19T09:00:00+05:30',
+  dateLabel: 'January 19–20, 2027',
   venue: 'SNIST Campus',
   durationLabel: '24 Hours',
   // Registration now happens in-site at /register. Fee is per person (INR) — a
@@ -144,7 +144,8 @@ export const HACKATHON = {
   faqs: [
     { q: 'Who can participate?', a: 'Any B.Tech student — from SNIST or another college, since HACK-INFI is inter-college. You do not need to be an AI expert — curiosity and willingness to build are enough.' },
     { q: 'Do I need a team before registering?', a: 'Teams are 2 to 3 people. If you do not have a full team yet, register and we will help with team-matching at the start.' },
-    { q: 'Is there a registration fee?', a: 'Yes — ₹199 per person (so ₹398 for a 2-member team, ₹597 for 3), paid once. During registration you scan our UPI / PhonePe QR, pay the total shown, and upload the payment screenshot. We verify it and email your team a confirmation.' },
+    { q: 'How do teams get in?', a: 'Through the ideathon. Register your team, pay the ₹99 ideathon entry fee (per team) and upload your idea as a PDF or PowerPoint by 31 December, 11:59 PM. Our team reviews every idea and emails the shortlisted teams.' },
+    { q: 'Is there a registration fee?', a: 'Two steps: ₹99 per team to enter the ideathon, then — only if your team is shortlisted — the hackathon fee of ₹199 per person (₹398 for 2 members, ₹597 for 3). Each time you scan our UPI / PhonePe QR, pay the amount shown and upload the payment screenshot; we verify it and email you.' },
     { q: 'What should I bring?', a: 'Your laptop, charger, student ID, and any hardware your idea needs. Food, Wi-Fi, and workspace are provided.' },
     { q: 'Do I need prior AI experience?', a: 'Not at all. Pick any problem statement that fits your team — mentors are on the floor the entire time. Many winners started as first-timers.' },
     { q: 'Will there be food and rest areas?', a: 'Yes — meals, snacks, caffeine, and a quiet rest zone are available across the full 24 hours.' },
@@ -561,7 +562,7 @@ export const Hackathon: React.FC = () => {
             <motion.div variants={item} className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm sm:text-base text-[#ece8ff]">
               {[
                 { icon: Calendar, text: H.dateLabel },
-                { icon: Clock, text: H.durationLabel },
+                { icon: Clock, text: H.durationLabel + " · Reporting 8 AM · 9 AM to 9 AM IST" },
                 { icon: MapPin, text: H.venue },
               ].map((chip) => (
                 <span key={chip.text} className="inline-flex items-center gap-2">
@@ -584,6 +585,12 @@ export const Hackathon: React.FC = () => {
                 Explore tracks
               </a>
             </motion.div>
+            {live?.ideathon !== false && (
+              <motion.p variants={item} className="mt-5 max-w-xl text-sm leading-relaxed text-[#d6d1f5]">
+                <b className="text-[#5ff0e6]">Round 1 · Ideathon</b> — ₹99 per team, upload your idea (PDF/PPTX) by 31 Dec, 11:59 PM IST.
+                Shortlisted teams get the hackathon invite.
+              </motion.p>
+            )}
             <motion.p variants={item} className={`mt-4 text-sm ${C.muted}`}>
               Already registered? <Link to="/hackathon/me" className="text-[#5ff0e6] hover:underline">See your status &amp; entry pass</Link>
             </motion.p>
@@ -653,7 +660,7 @@ export const Hackathon: React.FC = () => {
                 return (
                   <motion.li key={i} variants={item} className="w-44 lg:w-auto lg:flex-1 shrink-0 px-2 text-center">
                     <div className="hk-title text-xs" style={{ color }}>{e.time}</div>
-                    <div className={`text-xs uppercase tracking-wider mt-1.5 ${C.muted}`}>{e.day}</div>
+                    <div className={`text-xs uppercase tracking-wider mt-1.5 ${C.muted}`}>{e.day} · {new Date(Date.parse(H.startsAt) + (e.day === 'Day 1' ? 0 : 86400000)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })} IST</div>
                     <div className="relative h-8 my-2 flex items-center justify-center">
                       <span
                         aria-hidden="true"

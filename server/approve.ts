@@ -114,6 +114,13 @@ export async function approvePayment(paymentId: string, by: string, verifiedAmou
     );
     await c.query(`update hk_payments set status = 'superseded' where registration_id = $1 and id <> $2 and status in ('pending', 'under_review', 'resubmit')`, [reg.id, paymentId]);
     steps.push({ step: 'Payment marked Approved', status: 'ok', detail: `Rs. ${verifiedAmount} verified` });
+    if (pay.stage === 'ideathon') {
+      // Entry fee only: the team stays in review. Passes come after shortlisting and the hackathon fee.
+      await c.query(`update hk_registrations set payment_status = 'approved', updated_at = now() where id = $1`, [reg.id]);
+      await audit(by, 'payment.approve', reg.id, { paymentId, verifiedAmount, expected: pay.expected_amount, utr: pay.utr, notes, stage: 'ideathon' }, c);
+      steps.push({ step: 'Ideathon fee recorded — team is now in the review queue', status: 'ok' });
+      return { already: false, regId: reg.id, created: 0, ideathon: true };
+    }
     await c.query(`update hk_registrations set payment_status = 'approved', status = 'confirmed', confirmed_at = now(), updated_at = now() where id = $1`, [reg.id]);
     steps.push({ step: 'Registration Confirmed', status: 'ok' });
     const created = await ensurePasses(c, reg.id);
@@ -126,6 +133,16 @@ export async function approvePayment(paymentId: string, by: string, verifiedAmou
 
   if (res.already) {
     return { already: true, registrationId: res.regId, steps: [{ step: 'Already approved', status: 'skipped', detail: 'Nothing changed: no duplicate passes, emails or rows' }] };
+  }
+  if ('ideathon' in res) {
+    const r = await q1(`select r.ref, r.idea_file is not null as has_file, l.name, l.email from hk_registrations r join hk_members l on l.registration_id = r.id and l.position = 0 where r.id = $1`, [res.regId]);
+    const s = await getSettings();
+    const out = await sendMail({
+      to: r.email, template: 'idea_fee_approved', registrationId: res.regId, by,
+      mail: templates.idea_fee_approved(s, { name: r.name, ref: r.ref, uploaded: r.has_file }),
+    }).catch((err) => ({ status: 'failed' as const, error: err.message as string }));
+    steps.push({ step: 'Confirmation email', status: out.status === 'sent' ? 'ok' : (out.status as Step['status']), detail: out.status === 'sent' ? `Sent to ${r.email}` : out.status === 'mock' ? 'SMTP not configured: email logged, NOT sent' : out.error });
+    return { already: false, registrationId: res.regId, steps };
   }
   try {
     const s = await getSettings();

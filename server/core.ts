@@ -144,9 +144,9 @@ export const DEFAULT_SETTINGS = {
   name: 'HACK-INFI',
   edition: '2027',
   tagline: 'A 24-hour flagship hackathon where student teams design, build, and ship real projects.',
-  startsAt: '2027-01-09T09:00:00+05:30',
-  endsAt: '2027-01-10T09:00:00+05:30',
-  dateLabel: 'January 9–10, 2027',
+  startsAt: '2027-01-19T09:00:00+05:30',
+  endsAt: '2027-01-20T09:00:00+05:30',
+  dateLabel: 'January 19–20, 2027',
   timeLabel: 'Reporting 8:00 AM · Opening ceremony 9:00 AM',
   venue: 'SNIST Campus, Hyderabad',
   regOpensAt: '',
@@ -169,6 +169,10 @@ export const DEFAULT_SETTINGS = {
   checkinOpen: true,
   demoMode: true,          // never switched off automatically: only a Super Admin can, in Settings
   rules: [] as string[],   // empty = the public page keeps its built-in rules
+  // Ideathon round: new teams pay ideathonFee and upload a PPT/PDF by ideaDeadline; only shortlisted teams pay `fee`.
+  ideathon: true,
+  ideathonFee: 99,         // per team
+  ideaDeadline: '2026-12-31T23:59:00+05:30',
 };
 export type Settings = typeof DEFAULT_SETTINGS;
 
@@ -178,6 +182,7 @@ export async function getSettings(): Promise<Settings> {
 }
 
 export const feeFor = (s: Settings, members: number) => (s.feeMode === 'per_team' ? s.fee : s.fee * members);
+export const ideaDeadlinePassed = (s: Settings) => !!s.ideaDeadline && Date.now() > Date.parse(s.ideaDeadline);
 
 // ---------- Helpers ----------
 // 32 symbols (no O/0/I/1), so one random byte maps evenly with & 31 — no modulo bias.
