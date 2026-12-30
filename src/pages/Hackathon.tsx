@@ -67,7 +67,7 @@ export const HACKATHON = {
     qrImage: '/payment-qr.png',
   },
   stats: [
-    { icon: Clock, value: '24', unit: 'hrs', label: 'Non-stop build time' },
+    { icon: Clock, value: '24', unit: 'hrs', label: 'Event duration' },
     { icon: Trophy, value: '₹1.5L', unit: '', label: 'Total prize pool' },
     { icon: Users, value: '100+', unit: '', label: 'Competing teams' },
     { icon: Layers, value: '60', unit: '', label: 'Problems · 6 tracks' },
@@ -568,7 +568,7 @@ export const Hackathon: React.FC = () => {
             <motion.div variants={item} className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm sm:text-base text-[#ece8ff]">
               {[
                 { icon: Calendar, text: H.dateLabel },
-                { icon: Clock, text: H.durationLabel + " · Reporting 8 AM · 9 AM to 9 AM IST" },
+                { icon: Clock, text: H.durationLabel + " · Opening 09:00 · Closing 09:00 next day IST" },
                 { icon: MapPin, text: H.venue },
               ].map((chip) => (
                 <span key={chip.text} className="inline-flex items-center gap-2">
@@ -657,31 +657,27 @@ export const Hackathon: React.FC = () => {
 
         {/* ============================ TIMELINE ============================ */}
         <section id="schedule" className="mt-24 sm:mt-28 scroll-mt-28">
-          <SectionHeading icon={CalendarDays} lead="24-Hour" accent="Timeline" sub="From opening keynote to final demos — here is how the sprint unfolds." />
-          <div className="overflow-x-auto -mx-4 px-4 pb-3 [scrollbar-width:thin]">
-            <motion.ol {...reveal} className="flex min-w-max lg:min-w-0">
-              {HACKATHON.schedule.map((e, i) => {
-                const last = i === HACKATHON.schedule.length - 1;
-                const color = e.day === 'Day 1' ? C.cyan : C.purple;
-                return (
-                  <motion.li key={i} variants={item} className="w-44 lg:w-auto lg:flex-1 shrink-0 px-2 text-center">
-                    <div className="hk-title text-xs" style={{ color }}>{e.time}</div>
-                    <div className={`text-xs uppercase tracking-wider mt-1.5 ${C.muted}`}>{e.day} · {new Date(Date.parse(H.startsAt) + (e.day === 'Day 1' ? 0 : 86400000)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })} IST</div>
-                    <div className="relative h-8 my-2 flex items-center justify-center">
-                      <span
-                        aria-hidden="true"
-                        className="absolute top-1/2 border-t-2 border-dashed border-[#5f4bb8]"
-                        style={{ left: i === 0 ? '50%' : 0, right: last ? '50%' : 0 }}
-                      />
-                      <span className="relative w-3.5 h-3.5 px" style={{ ...pc(color), backgroundColor: '#0c0a1f' }} />
-                    </div>
-                    <h3 className="text-sm sm:text-base font-semibold text-white leading-snug">{e.title}</h3>
-                    <p className={`mt-1 text-xs leading-relaxed ${C.muted}`}>{e.detail}</p>
-                  </motion.li>
-                );
-              })}
-            </motion.ol>
-          </div>
+          <SectionHeading icon={CalendarDays} lead="24-Hour" accent="Timeline" sub={H.dateLabel + ' · All times in IST (24-hour clock)'} />
+          <motion.table {...reveal} aria-label="Hackathon schedule in IST" className="w-full text-left text-sm sm:text-base">
+            <thead className="hidden sm:table-header-group text-[#ece8ff]">
+              <tr>
+                <th scope="col" className="pb-4 w-48">Day &amp; Time</th>
+                <th scope="col" className="pb-4 w-[29%]">Event</th>
+                <th scope="col" className="pb-4">Description</th>
+              </tr>
+            </thead>
+            <tbody>
+              {HACKATHON.schedule.map((e) => (
+                <motion.tr key={e.title} variants={item} className="block sm:table-row border-t border-[#5f4bb8]/50 align-top py-4">
+                  <th scope="row" className="block sm:table-cell sm:py-5 sm:pr-4 whitespace-nowrap uppercase font-bold" style={{ color: e.day === 'Day 1' ? C.cyan : C.purple }}>
+                    {e.day} · {e.time}
+                  </th>
+                  <td className="block sm:table-cell pt-1 sm:py-5 sm:pr-6 font-semibold text-white">{e.title}</td>
+                  <td className={`block sm:table-cell pt-1 sm:py-5 leading-relaxed ${C.muted}`}>{e.detail}</td>
+                </motion.tr>
+              ))}
+            </tbody>
+          </motion.table>
         </section>
 
         {/* ============================ PRIZES ============================ */}

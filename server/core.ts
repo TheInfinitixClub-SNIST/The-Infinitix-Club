@@ -147,7 +147,7 @@ export const DEFAULT_SETTINGS = {
   startsAt: '2027-01-19T09:00:00+05:30',
   endsAt: '2027-01-20T09:00:00+05:30',
   dateLabel: 'January 19–20, 2027',
-  timeLabel: 'Reporting 8:00 AM · Opening ceremony 9:00 AM',
+  timeLabel: 'Day 1 opening 09:00 · Day 2 closing 09:00 IST',
   venue: 'SNIST Campus, Hyderabad',
   regOpensAt: '',
   regClosesAt: '2027-01-05T23:59:00+05:30',

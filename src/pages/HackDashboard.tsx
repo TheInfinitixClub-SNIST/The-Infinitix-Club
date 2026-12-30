@@ -273,7 +273,7 @@ export const HackDashboard: React.FC = () => {
 
         {s && (
           <section className={`${card} grid sm:grid-cols-3 gap-4 text-sm`} aria-label="Event details">
-            <div className="flex gap-2.5"><CalendarDays className="w-5 h-5 text-[#5ff0e6] shrink-0" /><div><div className="font-semibold">{s.dateLabel}</div><div className="text-[#bdb8e0]">{s.timeLabel}</div></div></div>
+            <div className="flex gap-2.5"><CalendarDays className="w-5 h-5 text-[#5ff0e6] shrink-0" /><div><div className="font-semibold">{s.ideathon == null && s.dateLabel === 'January 9–10, 2027' ? 'January 19–20, 2027' : s.dateLabel}</div><div className="text-[#bdb8e0]">{s.timeLabel === 'Reporting 8:00 AM · Opening ceremony 9:00 AM' ? 'Day 1 opening 09:00 · Day 2 closing 09:00 IST' : s.timeLabel}</div></div></div>
             <div className="flex gap-2.5"><MapPin className="w-5 h-5 text-[#5ff0e6] shrink-0" /><div className="font-semibold">{s.venue}</div></div>
             <div className="flex gap-2.5"><Mail className="w-5 h-5 text-[#5ff0e6] shrink-0" /><div><a className="font-semibold hover:underline break-all" href={`mailto:${s.contactEmail}`}>{s.contactEmail}</a>{s.contactPhone && <div className="text-[#bdb8e0]">{s.contactPhone}</div>}</div></div>
           </section>
