@@ -520,7 +520,13 @@ export const Hackathon: React.FC = () => {
   };
 
   useEffect(() => {
-    fetch('/api/public/settings').then((r) => (r.ok ? r.json() : null)).then(setLive).catch(() => {});
+    fetch('/api/public/settings').then((r) => (r.ok ? r.json() : null)).then((settings) => {
+      // During a rolling deploy the previous API still advertises direct registration.
+      if (settings && settings.ideathon == null) {
+        setLive({ ...settings, startsAt: HACKATHON.startsAt, dateLabel: HACKATHON.dateLabel,
+          window: { open: false, reason: 'Ideathon registration is being updated. Please check back shortly.' } });
+      } else setLive(settings);
+    }).catch(() => {});
     // The page is lazy-loaded, so the browser's own #anchor jump fires before the section exists.
     if (window.location.hash) requestAnimationFrame(() => document.querySelector(window.location.hash)?.scrollIntoView());
   }, []);

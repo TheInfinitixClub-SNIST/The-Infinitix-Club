@@ -639,6 +639,7 @@ export const Register: React.FC = () => {
   let step = 0;
   if (loading) body = <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-[#b57bff]" aria-label="Loading" /></div>;
   else if (failed) body = <ErrorBox>{(failed as Error).message} <button className="underline ml-1" onClick={() => { auth.reload(); settings.reload(); me.reload(); }}>Retry</button></ErrorBox>;
+  else if (s?.ideathon == null && (!reg || reg.status === 'draft')) body = <div className={card}>Ideathon registration is being updated. Please check back shortly.</div>;
   else if (!user) body = <SignIn devLogin={!!auth.data?.devLogin} error={params.get('auth_error')} />;
   else if (!reg || reg.status === 'draft') {
     if (!s.window.open && !reg) body = <div className={card}><h2 className="text-xl">{s.window.reason}</h2><p className="mt-2 text-sm text-[#bdb8e0]">Questions? {s.contactEmail}</p></div>;
