@@ -47,6 +47,7 @@ export interface ClubEvent {
   linkedin_url?: string | null;
   photos_url?: string | null;
   order_index?: number | null;
+  is_pinned?: boolean | null;
   created_at?: string;
 }
 

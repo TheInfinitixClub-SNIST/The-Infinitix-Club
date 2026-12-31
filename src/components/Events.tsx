@@ -16,6 +16,7 @@ import {
   Instagram,
   Linkedin,
   Images,
+  Pin,
 } from 'lucide-react';
 import { supabase, ClubEvent, EventCategory } from '../lib/supabase';
 
@@ -118,6 +119,7 @@ export const Events: React.FC = () => {
       const { data, error } = await supabase
         .from('events')
         .select('*')
+        .order('is_pinned', { ascending: false })
         .order('order_index', { ascending: false, nullsFirst: false })
         .order('created_at', { ascending: false });
 
@@ -125,7 +127,14 @@ export const Events: React.FC = () => {
         console.warn('Error fetching events, using fallback dataset:', error.message);
         setEvents(FALLBACK_EVENTS);
       } else if (data && data.length > 0) {
-        setEvents(data as ClubEvent[]);
+        const sorted = [...(data as ClubEvent[])].sort((a, b) => {
+          const pinDiff = (b.is_pinned ? 1 : 0) - (a.is_pinned ? 1 : 0);
+          if (pinDiff !== 0) return pinDiff;
+          const orderDiff = (b.order_index ?? 0) - (a.order_index ?? 0);
+          if (orderDiff !== 0) return orderDiff;
+          return (b.created_at || '').localeCompare(a.created_at || '');
+        });
+        setEvents(sorted);
         setIsLiveSynced(true);
       } else {
         setEvents(FALLBACK_EVENTS);
@@ -333,13 +342,21 @@ const EventCard: React.FC<EventCardProps> = ({ event, onSelect }) => {
         <div className="absolute inset-0 bg-gradient-to-t from-[#0b0d19] via-[#0b0d19]/40 to-transparent" />
 
         {/* Date & Category Badges */}
-        <div className="absolute top-2 inset-x-2 md:top-3 md:inset-x-3 flex items-center justify-end md:justify-between gap-2 z-10">
-          {event.event_date && (
-            <span className="hidden md:flex px-3 py-1 rounded-full text-[11px] font-semibold bg-slate-950/85 border border-white/20 text-slate-200 backdrop-blur-md shadow-md items-center gap-1.5">
-              <Calendar className="w-3 h-3 text-cyan-400" />
-              <span>{event.event_date}</span>
-            </span>
-          )}
+        <div className="absolute top-2 inset-x-2 md:top-3 md:inset-x-3 flex items-center justify-between gap-2 z-10">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {event.is_pinned && (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 md:px-2 md:py-1 rounded-full text-[8px] md:text-[10px] font-bold tracking-wider uppercase bg-cyan-950/90 border border-cyan-400/50 text-cyan-300 backdrop-blur-md shadow-md shrink-0">
+                <Pin className="w-2.5 h-2.5 md:w-3 md:h-3" />
+                <span className="hidden sm:inline">Pinned</span>
+              </span>
+            )}
+            {event.event_date && (
+              <span className="hidden md:flex px-3 py-1 rounded-full text-[11px] font-semibold bg-slate-950/85 border border-white/20 text-slate-200 backdrop-blur-md shadow-md items-center gap-1.5">
+                <Calendar className="w-3 h-3 text-cyan-400" />
+                <span>{event.event_date}</span>
+              </span>
+            )}
+          </div>
 
           {(isUpcoming || showRecentBadge) && (
             <span

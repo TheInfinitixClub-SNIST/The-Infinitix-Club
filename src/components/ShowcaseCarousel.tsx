@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { supabase, HeroSlide } from '../lib/supabase';
 import hackathonImg from '../assets/images/infinitix_hackathon_1792077160334.jpg';
 import workshopImg from '../assets/images/infinitix_workshop_1792077162417.jpg';
@@ -197,8 +197,7 @@ export const ShowcaseCarousel: React.FC = () => {
               {/* Optional Title Badge Overlay */}
               {slide.title && (
                 <div className="absolute bottom-10 left-6 sm:bottom-12 sm:left-10 z-20 pointer-events-none max-w-xl">
-                  <div className="inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 rounded-full bg-slate-950/70 border border-cyan-400/30 backdrop-blur-md shadow-[0_0_15px_rgba(0,242,254,0.15)]">
-                    <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
+                  <div className="inline-flex items-center px-3 sm:px-4 py-1.5 rounded-full bg-slate-950/70 border border-cyan-400/30 backdrop-blur-md shadow-[0_0_15px_rgba(0,242,254,0.15)]">
                     <span className="text-xs sm:text-sm font-semibold text-white tracking-wide">
                       {slide.title}
                     </span>
@@ -230,21 +229,6 @@ export const ShowcaseCarousel: React.FC = () => {
             </button>
           </>
         )}
-
-        {/* Subtle Pause/Play indicator badge on hover */}
-        <div className="absolute top-4 right-4 z-30 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/60 border border-white/10 backdrop-blur-md text-[10px] text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity">
-          {isPaused ? (
-            <>
-              <Pause className="w-2.5 h-2.5 text-amber-300" />
-              <span>Paused</span>
-            </>
-          ) : (
-            <>
-              <Play className="w-2.5 h-2.5 text-cyan-300 fill-cyan-300" />
-              <span>Auto-playing</span>
-            </>
-          )}
-        </div>
 
         {/* 
           ======================================================================

@@ -28,6 +28,7 @@ import {
   Database,
   ArrowUp,
   ArrowDown,
+  Pin,
 } from 'lucide-react';
 import {
   supabase,
@@ -160,6 +161,15 @@ export const AdminPortal: React.FC = () => {
     }
   };
 
+  const sortEventsList = (list: ClubEvent[]): ClubEvent[] =>
+    [...list].sort((a, b) => {
+      const pinDiff = (b.is_pinned ? 1 : 0) - (a.is_pinned ? 1 : 0);
+      if (pinDiff !== 0) return pinDiff;
+      const orderDiff = (b.order_index ?? 0) - (a.order_index ?? 0);
+      if (orderDiff !== 0) return orderDiff;
+      return (b.created_at || '').localeCompare(a.created_at || '');
+    });
+
   // Fetch events
   const fetchEvents = async () => {
     setIsEventsLoading(true);
@@ -167,11 +177,12 @@ export const AdminPortal: React.FC = () => {
       const { data, error } = await supabase
         .from('events')
         .select('*')
+        .order('is_pinned', { ascending: false })
         .order('order_index', { ascending: false, nullsFirst: false })
         .order('created_at', { ascending: false });
 
       if (error) throw error;
-      setEvents((data || []) as ClubEvent[]);
+      setEvents(sortEventsList((data || []) as ClubEvent[]));
     } catch (err: any) {
       console.error('Fetch events error:', err);
       showToast(err.message || 'Failed to load events', 'error');
@@ -323,14 +334,12 @@ export const AdminPortal: React.FC = () => {
 
   // Events CRUD
   const handleOpenAddEvent = () => {
-    const maxOrder = events.reduce((max, ev) => Math.max(max, ev.order_index ?? 0), 0);
     setEditingEvent({
       title: '',
       category: 'upcoming',
       description: '',
       event_date: '',
       venue: '',
-      order_index: maxOrder + 1,
       cover_image_url: '',
       registration_link: '',
       instagram_url: '',
@@ -343,7 +352,7 @@ export const AdminPortal: React.FC = () => {
   };
 
   const handleOpenEditEvent = (event: ClubEvent) => {
-    setEditingEvent({ ...event, order_index: event.order_index ?? 0 });
+    setEditingEvent({ ...event });
     setTagsInput(event.tags ? event.tags.join(', ') : '');
     setIsEventModalOpen(true);
   };
@@ -367,7 +376,6 @@ export const AdminPortal: React.FC = () => {
         description: editingEvent.description,
         event_date: editingEvent.event_date || null,
         venue: editingEvent.venue || null,
-        order_index: Number(editingEvent.order_index) || 0,
         cover_image_url: editingEvent.cover_image_url || null,
         registration_link: editingEvent.registration_link || null,
         instagram_url: editingEvent.instagram_url?.trim() || null,
@@ -385,8 +393,11 @@ export const AdminPortal: React.FC = () => {
         if (error) throw error;
         showToast(`Updated event: ${editingEvent.title}`);
       } else {
-        // Insert
-        const { error } = await supabase.from('events').insert([payload]);
+        // Insert with highest order_index + 1 so new events appear first
+        const maxOrder = events.reduce((max, ev) => Math.max(max, ev.order_index ?? 0), 0);
+        const { error } = await supabase
+          .from('events')
+          .insert([{ ...payload, order_index: maxOrder + 1, is_pinned: false }]);
         if (error) throw error;
         showToast(`Created new event: ${editingEvent.title}`);
       }
@@ -415,29 +426,80 @@ export const AdminPortal: React.FC = () => {
     }
   };
 
-  const handleInlineEventOrderChange = async (eventId: string, newOrder: number) => {
-    const orderVal = Number(newOrder) || 0;
+  const handleMoveEvent = async (index: number, direction: 'up' | 'down') => {
+    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= filteredEvents.length) return;
+
+    const currentEvent = filteredEvents[index];
+    const targetEvent = filteredEvents[targetIndex];
+
+    // Only swap within the same group (pinned with pinned, unpinned with unpinned)
+    if (Boolean(currentEvent.is_pinned) !== Boolean(targetEvent.is_pinned)) return;
+
+    try {
+      const fallbackCurrent = filteredEvents.length - index;
+      const fallbackTarget = filteredEvents.length - targetIndex;
+      const currentOrder = currentEvent.order_index ?? fallbackCurrent;
+      const targetOrder = targetEvent.order_index ?? fallbackTarget;
+
+      let newCurrentOrder = targetOrder;
+      let newTargetOrder = currentOrder;
+
+      if (newCurrentOrder === newTargetOrder) {
+        newCurrentOrder = direction === 'up' ? targetOrder + 1 : targetOrder - 1;
+      }
+
+      setEvents((prev) =>
+        sortEventsList(
+          prev.map((ev) => {
+            if (ev.id === currentEvent.id) return { ...ev, order_index: newCurrentOrder };
+            if (ev.id === targetEvent.id) return { ...ev, order_index: newTargetOrder };
+            return ev;
+          })
+        )
+      );
+
+      const [res1, res2] = await Promise.all([
+        supabase
+          .from('events')
+          .update({ order_index: newCurrentOrder })
+          .eq('id', currentEvent.id),
+        supabase
+          .from('events')
+          .update({ order_index: newTargetOrder })
+          .eq('id', targetEvent.id),
+      ]);
+
+      if (res1.error) throw res1.error;
+      if (res2.error) throw res2.error;
+
+      showToast('Reordered event successfully!');
+      fetchEvents();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to reorder event', 'error');
+      fetchEvents();
+    }
+  };
+
+  const handleTogglePinEvent = async (event: ClubEvent) => {
+    const nextPinned = !event.is_pinned;
     try {
       setEvents((prev) =>
-        prev
-          .map((ev) => (ev.id === eventId ? { ...ev, order_index: orderVal } : ev))
-          .sort((a, b) => {
-            const ao = a.order_index ?? Number.MIN_SAFE_INTEGER;
-            const bo = b.order_index ?? Number.MIN_SAFE_INTEGER;
-            return bo - ao;
-          })
+        sortEventsList(
+          prev.map((ev) => (ev.id === event.id ? { ...ev, is_pinned: nextPinned } : ev))
+        )
       );
 
       const { error } = await supabase
         .from('events')
-        .update({ order_index: orderVal })
-        .eq('id', eventId);
+        .update({ is_pinned: nextPinned })
+        .eq('id', event.id);
 
       if (error) throw error;
-      showToast(`Updated event display order to #${orderVal}`);
+      showToast(nextPinned ? `Pinned event: ${event.title}` : `Unpinned event: ${event.title}`);
       fetchEvents();
     } catch (err: any) {
-      showToast(err.message || 'Failed to update event order', 'error');
+      showToast(err.message || 'Failed to update pin status', 'error');
       fetchEvents();
     }
   };
@@ -1134,10 +1196,22 @@ export const AdminPortal: React.FC = () => {
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {filteredEvents.map((event) => (
+                {filteredEvents.map((event, index) => {
+                  const canMoveUp =
+                    index > 0 &&
+                    Boolean(filteredEvents[index - 1].is_pinned) === Boolean(event.is_pinned);
+                  const canMoveDown =
+                    index < filteredEvents.length - 1 &&
+                    Boolean(filteredEvents[index + 1].is_pinned) === Boolean(event.is_pinned);
+
+                  return (
                   <div
                     key={event.id}
-                    className="flex flex-col justify-between rounded-2xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/10 hover:border-purple-400/40 overflow-hidden backdrop-blur-xl transition-all shadow-lg group"
+                    className={`flex flex-col justify-between rounded-2xl bg-white/[0.03] hover:bg-white/[0.05] border overflow-hidden backdrop-blur-xl transition-all shadow-lg group ${
+                      event.is_pinned
+                        ? 'border-cyan-400/50 shadow-[0_0_24px_rgba(0,242,254,0.12)]'
+                        : 'border-white/10 hover:border-purple-400/40'
+                    }`}
                   >
                     {/* Thumbnail */}
                     <div className="relative aspect-[16/9] w-full bg-slate-900 overflow-hidden">
@@ -1151,6 +1225,12 @@ export const AdminPortal: React.FC = () => {
                         <div className="w-full h-full flex items-center justify-center text-slate-600 bg-slate-950">
                           <ImageIcon className="w-8 h-8 opacity-40" />
                         </div>
+                      )}
+                      {event.is_pinned && (
+                        <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-cyan-950/90 border border-cyan-400/60 text-cyan-300 backdrop-blur-md shadow-md">
+                          <Pin className="w-3 h-3" />
+                          <span>Pinned</span>
+                        </span>
                       )}
                       <span
                         className={`absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider backdrop-blur-md shadow-md ${
@@ -1188,47 +1268,56 @@ export const AdminPortal: React.FC = () => {
                         </p>
                       </div>
 
-                      <div className="pt-3 border-t border-white/10 flex items-center justify-between">
+                      <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-2">
                         {event.registration_link ? (
                           <a
                             href={event.registration_link}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-300 hover:underline"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-300 hover:underline truncate"
                           >
-                            <Ticket className="w-3 h-3" />
-                            <span>Registration Link</span>
-                            <ExternalLink className="w-2.5 h-2.5" />
+                            <Ticket className="w-3 h-3 shrink-0" />
+                            <span className="truncate">Registration Link</span>
+                            <ExternalLink className="w-2.5 h-2.5 shrink-0" />
                           </a>
                         ) : (
                           <span className="text-[11px] text-slate-500 italic">No link</span>
                         )}
 
-                        <div className="flex items-center gap-2">
-                          <label
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/[0.04] border border-white/10 text-[11px] text-slate-400"
-                            title="Display Order (press Enter or click away to save)"
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="flex items-center gap-1">
+                            <button
+                              onClick={() => handleMoveEvent(index, 'up')}
+                              disabled={!canMoveUp}
+                              className="p-1.5 rounded-lg bg-white/[0.05] hover:bg-cyan-500/20 text-slate-300 hover:text-cyan-200 border border-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                              title="Move Event Up"
+                              aria-label="Move Event Up"
+                            >
+                              <ArrowUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleMoveEvent(index, 'down')}
+                              disabled={!canMoveDown}
+                              className="p-1.5 rounded-lg bg-white/[0.05] hover:bg-cyan-500/20 text-slate-300 hover:text-cyan-200 border border-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                              title="Move Event Down"
+                              aria-label="Move Event Down"
+                            >
+                              <ArrowDown className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          <button
+                            onClick={() => handleTogglePinEvent(event)}
+                            className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                              event.is_pinned
+                                ? 'bg-cyan-500/20 text-cyan-300 border-cyan-400/50 hover:bg-cyan-500/30'
+                                : 'bg-white/[0.05] hover:bg-cyan-500/20 text-slate-300 hover:text-cyan-200 border-white/10'
+                            }`}
+                            title={event.is_pinned ? 'Unpin Event' : 'Pin Event to Top'}
+                            aria-label={event.is_pinned ? 'Unpin Event' : 'Pin Event'}
                           >
-                            <span className="font-mono text-cyan-400">#</span>
-                            <input
-                              type="number"
-                              defaultValue={event.order_index ?? 0}
-                              key={`${event.id}-${event.order_index ?? 0}`}
-                              onBlur={(e) => {
-                                const nextVal = Number(e.target.value) || 0;
-                                if (nextVal !== (event.order_index ?? 0)) {
-                                  handleInlineEventOrderChange(event.id, nextVal);
-                                }
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  (e.target as HTMLInputElement).blur();
-                                }
-                              }}
-                              className="w-10 bg-transparent text-white font-semibold text-[11px] outline-none text-center"
-                              aria-label={`Display order for ${event.title}`}
-                            />
-                          </label>
+                            <Pin className="w-3.5 h-3.5" />
+                          </button>
 
                           <button
                             onClick={() => handleOpenEditEvent(event)}
@@ -1248,7 +1337,8 @@ export const AdminPortal: React.FC = () => {
                       </div>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1715,28 +1805,6 @@ export const AdminPortal: React.FC = () => {
                       className="w-full px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/15 focus:border-cyan-400 text-white text-xs outline-none"
                     />
                   </div>
-                </div>
-
-                {/* Display Order / Position */}
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Display Order / Position
-                  </label>
-                  <input
-                    type="number"
-                    value={editingEvent.order_index ?? 0}
-                    onChange={(e) =>
-                      setEditingEvent({
-                        ...editingEvent,
-                        order_index: parseInt(e.target.value, 10) || 0,
-                      })
-                    }
-                    placeholder="1, 2, 3..."
-                    className="w-full px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/15 focus:border-cyan-400 text-white text-xs outline-none"
-                  />
-                  <span className="text-[10px] text-slate-400 mt-1 block">
-                    Higher numbers appear first on the website.
-                  </span>
                 </div>
 
                 {/* Cover Image URL with Live Banner Preview */}
