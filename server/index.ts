@@ -23,7 +23,8 @@ app.use((req, res, next) => {
 // hours (400 a month). The server only starts listening after migrate() has reached the database.
 app.get('/api/health', (_req, res) => { res.json({ ok: true }); });
 
-app.use('/api', loadSession, csrf, rateLimit('api', 600, 60));
+// Signed-in people are limited one by one; visitors share their IP's limit (a whole campus can be one IP).
+app.use('/api', loadSession, csrf, rateLimit('api', 3000, 60, (r) => (r.user ? `u:${r.user.id}` : r.ip || 'x')));
 app.use('/api/auth', authRoutes());
 app.use('/api/public', publicRoutes());
 app.use('/api/files', fileRoutes());

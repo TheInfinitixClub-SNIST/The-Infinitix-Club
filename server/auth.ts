@@ -138,7 +138,7 @@ async function upsertUser(sub: string, email: string, name: string | null, pictu
 
 export function authRoutes(): Router {
   const r = express.Router();
-  r.use(rateLimit('auth', 40, 600));
+  r.use(rateLimit('auth', 1000, 600)); // per IP, and a whole campus shares one; Google handles passwords, so nothing here can be guessed
 
   r.get('/google', async (req, res) => {
     const next = safeNext(req.query.next);
