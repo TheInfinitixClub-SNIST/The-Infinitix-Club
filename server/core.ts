@@ -16,13 +16,13 @@ export const env = {
   googleClientId: e.GOOGLE_CLIENT_ID || '',
   googleClientSecret: e.GOOGLE_CLIENT_SECRET || '',
   googleCallbackUrl: e.GOOGLE_CALLBACK_URL || '',
-  superAdminEmail: (e.ADMIN_EMAIL || 'theinfinitixclubsnist@gmail.com').toLowerCase(),
+  superAdminEmail: (e.ADMIN_EMAIL || 'hackinfi26@gmail.com').toLowerCase(),
   smtp: {
     host: e.SMTP_HOST || '',
     port: Number(e.SMTP_PORT || 465),
     user: e.SMTP_USER || '',
     pass: e.SMTP_APP_PASSWORD || '',
-    from: e.MAIL_FROM || `The Infinitix Club <${e.SMTP_USER || 'theinfinitixclubsnist@gmail.com'}>`,
+    from: e.MAIL_FROM || `The Infinitix Club <${e.SMTP_USER || 'hackinfi26@gmail.com'}>`,
   },
   sheetId: e.GOOGLE_SHEET_ID || '',
   serviceAccount: e.GOOGLE_SERVICE_ACCOUNT_CREDENTIALS || '',
@@ -162,7 +162,7 @@ export const DEFAULT_SETTINGS = {
   upiAccountName: '',      // bank account holder's name payers see on their receipt; used by the screenshot check, never sent to the public site
   evalCriteria: ['Innovation', 'Technical depth', 'Design / UX', 'Presentation', 'Impact'] as string[], // judging sheet, 10 marks each
   qrFileId: '',            // official QR uploaded in /claude → Settings
-  contactEmail: 'theinfinitixclubsnist@gmail.com',
+  contactEmail: 'hackinfi26@gmail.com',
   contactPhone: '',
   registrationsOpen: true,
   paymentsOpen: true,

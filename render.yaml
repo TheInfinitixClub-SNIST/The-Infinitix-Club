@@ -22,15 +22,16 @@ services:
       - key: KEEP_AWAKE_URL
         value: https://infinitix-hackathon-api.onrender.com/api/health
       - key: ADMIN_EMAIL
-        value: theinfinitixclubsnist@gmail.com
+        value: hackinfi26@gmail.com
+      # Mail goes through Brevo and is managed in the dashboard, so a Blueprint sync must not overwrite it.
       - key: SMTP_HOST
-        value: smtp.gmail.com
+        sync: false
       - key: SMTP_PORT
-        value: "465"
+        sync: false
       - key: SMTP_USER
-        value: theinfinitixclubsnist@gmail.com
+        sync: false
       - key: MAIL_FROM
-        value: The Infinitix Club <theinfinitixclubsnist@gmail.com>
+        sync: false
       - key: SESSION_SECRET
         generateValue: true
       - key: REDIS_URL
