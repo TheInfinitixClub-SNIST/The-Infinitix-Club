@@ -101,6 +101,18 @@ export const templates = {
       p('Your entry passes arrive by email once the payment is verified.'), { label: `Pay Rs. ${r.fee}`, url: `${env.appBaseUrl}/register` }),
     text: `Hi ${r.name}, your team ${r.team || ''} (${r.ref}) is shortlisted for ${s.name}! Pay Rs. ${r.fee} at ${env.appBaseUrl}/register to confirm your place.`,
   }),
+  stay_allotted: (s: Settings, r: { name: string; ref: string; team: string | null; nights: string[]; room: string; allotment: string; groups: { title: string; details: string; names: string[] }[] }): Mail => {
+    const nights = r.nights.map((n) => new Date(`${n}T00:00:00Z`).toLocaleDateString('en-IN', { timeZone: 'UTC', day: 'numeric', month: 'long' })).join(', ');
+    const links = (t: string) => esc(t).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" style="color:#6d3fe0">${u}</a>`).replace(/\n/g, '<br>');
+    return {
+      subject: `Your hostel details – ${r.ref}`,
+      html: layout(s, 'Your hostel is ready', p(`Hi ${esc(r.name)},`) + p('Here is where your team is staying. Boys and girls stay in different hostels, so please go to the right one.') +
+        r.groups.map((g) => p(`<b>${esc(g.title)}</b> – ${esc(g.names.join(', '))}<br>${links(g.details)}`)).join('') +
+        kvTable([['Registration ID', r.ref], ['Team', r.team || 'Individual'], ['Nights', nights], ['Room type', r.room === 'ac' ? 'AC' : 'Non-AC'], ...(r.allotment ? [['Room details', r.allotment] as [string, unknown]] : [])]) +
+        p('Bring your college ID, and share this email with your teammates.'), { label: 'Open accommodation page', url: `${env.appBaseUrl}/hackathon/accommodation` }),
+      text: `Hi ${r.name}, your hostel details for ${r.ref}.\n\n${r.groups.map((g) => `${g.title} (${g.names.join(', ')}):\n${g.details}`).join('\n\n')}\n\nNights: ${nights}. Room type: ${r.room === 'ac' ? 'AC' : 'Non-AC'}.${r.allotment ? ` Room details: ${r.allotment}.` : ''}\nBring your college ID.`,
+    };
+  },
   checked_in: (s: Settings, r: { name: string }): Mail => ({
     subject: `Checked in – welcome to ${s.name}!`,
     html: layout(s, `Welcome, ${r.name}!`, p(`You're checked in at ${esc(s.name)} ${esc(s.edition)}. Have a great hack!`)),

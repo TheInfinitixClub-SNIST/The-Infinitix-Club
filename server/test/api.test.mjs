@@ -432,3 +432,65 @@ test('visitors do not wake the database: public settings come from memory, and a
   assert.equal((await F.post('/student/submit')).status, 200);
   assert.equal((await pub()).taken, now.taken + 1);
 });
+
+test('accommodation: book, price, pay, verify, then the hostel email; locations stay private until sent', async () => {
+  assert.equal((await boss.put('/admin/settings', { stayAcPrice: 0, stayNonAcPrice: 0, staysOpen: true, paymentsOpen: true })).status, 200);
+  const G = await login('stay.lead@student.test');
+  assert.equal((await G.get('/student/stay')).body.registration, null);
+  assert.equal((await G.post('/student/stay', { room: 'ac' })).status, 400);
+  await G.put('/student/draft', { team_name: 'Night Owls', members: [0, 1, 2].map((i) => member(0, `owl${i}@student.test`, { phone: `820000000${i}`, name: `Owl ${i}` })) });
+  assert.equal((await G.post('/student/submit')).status, 200);
+  let d = (await G.get('/student/stay')).body;
+  assert.equal(d.members.length, 3);
+  assert.deepEqual(d.offer.nights, ['2027-01-18', '2027-01-19', '2027-01-20']);
+  const [m0, m1] = d.members;
+  const ask = { room: 'non_ac', nights: ['2027-01-19', '2027-01-18', '1999-01-01'], note: 'No nuts', people: [{ id: m0.id, gender: 'male', food: 'veg' }, { id: m1.id, gender: 'female', food: 'non_veg' }] };
+  assert.match((await G.post('/student/stay', { ...ask, nights: [] })).body.error, /night/);
+  assert.match((await G.post('/student/stay', { ...ask, people: [{ id: m0.id, gender: 'x', food: 'veg' }] })).body.error, /male or female for/);
+  assert.match((await G.post('/student/stay', { ...ask, people: [{ id: regA.id, gender: 'male', food: 'veg' }] })).body.error, /who is staying/); // not on this team
+  assert.equal((await G.post('/student/stay', ask)).status, 200);
+  d = (await G.get('/student/stay')).body;
+  assert.deepEqual(d.stay.nights, ['2027-01-18', '2027-01-19']); // unknown dates dropped
+  assert.equal(d.stay.amount, 0);
+
+  const upload = async (n) => (await G.post('/student/receipt', new Uint8Array(pngVariant(n)), { 'content-type': 'image/png' })).body.fileId;
+  const pay = async (n, extra = {}) => G.post('/student/stay/payment', { fileId: await upload(n), utr: `6000000000${n}`, amount: 1200, paidOn: '2026-12-31', ...extra });
+  assert.match((await pay(71)).body.error, /haven't been announced/);
+  assert.equal((await boss.put('/admin/settings', { stayAcPrice: 500, stayNonAcPrice: 300 })).status, 200);
+  assert.equal((await G.get('/student/stay')).body.stay.amount, 1200); // 2 people x 2 nights x 300
+  assert.equal((await pay(72, { utr: '412345678901', amount: 1000 })).status, 200); // a team-fee UTR reused, wrong amount
+
+  const id = (await boss.get('/admin/stays')).body.rows.find((x) => x.team_name === 'Night Owls').registration_id;
+  const row = async () => (await boss.get('/admin/stays')).body.rows.find((x) => x.registration_id === id);
+  assert.deepEqual((await row()).pay_flags.sort(), ['amount_mismatch', 'duplicate_utr']);
+  assert.equal((await G.post('/student/stay', ask)).status, 409); // locked while the payment is checked
+  assert.equal((await gate.get('/admin/stays')).status, 403);
+  assert.equal((await boss.post(`/admin/stays/${id}/payment`, { decision: 'reject' })).status, 400);
+  assert.equal((await boss.post(`/admin/stays/${id}/payment`, { decision: 'reject', reason: 'Wrong amount' })).body.email, 'mock');
+  assert.equal((await G.get('/student/stay')).body.stay.pay_reason, 'Wrong amount');
+  assert.match((await boss.post(`/admin/stays/${id}/allot`, { send: true })).body.error, /payment first/);
+  assert.equal((await pay(73)).status, 200);
+  assert.deepEqual((await row()).pay_flags, []);
+  assert.equal((await boss.post(`/admin/stays/${id}/payment`, { decision: 'approve' })).status, 200);
+  assert.equal((await boss.post(`/admin/stays/${id}/payment`, { decision: 'approve' })).status, 409);
+
+  // Paying for a bed must not touch the team's own fee, status or entry passes.
+  const me = (await G.get('/student/me')).body;
+  assert.equal(me.registration.payment_status, 'not_paid');
+  assert.equal(me.registration.status, 'submitted');
+  assert.equal(me.passes.length, 0);
+
+  assert.match((await boss.post(`/admin/stays/${id}/allot`, { send: true })).body.error, /hostel details first/);
+  assert.equal((await boss.put('/admin/stays/hostels', { boys: 'Himalaya Hostel\nhttps://maps.example/boys?a=1&b=2', girls: 'Ganga Hostel <b>' })).status, 200);
+  const pub = JSON.stringify(await (await fetch(`${BASE}/api/public/settings`)).json());
+  assert.ok(!/Himalaya|Ganga|stayBoys/.test(pub), 'hostel locations must not be public');
+  assert.equal((await G.get('/student/stay')).body.stay.hostel, null);
+  assert.equal((await boss.post(`/admin/stays/${id}/allot`, { allotment: 'Boys 204, Girls 112', send: true })).body.email, 'mock');
+  const html = (await boss.get(`/admin/registrations/${id}`)).body.emails.find((e) => e.template === 'stay_allotted');
+  const mail = (await boss.get(`/admin/emails/${html.id}/html`)).body.toString();
+  for (const part of ['Himalaya Hostel', 'href="https://maps.example/boys?a=1&amp;b=2"', 'Ganga Hostel &lt;b&gt;', 'Boys 204, Girls 112', 'Owl 0', 'Owl 1']) assert.ok(mail.includes(part), part);
+  assert.equal((await G.get('/student/stay')).body.stay.hostel.room, 'Boys 204, Girls 112');
+  assert.equal((await stranger.get('/student/stay')).body.stay, null);
+  const csv = (await boss.get('/admin/export/Accommodation')).body.toString();
+  assert.match(csv, /Night Owls,.*Female,Non-veg,Non-AC,2,/);
+});

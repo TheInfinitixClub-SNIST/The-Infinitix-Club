@@ -3,6 +3,7 @@ import express, { Router, Request } from 'express';
 import crypto from 'node:crypto';
 import { q, q1, tx, pool, audit, randomCode, getSettings, feeFor, bad, HttpError, Settings, env } from './core';
 import { mountStudentIdeas } from './ideas';
+import { mountStudentStays } from './stays';
 import { requireUser, rateLimit, can } from './auth';
 import { passPdf } from './pdf';
 import { passesFor } from './approve';
@@ -92,7 +93,7 @@ export function publicRoutes(): Router {
       publicInfo = { full: now, taken: await takenCount(now.demoMode), at: Date.now() };
     }
     const { full, taken } = publicInfo;
-    const { upiAccountName, ...s } = full; // the bank holder name is only for the receipt pre-check, never public
+    const { upiAccountName, stayBoys, stayGirls, ...s } = full; // private: the bank holder's name, and where students sleep
     res.json({ ...s, taken, window: registrationWindow(full, taken), spotsLeft: s.maxTeams ? Math.max(0, s.maxTeams - taken) : null });
   });
   r.get('/announcements', async (_req, res) => {
@@ -253,7 +254,7 @@ export function studentRoutes(): Router {
       if (!file) throw bad('Upload the receipt again.');
       if ((await c.query(`select 1 from hk_payments where file_id = $1`, [file.id])).rowCount) throw bad('Upload the receipt again.');
       const flags: string[] = [];
-      if ((await c.query(`select 1 from hk_payments where upper(utr) = $1 and registration_id <> $2 and status <> 'superseded'`, [utr, reg.id])).rowCount) flags.push('duplicate_utr');
+      if ((await c.query(`select 1 from hk_payments where upper(utr) = $1 and registration_id <> $2 and status <> 'superseded' union all select 1 from hk_stays where upper(utr) = $1`, [utr, reg.id])).rowCount) flags.push('duplicate_utr');
       if ((await c.query(`select 1 from hk_payments p join hk_files f on f.id = p.file_id where f.sha256 = $1 and p.registration_id <> $2`, [file.sha256, reg.id])).rowCount) flags.push('duplicate_receipt');
       if (amount !== reg.fee_expected) flags.push('amount_mismatch');
       await c.query(`update hk_payments set status = 'superseded' where registration_id = $1 and status in ('rejected','resubmit')`, [reg.id]);
@@ -286,6 +287,7 @@ export function studentRoutes(): Router {
   });
 
   mountStudentIdeas(r);
+  mountStudentStays(r, myRegistration);
   return r;
 }
 

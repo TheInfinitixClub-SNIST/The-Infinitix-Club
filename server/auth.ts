@@ -25,6 +25,7 @@ export const PERMS = {
   'announce': ['super', 'coordinator'],
   'eval': ['super', 'coordinator'],
   'ideas.review': ['super', 'coordinator'],
+  'stays': ['super', 'payment', 'coordinator'],
   'export': ['super', 'payment', 'coordinator'],
   'settings': ['super'],
   'admins': ['super'],

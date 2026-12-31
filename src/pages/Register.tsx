@@ -439,7 +439,8 @@ async function shrinkIfHuge(file: File): Promise<File> {
   return blob ? new File([blob], file.name.replace(/\.\w+$/, '.jpg'), { type: 'image/jpeg' }) : file;
 }
 
-const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () => void }> = ({ s, reg, lastPayment, onDone }) => {
+/** Also used for accommodation, with its own `endpoint` and `title`. */
+export const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () => void; endpoint?: string; title?: string }> = ({ s, reg, lastPayment, onDone, endpoint = '/student/payment', title }) => {
   const amount = reg.fee_expected as number;
   const [qrUrl, setQrUrl] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -474,7 +475,7 @@ const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () => void
     try {
       setProgress(0);
       const up = await upload<{ fileId: string }>('/student/receipt', await shrinkIfHuge(file), setProgress);
-      await api('/student/payment', { method: 'POST', body: { fileId: up.fileId, utr: u, amount: Number(claimed), paidOn } });
+      await api(endpoint, { method: 'POST', body: { fileId: up.fileId, utr: u, amount: Number(claimed), paidOn } });
       onDone();
     } catch (e: any) {
       setErr(e.message);
@@ -492,7 +493,7 @@ const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () => void
       <div className={card}>
         {reg.idea_status === 'shortlisted' && <p className="mb-4 text-sm text-[#5ff0e6]">🎉 Your team is shortlisted! Pay the hackathon fee to confirm your place.</p>}
         <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h2 className="text-xl">Pay {inr(amount)}{reg.stage === 'ideathon' && <span className="text-sm font-normal text-[#bdb8e0]"> · ideathon entry fee</span>}</h2>
+          <h2 className="text-xl">Pay {inr(amount)}{title && <span className="text-sm font-normal text-[#bdb8e0]"> · {title}</span>}{reg.stage === 'ideathon' && <span className="text-sm font-normal text-[#bdb8e0]"> · ideathon entry fee</span>}</h2>
           <span className="text-sm text-[#bdb8e0]">Registration ID <b className="text-white font-mono">{reg.ref}</b> <CopyBtn text={reg.ref} label="registration ID" /></span>
         </div>
         <div className="mt-5 grid md:grid-cols-2 gap-6 items-start">

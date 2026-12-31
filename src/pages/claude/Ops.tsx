@@ -192,7 +192,7 @@ export const Sheets: React.FC = () => {
 };
 
 /* ---------------- Reports ---------------- */
-const TABS = ['All Registrations', 'Teams', 'Approved Payments', 'Pending Payments', 'Rejected Payments', 'Entry Passes', 'Attendance', 'Revenue Summary'];
+const TABS = ['All Registrations', 'Teams', 'Approved Payments', 'Pending Payments', 'Rejected Payments', 'Entry Passes', 'Attendance', 'Accommodation', 'Revenue Summary'];
 const MONEY = new Set(['Approved Payments', 'Pending Payments', 'Rejected Payments', 'Revenue Summary']);
 export const Reports: React.FC<{ demo: string; perms: string[] }> = ({ demo, perms }) => (
   <Card title="Exports (CSV, opens in Excel / Google Sheets)">
@@ -265,6 +265,14 @@ export const Settings: React.FC<{ onSaved: () => void }> = ({ onSaved }) => {
           <Field label="Registration type"><select className={input} value={f.teamMode} onChange={(e) => set('teamMode', e.target.value)}><option value="team">Team-based</option><option value="individual">Individual</option></select></Field>
           {num('teamMin', 'Min team size')}{num('teamMax', 'Max team size')}{num('maxTeams', 'Max teams', '0 = unlimited. Extra teams go to the waiting list.')}
         </div>
+      </Card>
+      <Card title="Accommodation">
+        <div className="grid gap-4 md:grid-cols-3">
+          {toggle('staysOpen', 'Bookings open', 'Close when the hostels are full.')}
+          {num('stayAcPrice', 'AC price (₹ per person, per night)', '0 = not announced: students can book but not pay')}
+          {num('stayNonAcPrice', 'Non-AC price (₹ per person, per night)', '0 = not announced')}
+        </div>
+        <p className="mt-3 text-xs text-slate-500">Bookings, payments and hostel addresses are under Accommodation in the menu.</p>
       </Card>
       <Card title="Payment">
         <div className="grid gap-4 md:grid-cols-4">

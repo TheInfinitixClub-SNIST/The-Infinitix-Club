@@ -256,6 +256,13 @@ export const HackDashboard: React.FC = () => {
           </section>
         )}
 
+        {['submitted', 'confirmed'].includes(reg.status) && (
+          <section className={`${card} flex flex-wrap items-center justify-between gap-4`}>
+            <div><h2 className="text-xl">Need a place to stay?</h2><p className="mt-1 text-sm text-[#bdb8e0]">Hostel booking for students travelling 30 km or more.</p></div>
+            <Link to="/hackathon/accommodation" className={ghostBtn}>Accommodation</Link>
+          </section>
+        )}
+
         {(news.data || []).length > 0 && (
           <section className={card} aria-labelledby="news-h">
             <h2 id="news-h" className="text-xl flex items-center gap-2"><Megaphone className="w-5 h-5 text-[#b57bff]" /> Announcements</h2>

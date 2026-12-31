@@ -1,5 +1,6 @@
 // Tabular reports, shared by CSV exports and the Google Sheets sync. Never includes entry tokens, backup codes or receipts.
 import { q, PAYMENT_STATUS_LABEL } from './core';
+import { stayRows } from './stays';
 
 type Rows = (string | number | null)[][];
 const d = (v: string | Date | null) => (v ? new Date(v).toISOString().replace('T', ' ').slice(0, 16) : '');
@@ -81,6 +82,7 @@ export async function buildReports(isDemo: boolean): Promise<Record<string, Rows
       ...members.filter((m) => m.pass_status).map((m) => [m.ref, m.name, m.email, m.team_name || '', m.pass_status, m.checked_in_at ? 'Yes' : 'No'])],
     Attendance: [['Registration ID', 'Participant', 'Team', 'College', 'Status', 'Checked in at', 'Gate'],
       ...members.filter((m) => m.pass_status === 'active').map((m) => [m.ref, m.name, m.team_name || '', m.college, m.checked_in_at ? 'Checked in' : 'Not arrived', d(m.checked_in_at), m.gate || ''])],
+    Accommodation: await stayRows(isDemo),
     'Revenue Summary': [['Metric', 'Value'], ['Approved registrations', Number(rv.approved_teams || 0)], ['Verified revenue (Rs.)', Number(rv.verified || 0)],
       ['Expected revenue (Rs.)', Number(rv.expected || 0)], ['Refunded payments', Number(rv.refunds || 0)], ['Generated at (UTC)', d(new Date())]],
   };

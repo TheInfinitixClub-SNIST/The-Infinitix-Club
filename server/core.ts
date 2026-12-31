@@ -169,6 +169,11 @@ export const DEFAULT_SETTINGS = {
   checkinOpen: true,
   demoMode: true,          // never switched off automatically: only a Super Admin can, in Settings
   rules: [] as string[],   // empty = the public page keeps its built-in rules
+  staysOpen: true,         // accommodation bookings
+  stayAcPrice: 0,          // per person per night; 0 = not announced, so students can book but not pay
+  stayNonAcPrice: 0,
+  stayBoys: '',            // hostel name, address, map link: emailed on the event day, never sent to the public site
+  stayGirls: '',
   // Retained for older clients and existing entries only.
   ideathon: false,
   ideathonFee: 99,         // per team

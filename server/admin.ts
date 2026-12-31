@@ -10,6 +10,7 @@ import { syncSheets, sheetsReady, serviceAccountEmail } from './sheets';
 import { buildReports, toCsv } from './reports';
 import { rawUpload, sniff, takenCount } from './student';
 import { mountAdminIdeas } from './ideas';
+import { mountAdminStays } from './stays';
 
 const demoParam = async (v: unknown) => (v === '1' ? true : v === '0' ? false : (await getSettings()).demoMode);
 const pageOf = (v: unknown, size: number) => Math.max(0, (Number(v) || 1) - 1) * size;
@@ -21,6 +22,7 @@ export function adminRoutes(): Router {
 
   r.get('/me', (req, res) => res.json({ user: req.user, role: req.role, perms: permsOf(req.role) }));
   mountAdminIdeas(r, demoParam);
+  mountAdminStays(r, demoParam);
 
   // ---------- Overview ----------
   r.get('/overview', requirePerm('regs.view'), async (req, res) => {
@@ -441,7 +443,8 @@ export function adminRoutes(): Router {
   });
   r.get('/email-preview/:template', requirePerm('mail.send'), async (req, res) => {
     const s = await getSettings();
-    const sample = { name: 'Asha Reddy', ref: 'HI-DEMO42', team: 'Byte Benders', fee: 398, amount: 398, utr: '412345678901', reason: 'Amount does not match', subject: 'Schedule update', body: 'The opening ceremony now starts at 9:30 AM.\n\nSee you there!', passes: [{ name: 'Asha Reddy', code: 'K7M9X2P4', cid: 'x' }] };
+    const sample = { name: 'Asha Reddy', ref: 'HI-DEMO42', team: 'Byte Benders', fee: 398, amount: 398, utr: '412345678901', reason: 'Amount does not match', subject: 'Schedule update', body: 'The opening ceremony now starts at 9:30 AM.\n\nSee you there!', passes: [{ name: 'Asha Reddy', code: 'K7M9X2P4', cid: 'x' }],
+      nights: [s.startsAt.slice(0, 10)], room: 'non_ac', allotment: 'Room 204', groups: [{ title: 'Girls hostel', names: ['Asha Reddy'], details: s.stayGirls || 'Hostel name, address and map link' }] };
     const t = templates[req.params.template as TemplateName];
     if (!t) throw new HttpError(404, 'Unknown template');
     res.setHeader('content-security-policy', "default-src 'none'; img-src * data:; style-src 'unsafe-inline'; sandbox");
@@ -522,7 +525,8 @@ export function adminRoutes(): Router {
     const b = req.body || {};
     const next: any = { ...cur };
     for (const [k, def] of Object.entries(DEFAULT_SETTINGS)) {
-      if (!(k in b) || k === 'qrFileId' || k === 'ideathon') continue;
+      // The hostel addresses are edited on the Accommodation page; an old Settings tab must not overwrite them.
+      if (!(k in b) || ['qrFileId', 'ideathon', 'stayBoys', 'stayGirls'].includes(k)) continue;
       const v = b[k];
       if (typeof def === 'number') { if (!Number.isFinite(Number(v)) || Number(v) < 0) throw bad(`${k} must be a number`); next[k] = Math.round(Number(v)); }
       else if (typeof def === 'boolean') next[k] = v === true;
@@ -553,7 +557,7 @@ export function adminRoutes(): Router {
     const out = await tx(async (c) => {
       const n = (await c.query(`delete from hk_registrations where is_demo = true`)).rowCount;
       await c.query(`delete from hk_announcements where is_demo = true`);
-      await c.query(`delete from hk_files f where f.kind = 'receipt' and not exists (select 1 from hk_payments p where p.file_id = f.id)`);
+      await c.query(`delete from hk_files f where f.kind = 'receipt' and not exists (select 1 from hk_payments p where p.file_id = f.id) and not exists (select 1 from hk_stays x where x.file_id = f.id)`);
       await audit(req.user!.email, 'demo.purge', null, { registrations: n }, c);
       return n;
     });
