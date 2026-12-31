@@ -52,7 +52,7 @@ export const Attendance: React.FC<{ demo: string; perms: string[] }> = ({ demo, 
 };
 
 /* ---------------- Email ---------------- */
-const TEMPLATES = ['registration_received', 'payment_submitted', 'payment_approved', 'payment_rejected', 'payment_resubmit', 'checked_in', 'custom'];
+const TEMPLATES = ['registration_received', 'payment_approved', 'payment_rejected', 'payment_resubmit', 'stay_allotted', 'custom'];
 export const Emails: React.FC = () => {
   const [status, setStatus] = useState('');
   const d = useApi(`/admin/emails?status=${status}`, []);
@@ -113,7 +113,7 @@ export const Announcements: React.FC<{ perms: string[] }> = ({ perms }) => {
         <Card title="New announcement">
           <form className="space-y-3" onSubmit={async (e) => {
             e.preventDefault();
-            if (f.email && !window.confirm('Also email this to every confirmed participant?')) return;
+            if (f.email && !window.confirm('Also email this to the leader of every confirmed team? The free email plan allows about 300 a day.')) return;
             setBusy(true);
             try {
               const out = await api('/admin/announcements', { method: 'POST', body: f });
@@ -125,7 +125,7 @@ export const Announcements: React.FC<{ perms: string[] }> = ({ perms }) => {
             <Field label="Title"><input className={input} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
             <Field label="Message"><textarea className={input} rows={6} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>
             <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={f.urgent} onChange={(e) => setF({ ...f, urgent: e.target.checked })} /> Emergency / urgent (highlighted in red)</label>
-            <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={f.email} onChange={(e) => setF({ ...f, email: e.target.checked })} /> Also email all confirmed participants</label>
+            <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={f.email} onChange={(e) => setF({ ...f, email: e.target.checked })} /> Also email the leaders of confirmed teams</label>
             <Btn variant="primary" busy={busy} disabled={!f.title || !f.body}>Publish</Btn>
           </form>
         </Card>

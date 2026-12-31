@@ -200,7 +200,7 @@ export function studentRoutes(): Router {
         throw err;
       }
     });
-    if (!out.already && out.leader) {
+    if (!out.already && out.leader && out.reg.status === 'submitted') { // not the waiting list: this email asks them to pay
       sendMail({
         to: u.email, template: 'registration_received', registrationId: out.reg.id, by: 'system',
         mail: templates.registration_received(s, { name: out.leader.name, ref: out.reg.ref, team: out.reg.team_name, fee: out.reg.fee_expected }),
@@ -267,11 +267,7 @@ export function studentRoutes(): Router {
       return { reg, flags, paymentId: pay.id as string };
     });
     checkReceipt(out.paymentId).catch((err) => console.error('[receipt-check]', err.message)); // advisory, runs in the background
-    const leader = await q1(`select name from hk_members where registration_id = $1 and position = 0`, [out.reg.id]);
-    sendMail({
-      to: u.email, template: 'payment_submitted', registrationId: out.reg.id, by: 'system',
-      mail: templates.payment_submitted(s, { name: leader?.name || u.name || '', ref: out.reg.ref, utr, amount }),
-    }).catch((err) => console.error('[mail] payment_submitted', err.message));
+    // No email here: the dashboard shows "Under verification", and the free mail plan allows about 300 a day.
     res.json({ ok: true, status: 'pending' });
   });
 

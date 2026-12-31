@@ -35,7 +35,7 @@ export const Profile: React.FC<{ id: string; perms: string[]; onChanged?: () => 
   const toast = useToast();
   const d = useApi(`/admin/registrations/${id}`, [id]);
   const [editing, setEditing] = useState<any>(null);
-  const [mail, setMail] = useState({ subject: '', body: '', allMembers: false });
+  const [mail, setMail] = useState({ subject: '', body: '' });
   const [busy, setBusy] = useState('');
   const [receipt, setReceipt] = useState<any>(null);
   const refresh = () => { d.reload(); onChanged?.(); };
@@ -136,11 +136,11 @@ export const Profile: React.FC<{ id: string; perms: string[]; onChanged?: () => 
             <form className="space-y-3" onSubmit={async (e) => {
               e.preventDefault();
               const out = await act('mail', () => api(`/admin/registrations/${r.id}/email`, { method: 'POST', body: mail }), 'Email processed');
-              if (out) setMail({ subject: '', body: '', allMembers: mail.allMembers });
+              if (out) setMail({ subject: '', body: '' });
             }}>
               <input className={input} placeholder="Subject" value={mail.subject} onChange={(e) => setMail({ ...mail, subject: e.target.value })} />
               <textarea className={input} rows={4} placeholder="Message" value={mail.body} onChange={(e) => setMail({ ...mail, body: e.target.value })} />
-              <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={mail.allMembers} onChange={(e) => setMail({ ...mail, allMembers: e.target.checked })} /> Send to every team member (not just the leader)</label>
+              <p className="text-xs text-slate-500">Goes to the team leader only.</p>
               <Btn variant="primary" busy={busy === 'mail'} disabled={!mail.subject || !mail.body}><Send className="h-3.5 w-3.5" /> Send</Btn>
             </form>
           </Card>
@@ -273,10 +273,10 @@ const BulkEmail: React.FC<{ open: boolean; onClose: () => void; registrationIds:
     <Modal open={open} onClose={onClose} title={`Email ${registrationIds.length} team(s)`}>
       <form className="space-y-3" onSubmit={async (e) => {
         e.preventDefault();
-        if (!window.confirm(`Send this email to every member of ${registrationIds.length} team(s)?`)) return;
+        if (!window.confirm(`Send this email to the leaders of ${registrationIds.length} team(s)?`)) return;
         let done = 0;
         for (const id of registrationIds) {
-          try { await api(`/admin/registrations/${id}/email`, { method: 'POST', body: { ...m, allMembers: true } }); } catch (err: any) { toast(err.message, 'err'); }
+          try { await api(`/admin/registrations/${id}/email`, { method: 'POST', body: m }); } catch (err: any) { toast(err.message, 'err'); }
           setBusy(++done);
         }
         setBusy(0); onSent(); onClose();

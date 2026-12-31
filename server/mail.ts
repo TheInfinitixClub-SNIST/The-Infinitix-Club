@@ -52,12 +52,6 @@ export const templates = {
       kvTable([['Registration ID', r.ref], ['Team', r.team || 'Individual'], ['Amount to pay', `Rs. ${r.fee}`]]), { label: 'Open my dashboard', url: dash() }),
     text: `Hi ${r.name}, your registration ${r.ref} is saved. Pay Rs. ${r.fee} and upload the receipt at ${dash()}`,
   }),
-  payment_submitted: (s: Settings, r: { name: string; ref: string; utr: string; amount: number }): Mail => ({
-    subject: `Payment receipt received – ${r.ref}`,
-    html: layout(s, 'Payment submitted for verification', p(`Hi ${esc(r.name)},`) + p('We received your receipt. An organiser will match it against our account and email you once it is verified.') +
-      kvTable([['Registration ID', r.ref], ['Transaction ID / UTR', r.utr], ['Amount you entered', `Rs. ${r.amount}`]]), { label: 'Track status', url: dash() }),
-    text: `Hi ${r.name}, we received your payment receipt (UTR ${r.utr}) for ${r.ref}. We'll email you once it is verified.`,
-  }),
   payment_approved: (s: Settings, r: { name: string; ref: string; team: string | null; amount: number; passes: { name: string; code: string; cid: string }[] }): Mail => ({
     subject: 'Payment Confirmed – Your Hackathon Entry Pass',
     html: layout(s, 'Payment confirmed – you are in!', p(`Hi ${esc(r.name)},`) +

@@ -345,7 +345,7 @@ export function adminRoutes(): Router {
     const body = text(req.body?.body, 5000);
     if (!subject || !body) throw bad('Subject and message are required.');
     const s = await getSettings();
-    const to = await q(`select name, email from hk_members where registration_id = $1 and ($2::boolean or position = 0) order by position`, [req.params.id, req.body?.allMembers === true]);
+    const to = await q(`select name, email from hk_members where registration_id = $1 and position = 0`, [req.params.id]); // leader only, to stay within the mail limit
     const results: object[] = [];
     for (const m of to) results.push({ to: m.email, ...(await sendMail({ to: m.email, template: 'custom', registrationId: String(req.params.id), by: req.user!.email, mail: templates.custom(s, { name: m.name, subject, body }) })) });
     res.json({ results });
@@ -465,7 +465,7 @@ export function adminRoutes(): Router {
     await audit(req.user!.email, 'announcement.create', null, { id: a!.id, title, email: !!req.body?.email });
     let sent = { sent: 0, mock: 0, failed: 0 };
     if (req.body?.email === true) {
-      const to = await q(`select m.name, m.email, m.registration_id from hk_members m join hk_registrations r on r.id = m.registration_id where r.is_demo = $1 and r.status = 'confirmed'`, [s.demoMode]);
+      const to = await q(`select m.name, m.email, m.registration_id from hk_members m join hk_registrations r on r.id = m.registration_id where r.is_demo = $1 and r.status = 'confirmed' and m.position = 0`, [s.demoMode]); // leaders only
       for (const m of to) {
         const out = await sendMail({ to: m.email, template: 'announcement', registrationId: m.registration_id, by: req.user!.email, mail: templates.custom(s, { name: m.name, subject: title, body }) });
         sent[out.status]++;

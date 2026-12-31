@@ -494,3 +494,17 @@ test('accommodation: book, price, pay, verify, then the hostel email; locations 
   const csv = (await boss.get('/admin/export/Accommodation')).body.toString();
   assert.match(csv, /Night Owls,.*Female,Non-veg,Non-AC,2,/);
 });
+
+test('emails go to team leaders only: no member copies, no receipt-received or waiting-list mail', async () => {
+  assert.equal((await boss.post('/admin/announcements', { title: 'Leaders only', body: 'Hello', email: true })).status, 200);
+  assert.equal((await boss.post(`/admin/registrations/${regA.id}/email`, { subject: 'Hi', body: 'Team', allMembers: true })).body.results.length, 1);
+  assert.equal((await boss.put('/admin/settings', { maxTeams: 1 })).status, 200); // full: the next team waits
+  const W = await login('waiting.lead@student.test');
+  await W.put('/student/draft', { team_name: 'Waiters', members: [0, 1, 2].map((i) => member(0, `wait${i}@student.test`, { phone: `830000000${i}` })) });
+  assert.equal((await W.post('/student/submit')).body.status, 'waitlisted');
+  await new Promise((r) => setTimeout(r, 300));
+  const one = (sql) => execSync(`psql -d ${DB} -tAc "${sql}"`).toString().trim();
+  assert.equal(one(`select count(*) from hk_email_log e where not exists (select 1 from hk_members m where m.registration_id = e.registration_id and m.position = 0 and m.email = e.to_email)`), '0');
+  assert.ok(Number(one(`select count(*) from hk_email_log where template = 'announcement'`)) >= 1);
+  assert.equal(one(`select count(*) from hk_email_log where template = 'payment_submitted' or to_email = 'waiting.lead@student.test'`), '0');
+});
