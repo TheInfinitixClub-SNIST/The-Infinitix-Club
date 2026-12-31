@@ -357,23 +357,10 @@ const DetailsForm: React.FC<{ s: any; user: any; initial: Partial<Draft> | null;
         </button>
       )}
 
-      {s.ideathon ? (
-        <div className="border-2 border-[#2b2160] px-4 py-3 space-y-2">
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-sm text-[#bdb8e0]">Ideathon entry fee (per team)</span>
-            <span className="text-xl font-extrabold tabular-nums">{inr(s.ideathonFee)}</span>
-          </div>
-          <p className="text-xs leading-relaxed text-[#a49fcf]">
-            After paying, upload your idea as a PDF or PowerPoint by {ideaBy(s)}. Shortlisted teams then pay the hackathon fee
-            ({inr(s.fee)}{s.feeMode === 'per_member' ? ' per person' : ' per team'}) to confirm their place.
-          </p>
-        </div>
-      ) : (
-        <div className="flex items-center justify-between gap-4 border-2 border-[#2b2160] px-4 py-3">
-          <span className="text-sm text-[#bdb8e0]">Registration fee{s.feeMode === 'per_member' && ` (${inr(s.fee)} × ${d.members.length})`}</span>
-          <span className="text-xl font-extrabold tabular-nums">{inr(s.feeMode === 'per_team' ? s.fee : s.fee * d.members.length)}</span>
-        </div>
-      )}
+      <div className="flex items-center justify-between gap-4 border-2 border-[#2b2160] px-4 py-3">
+        <span className="text-sm text-[#bdb8e0]">Registration fee{s.feeMode === 'per_member' && ` (${inr(s.fee)} × ${d.members.length})`}</span>
+        <span className="text-xl font-extrabold tabular-nums">{inr(s.feeMode === 'per_team' ? s.fee : s.fee * d.members.length)}</span>
+      </div>
       <button className={primaryBtn}>Review details <ArrowRight className="w-4 h-4" /></button>
     </form>
   );
@@ -382,7 +369,7 @@ const DetailsForm: React.FC<{ s: any; user: any; initial: Partial<Draft> | null;
 const Review: React.FC<{ d: Draft; s: any; onBack: () => void; onSubmitted: () => void }> = ({ d, s, onBack, onSubmitted }) => {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const fee = s.ideathon ? s.ideathonFee : s.feeMode === 'per_team' ? s.fee : s.fee * d.members.length;
+  const fee = s.feeMode === 'per_team' ? s.fee : s.fee * d.members.length;
   const submit = async () => {
     setBusy(true);
     setErr('');
@@ -404,7 +391,7 @@ const Review: React.FC<{ d: Draft; s: any; onBack: () => void; onSubmitted: () =
         <dl className="mt-5 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
           {s.teamMode === 'team' && <><dt className="text-[#8f89bf]">Team</dt><dd className="font-semibold">{d.team_name}</dd></>}
           <dt className="text-[#8f89bf]">Problem</dt><dd>{d.problem ? `${d.problem} · ${HACKATHON.problemStatements.find((p) => p.id === d.problem)?.title || ''}` : 'Decide later'}</dd>
-          <dt className="text-[#8f89bf]">Fee</dt><dd className="font-bold">{inr(fee)}{s.ideathon && <span className="font-normal text-[#bdb8e0]"> · ideathon entry</span>}</dd>
+          <dt className="text-[#8f89bf]">Fee</dt><dd className="font-bold">{inr(fee)}</dd>
         </dl>
         <ul className="mt-5 grid sm:grid-cols-2 gap-3">
           {d.members.map((m, i) => (
@@ -639,7 +626,6 @@ export const Register: React.FC = () => {
   let step = 0;
   if (loading) body = <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-[#b57bff]" aria-label="Loading" /></div>;
   else if (failed) body = <ErrorBox>{(failed as Error).message} <button className="underline ml-1" onClick={() => { auth.reload(); settings.reload(); me.reload(); }}>Retry</button></ErrorBox>;
-  else if (s?.ideathon == null && (!reg || reg.status === 'draft')) body = <div className={card}>Ideathon registration is being updated. Please check back shortly.</div>;
   else if (!user) body = <SignIn devLogin={!!auth.data?.devLogin} error={params.get('auth_error')} />;
   else if (!reg || reg.status === 'draft') {
     if (!s.window.open && !reg) body = <div className={card}><h2 className="text-xl">{s.window.reason}</h2><p className="mt-2 text-sm text-[#bdb8e0]">Questions? {s.contactEmail}</p></div>;

@@ -125,8 +125,9 @@ export function adminRoutes(): Router {
     const [b] = await q(
       `select (select count(*) from hk_registrations where is_demo = $1 and payment_status in ('pending','under_review')) as pending,
               (select count(*) from hk_jobs j join hk_registrations r on r.id = j.registration_id where r.is_demo = $1 and j.kind = 'approval_email' and j.status = 'failed') as failed_emails,
-              (select count(*) from hk_jobs j join hk_registrations r on r.id = j.registration_id where r.is_demo = $1 and j.kind = 'sheets' and j.status = 'failed') as failed_sheets`, [demo]);
-    res.json({ pending: can(req.role, 'pay.view') ? Number(b.pending) : 0, failedEmails: Number(b.failed_emails), failedSheets: Number(b.failed_sheets) });
+              (select count(*) from hk_jobs j join hk_registrations r on r.id = j.registration_id where r.is_demo = $1 and j.kind = 'sheets' and j.status = 'failed') as failed_sheets,
+              exists(select 1 from hk_registrations where is_demo = $1 and idea_status is not null) as has_ideas`, [demo]);
+    res.json({ hasIdeas: can(req.role, 'ideas.review') && b.has_ideas, pending: can(req.role, 'pay.view') ? Number(b.pending) : 0, failedEmails: Number(b.failed_emails), failedSheets: Number(b.failed_sheets) });
   });
 
   // ---------- Participants & teams ----------
@@ -520,7 +521,7 @@ export function adminRoutes(): Router {
     const b = req.body || {};
     const next: any = { ...cur };
     for (const [k, def] of Object.entries(DEFAULT_SETTINGS)) {
-      if (!(k in b) || k === 'qrFileId') continue;
+      if (!(k in b) || k === 'qrFileId' || k === 'ideathon') continue;
       const v = b[k];
       if (typeof def === 'number') { if (!Number.isFinite(Number(v)) || Number(v) < 0) throw bad(`${k} must be a number`); next[k] = Math.round(Number(v)); }
       else if (typeof def === 'boolean') next[k] = v === true;

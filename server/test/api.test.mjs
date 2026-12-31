@@ -21,8 +21,6 @@ before(async () => {
   for (let i = 0; i < 50; i++) {
     try {
       if ((await fetch(`${BASE}/api/health`)).ok) {
-        // The earlier tests cover direct hackathon registration; the ideathon test at the end switches the round on.
-        execSync(`psql -q -d ${DB} -c "update hk_settings set data = data || '{\\"ideathon\\": false}'"`);
         return;
       }
     } catch {}
@@ -89,6 +87,8 @@ test('draft autosave, validation and submit', async () => {
   assert.equal(ok.body.status, 'submitted');
   const me2 = await A.get('/student/me');
   regA = me2.body.registration;
+  assert.equal(regA.stage, 'hackathon');
+  assert.equal(regA.idea_status, null);
   assert.equal(regA.fee_expected, 398);
   assert.equal(regA.problem, 'GAI-03');
   assert.equal(me2.body.members[0].roll_no, '23311A6701');
@@ -305,11 +305,17 @@ const payFee = async (who, amount, n) => {
   return boss.post(`/admin/payments/${p.id}/decision`, { decision: 'approve', verifiedAmount: amount });
 };
 
-test('ideathon: ₹99 entry, idea upload, review, shortlist, then the hackathon fee', async () => {
+// Simulate records created before direct registration replaced the first round.
+function legacyEntry(team) {
+  execSync(`psql -q -d ${DB} -c "update hk_registrations set stage='ideathon', idea_status='pending', fee_expected=99 where team_name='${team}'"`);
+}
+
+test('legacy: ₹99 entry, idea upload, review, shortlist, then the hackathon fee', async () => {
   assert.equal((await boss.put('/admin/settings', { ideathon: true, ideathonFee: 99, ideaDeadline: '2030-01-01T00:00:00+05:30' })).status, 200);
   const C = await login('leader.c@student.test');
   await C.put('/student/draft', { team_name: 'Idea Forge', members: [member(5, ''), member(6, 'member.c2@student.test')] });
   assert.equal((await C.post('/student/submit')).status, 200);
+  legacyEntry('Idea Forge');
   let reg = (await C.get('/student/me')).body.registration;
   assert.equal(reg.stage, 'ideathon');
   assert.equal(reg.idea_status, 'pending');
@@ -367,6 +373,7 @@ test('ideathon: not selected, undo, and the deadline', async () => {
   const D = await login('leader.d@student.test');
   await D.put('/student/draft', { team_name: 'Late Owls', members: [member(7, ''), member(8, 'member.d2@student.test')] });
   assert.equal((await D.post('/student/submit')).status, 200);
+  legacyEntry('Late Owls');
   const id = (await boss.get('/admin/ideas')).body.find((x) => x.team_name === 'Late Owls').id;
   assert.equal((await boss.post(`/admin/ideas/${id}/decision`, { decision: 'reject', score: 3 })).status, 200);
   assert.equal((await D.get('/student/me')).body.registration.idea_status, 'rejected');
@@ -377,6 +384,8 @@ test('ideathon: not selected, undo, and the deadline', async () => {
   assert.match((await D.post('/student/idea', FAKE_PDF)).body.error, /deadline has passed/);
   const E = await login('leader.e@student.test');
   const late = await E.put('/student/draft', { team_name: 'Too Late', members: [member(9, ''), member(10, 'member.e2@student.test')] });
-  assert.equal(late.status, 409);
-  assert.match(late.body.error, /Ideathon registrations are closed/);
+  assert.equal(late.status, 200);
+  const pub = await (await fetch(`${BASE}/api/public/settings`)).json();
+  assert.equal(pub.ideathon, false);
+  assert.equal(pub.endsAt, '2027-01-20T16:30:00+05:30');
 });

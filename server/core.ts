@@ -143,11 +143,11 @@ export const kv = {
 export const DEFAULT_SETTINGS = {
   name: 'HACK-INFI',
   edition: '2027',
-  tagline: 'A 24-hour flagship hackathon where student teams design, build, and ship real projects.',
+  tagline: 'Build a working prototype with your team over two days at SNIST.',
   startsAt: '2027-01-19T09:00:00+05:30',
-  endsAt: '2027-01-20T09:00:00+05:30',
+  endsAt: '2027-01-20T16:30:00+05:30',
   dateLabel: 'January 19–20, 2027',
-  timeLabel: 'Day 1 opening 09:00 · Day 2 closing 09:00 IST',
+  timeLabel: 'Day 1 09:00–18:00 · Day 2 09:00–16:30 IST',
   venue: 'SNIST Campus, Hyderabad',
   regOpensAt: '',
   regClosesAt: '2027-01-05T23:59:00+05:30',
@@ -169,8 +169,8 @@ export const DEFAULT_SETTINGS = {
   checkinOpen: true,
   demoMode: true,          // never switched off automatically: only a Super Admin can, in Settings
   rules: [] as string[],   // empty = the public page keeps its built-in rules
-  // Ideathon round: new teams pay ideathonFee and upload a PPT/PDF by ideaDeadline; only shortlisted teams pay `fee`.
-  ideathon: true,
+  // Retained for older clients and existing entries only.
+  ideathon: false,
   ideathonFee: 99,         // per team
   ideaDeadline: '2026-12-31T23:59:00+05:30',
 };

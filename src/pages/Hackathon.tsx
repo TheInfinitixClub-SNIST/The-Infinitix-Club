@@ -47,12 +47,11 @@ export const HACKATHON = {
   name: 'HACK-INFI',
   edition: '2027',
   tagline:
-    'A 24-hour flagship hackathon where student teams design, build, and ship real projects — with mentors on the floor the whole time.',
-  // ISO date-time of the opening ceremony. Set your real date here.
+    'Build a working prototype with your team over two days at SNIST.',
   startsAt: '2027-01-19T09:00:00+05:30',
   dateLabel: 'January 19–20, 2027',
   venue: 'SNIST Campus',
-  durationLabel: '24 Hours',
+  durationLabel: '2 days',
   // Registration now happens in-site at /register. Fee is per person (INR) — a
   // 2-member team pays 2 × this, a 3-member team pays 3 ×.
   fee: 199,
@@ -67,7 +66,7 @@ export const HACKATHON = {
     qrImage: '/payment-qr.png',
   },
   stats: [
-    { icon: Clock, value: '24', unit: 'hrs', label: 'Event duration' },
+    { icon: Clock, value: '2', unit: 'days', label: 'Event duration' },
     { icon: Trophy, value: '₹1.5L', unit: '', label: 'Total prize pool' },
     { icon: Users, value: '100+', unit: '', label: 'Competing teams' },
     { icon: Layers, value: '60', unit: '', label: 'Problems · 6 tracks' },
@@ -119,14 +118,21 @@ export const HACKATHON = {
   // The 60 official problem statements (IDs DAM/GAI/HMT/SCI/CSDP/OPI-01..10).
   problemStatements: PROBLEMS as Problem[],
   schedule: [
-    { day: 'Day 1', time: '09:00', title: 'Opening Ceremony & Keynote', detail: 'Problem statements revealed, rules walkthrough, and mentor introductions.' },
-    { day: 'Day 1', time: '09:30', title: 'Hacking Begins', detail: 'Teams lock a track and start building. Mentors circulate.' },
-    { day: 'Day 1', time: '13:00', title: 'Mentor Checkpoint I', detail: 'Early architecture review and feasibility feedback.' },
-    { day: 'Day 1', time: '20:00', title: 'Tech Talk + Dinner', detail: 'A session on building and deploying solutions, followed by dinner.' },
-    { day: 'Day 2', time: '02:00', title: 'Midnight Sprint', detail: 'Late-night coding and debugging. Mentors on call.' },
-    { day: 'Day 2', time: '06:00', title: 'Code Freeze', detail: 'Repositories locked. Teams prepare a 3-minute demo and 2-minute pitch.' },
-    { day: 'Day 2', time: '07:00', title: 'Judging & Demos', detail: 'Live project demonstrations and evaluation by the panel.' },
-    { day: 'Day 2', time: '09:00', title: 'Closing Ceremony & Awards', detail: 'Winners, special mentions, and closing celebrations.' },
+    { date: '19 January', color: '#5ff0e6', slots: [
+      ['09:00–10:00', 'Arrival & opening', 'Arrive by college bus and meet your team. Problem statements are available in advance.'],
+      ['10:00–12:30', 'Hacking begins', 'Start building your solution.'],
+      ['12:30–13:30', 'Lunch', 'Lunch is provided on campus.'],
+      ['13:30–18:00', 'Afternoon build session', 'Take a snack break from 17:00 to 17:30.'],
+      ['18:00', 'Day 1 ends', 'Head home or check in at the hostel.'],
+    ] },
+    { date: '20 January', color: '#b57bff', slots: [
+      ['Morning', 'College buses', 'Arrive in time for the 09:00 restart.'],
+      ['09:00–12:00', 'Final build session', 'Finish your prototype and prepare your demo.'],
+      ['12:00–13:00', 'Lunch', 'Break for lunch before judging.'],
+      ['13:00–15:00', 'Project evaluation', 'Demonstrate your project to the judges.'],
+      ['15:00–16:00', 'Closing ceremony & awards', 'Winners are announced.'],
+      ['16:00–16:30', 'Snacks & departure', 'Extra time for any delays before departure.'],
+    ] },
   ],
   prizes: [
     { place: '1st', title: 'Grand Champion', amount: '₹75,000', perks: ['Cash prize', 'Internship interviews', 'Cloud credits', 'Feature on our socials'], tier: 'gold' as const },
@@ -144,11 +150,11 @@ export const HACKATHON = {
   faqs: [
     { q: 'Who can participate?', a: 'Any B.Tech student — from SNIST or another college, since HACK-INFI is inter-college. You do not need to be an AI expert — curiosity and willingness to build are enough.' },
     { q: 'Do I need a team before registering?', a: 'Teams are 2 to 3 people. If you do not have a full team yet, register and we will help with team-matching at the start.' },
-    { q: 'How do teams get in?', a: 'Through the ideathon. Register your team, pay the ₹99 ideathon entry fee (per team) and upload your idea as a PDF or PowerPoint by 31 December, 11:59 PM. Our team reviews every idea and emails the shortlisted teams.' },
-    { q: 'Is there a registration fee?', a: 'Two steps: ₹99 per team to enter the ideathon, then — only if your team is shortlisted — the hackathon fee of ₹199 per person (₹398 for 2 members, ₹597 for 3). Each time you scan our UPI / PhonePe QR, pay the amount shown and upload the payment screenshot; we verify it and email you.' },
+    { q: 'How do teams register?', a: 'Register your team directly, pay the hackathon fee by UPI and upload your receipt. Once the organisers verify payment, each member gets an entry pass.' },
+    { q: 'Is there a registration fee?', a: 'The registration form shows your team total before you pay.' },
     { q: 'What should I bring?', a: 'Your laptop, charger, student ID, and any hardware your idea needs. Food, Wi-Fi, and workspace are provided.' },
     { q: 'Do I need prior AI experience?', a: 'Not at all. Pick any problem statement that fits your team — mentors are on the floor the entire time. Many winners started as first-timers.' },
-    { q: 'Will there be food and rest areas?', a: 'Yes — meals, snacks, caffeine, and a quiet rest zone are available across the full 24 hours.' },
+    { q: 'Do we stay on campus overnight?', a: 'Hacking ends at 18:00 on Day 1 and resumes at 09:00 on Day 2. See the timeline for hostel and bus arrangements.' },
   ],
   sponsors: [
     { tier: 'Title Sponsor', name: 'TBA' },
@@ -307,7 +313,7 @@ const ProblemBrief: React.FC<{ ps: Problem | null; selected: boolean; onClose: (
                 <Block title="What to build">
                   <ol className="list-decimal pl-5 space-y-1.5">{ps.build?.map((b) => <li key={b}>{b}</li>)}</ol>
                 </Block>
-                <Block title="24-hour scope">{ps.scope}</Block>
+                <Block title="Project scope">{ps.scope}</Block>
                 <Block title="Data">{ps.data}</Block>
                 <Block title="How judges test it">{ps.judging}</Block>
                 <div className="mt-5 grid sm:grid-cols-2 gap-3">
@@ -515,17 +521,15 @@ export const Hackathon: React.FC = () => {
   const [live, setLive] = useState<any>(null);
   const H = {
     ...HACKATHON,
-    ...(live && { name: live.name, edition: live.edition, tagline: live.tagline || HACKATHON.tagline, dateLabel: live.dateLabel, venue: live.venue, startsAt: live.startsAt, contactEmail: live.contactEmail }),
+    ...(live && { name: live.name, edition: live.edition, tagline: live.tagline && !/24[- ]hour/i.test(live.tagline) ? live.tagline : HACKATHON.tagline, dateLabel: live.dateLabel, startsAt: live.startsAt, venue: live.venue, contactEmail: live.contactEmail }),
     rules: live?.rules?.length ? live.rules : HACKATHON.rules,
   };
 
   useEffect(() => {
     fetch('/api/public/settings').then((r) => (r.ok ? r.json() : null)).then((settings) => {
-      // During a rolling deploy the previous API still advertises direct registration.
-      if (settings && settings.ideathon == null) {
-        setLive({ ...settings, startsAt: HACKATHON.startsAt, dateLabel: HACKATHON.dateLabel,
-          window: { open: false, reason: 'Ideathon registration is being updated. Please check back shortly.' } });
-      } else setLive(settings);
+      setLive(settings?.dateLabel === 'January 9–10, 2027'
+        ? { ...settings, dateLabel: HACKATHON.dateLabel, startsAt: HACKATHON.startsAt }
+        : settings);
     }).catch(() => {});
     // The page is lazy-loaded, so the browser's own #anchor jump fires before the section exists.
     if (window.location.hash) requestAnimationFrame(() => document.querySelector(window.location.hash)?.scrollIntoView());
@@ -568,7 +572,7 @@ export const Hackathon: React.FC = () => {
             <motion.div variants={item} className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm sm:text-base text-[#ece8ff]">
               {[
                 { icon: Calendar, text: H.dateLabel },
-                { icon: Clock, text: H.durationLabel + " · Opening 09:00 · Closing 09:00 next day IST" },
+                { icon: Clock, text: live?.timeLabel && !/Reporting 8:00 AM|closing 09:00/.test(live.timeLabel) ? live.timeLabel : "Day 1 09:00–18:00 · Day 2 09:00–16:30 IST" },
                 { icon: MapPin, text: H.venue },
               ].map((chip) => (
                 <span key={chip.text} className="inline-flex items-center gap-2">
@@ -591,12 +595,6 @@ export const Hackathon: React.FC = () => {
                 Explore tracks
               </a>
             </motion.div>
-            {live?.ideathon !== false && (
-              <motion.p variants={item} className="mt-5 max-w-xl text-sm leading-relaxed text-[#d6d1f5]">
-                <b className="text-[#5ff0e6]">Round 1 · Ideathon</b> — ₹99 per team, upload your idea (PDF/PPTX) by 31 Dec, 11:59 PM IST.
-                Shortlisted teams get the hackathon invite.
-              </motion.p>
-            )}
             <motion.p variants={item} className={`mt-4 text-sm ${C.muted}`}>
               Already registered? <Link to="/hackathon/me" className="text-[#5ff0e6] hover:underline">See your status &amp; entry pass</Link>
             </motion.p>
@@ -657,27 +655,38 @@ export const Hackathon: React.FC = () => {
 
         {/* ============================ TIMELINE ============================ */}
         <section id="schedule" className="mt-24 sm:mt-28 scroll-mt-28">
-          <SectionHeading icon={CalendarDays} lead="24-Hour" accent="Timeline" sub={H.dateLabel + ' · All times in IST (24-hour clock)'} />
-          <motion.table {...reveal} aria-label="Hackathon schedule in IST" className="w-full text-left text-sm sm:text-base">
-            <thead className="hidden sm:table-header-group text-[#ece8ff]">
-              <tr>
-                <th scope="col" className="pb-4 w-48">Day &amp; Time</th>
-                <th scope="col" className="pb-4 w-[29%]">Event</th>
-                <th scope="col" className="pb-4">Description</th>
-              </tr>
-            </thead>
-            <tbody>
-              {HACKATHON.schedule.map((e) => (
-                <motion.tr key={e.title} variants={item} className="block sm:table-row border-t border-[#5f4bb8]/50 align-top py-4">
-                  <th scope="row" className="block sm:table-cell sm:py-5 sm:pr-4 whitespace-nowrap uppercase font-bold" style={{ color: e.day === 'Day 1' ? C.cyan : C.purple }}>
-                    {e.day} · {e.time}
-                  </th>
-                  <td className="block sm:table-cell pt-1 sm:py-5 sm:pr-6 font-semibold text-white">{e.title}</td>
-                  <td className={`block sm:table-cell pt-1 sm:py-5 leading-relaxed ${C.muted}`}>{e.detail}</td>
-                </motion.tr>
-              ))}
-            </tbody>
-          </motion.table>
+          <SectionHeading icon={CalendarDays} lead="Two-Day" accent="Timeline" sub={H.dateLabel + ' · All times in IST (24-hour clock)'} />
+          <motion.div {...reveal} className="grid gap-7 lg:grid-cols-2">
+            {HACKATHON.schedule.map(({ date, color, slots }, day) => (
+              <motion.article key={date} variants={item} className="px p-5 sm:p-7" style={pc(color)}>
+                <h3 className="flex items-center justify-between border-b-2 border-dashed border-[#453981] pb-5">
+                  <span className="hk-title text-base" style={{ color }}>Day {day + 1}</span>
+                  <span className="font-bold text-white">{date}</span>
+                </h3>
+                <ol className="mt-6">
+                  {slots.map(([time, title, detail], i) => (
+                    <li key={time} className="relative grid gap-1 pl-6 pb-6 last:pb-0 sm:grid-cols-[7rem_1fr]">
+                      {i < slots.length - 1 && <span aria-hidden className="absolute left-1 top-2 h-full w-0.5 bg-[#51428d]" />}
+                      <span aria-hidden className="absolute top-1.5 size-2.5 left-0" style={{ background: color }} />
+                      <span className="font-bold tabular-nums" style={{ color }}>{time}</span>
+                      <div>
+                        <h4 className="font-bold text-white">{title}</h4>
+                        <p className="mt-1 text-sm leading-relaxed text-[#c9c1ee]">{detail}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </motion.article>
+            ))}
+          </motion.div>
+          <div className="px mt-7 grid gap-5 p-5 sm:p-7 md:grid-cols-2 text-sm leading-relaxed text-[#d6d1f5]" style={pc('#5b45b8')}>
+            <div><h3 className="mb-2 text-base font-bold text-[#5ff0e6]">College buses</h3>
+              A participant poll will help select 3–4 routes. Approval for buses to wait if the closing programme runs late is pending.
+            </div>
+            <div><h3 className="mb-2 text-base font-bold text-[#b57bff]">Overnight stay</h3>
+              Students travelling 30 km or more can stay in separate hostel accommodation for boys and girls. Dinner and breakfast are included.
+            </div>
+          </div>
         </section>
 
         {/* ============================ PRIZES ============================ */}
@@ -735,7 +744,7 @@ export const Hackathon: React.FC = () => {
           <div className="flex items-end gap-10">
             <div className="flex-1 max-w-3xl space-y-5">
               {HACKATHON.faqs.map((f, i) => (
-                <FaqItem key={i} id={`faq-${i}`} q={f.q} a={f.a} open={openFaq === i} onToggle={() => setOpenFaq((prev) => (prev === i ? null : i))} />
+                <FaqItem key={i} id={`faq-${i}`} q={f.q} a={f.q === 'Is there a registration fee?' ? `Registration costs ₹${live?.fee ?? H.fee} per ${live?.feeMode === 'per_team' ? 'team' : 'person'}. ${f.a}` : f.a} open={openFaq === i} onToggle={() => setOpenFaq((prev) => (prev === i ? null : i))} />
               ))}
             </div>
             <Signpost className="hidden lg:block shrink-0 ml-auto" />

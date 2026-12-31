@@ -23,7 +23,7 @@ const SECTIONS: Section[] = [
   { key: 'participants', label: 'Participants', icon: Users, perm: 'regs.view' },
   { key: 'teams', label: 'Teams', icon: UsersRound, perm: 'regs.view' },
   { key: 'payments', label: 'Payment verification', icon: Wallet, perm: 'pay.view', badge: 'pending' },
-  { key: 'ideas', label: 'Ideathon review', icon: Lightbulb, perm: 'ideas.review' },
+  { key: 'ideas', label: 'Past submissions', icon: Lightbulb, perm: 'ideas.review' },
   { key: 'scanner', label: 'Gate scanner', icon: ScanLine, perm: 'gate.scan' },
   { key: 'attendance', label: 'Attendance', icon: ClipboardCheck, perm: 'gate.scan' },
   { key: 'evaluation', label: 'Evaluation', icon: Trophy, perm: 'eval' },
@@ -158,7 +158,7 @@ const Console: React.FC<{ scannerOnly?: boolean }> = ({ scannerOnly }) => {
   const badges = useApi(role ? `/admin/badges?demo=${demo}` : null, [role, demo]);
   useEffect(() => { if (!role) return; const t = setInterval(badges.reload, 30000); return () => clearInterval(t); }, [role, badges.reload]);
   const [nav, setNav] = useState(false);
-  const allowed = SECTIONS.filter((s) => perms.includes(s.perm));
+  const allowed = SECTIONS.filter((s) => perms.includes(s.perm) && (s.key !== 'ideas' || badges.data?.hasIdeas));
   const section = scannerOnly ? 'scanner' : allowed.find((s) => s.key === params.get('s'))?.key || allowed[0]?.key;
   const preset = Object.fromEntries([...params.entries()].filter(([k]) => k !== 's'));
   const go = (s: string, p: Record<string, string> = {}) => { setParams({ s, ...p }); setNav(false); window.scrollTo(0, 0); };

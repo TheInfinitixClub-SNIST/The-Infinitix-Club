@@ -260,13 +260,6 @@ export const Settings: React.FC<{ onSaved: () => void }> = ({ onSaved }) => {
           <Field label="Judging criteria (one per line, 10 marks each — match the judges' paper sheet)" className="md:col-span-3"><textarea className={input} rows={5} value={f.criteriaText} onChange={(e) => set('criteriaText', e.target.value)} /></Field>
         </div>
       </Card>
-      <Card title="Ideathon (round 1)">
-        <div className="grid gap-4 md:grid-cols-3">
-          {toggle('ideathon', 'Ideathon round on', 'New teams pay the ideathon fee and upload a PPT/PDF; only shortlisted teams pay the hackathon fee.')}
-          {num('ideathonFee', 'Ideathon fee (₹ per team)')}
-          {date('ideaDeadline', 'Idea upload deadline', 'Registrations and uploads close at this time.')}
-        </div>
-      </Card>
       <Card title="Teams & capacity">
         <div className="grid gap-4 md:grid-cols-4">
           <Field label="Registration type"><select className={input} value={f.teamMode} onChange={(e) => set('teamMode', e.target.value)}><option value="team">Team-based</option><option value="individual">Individual</option></select></Field>

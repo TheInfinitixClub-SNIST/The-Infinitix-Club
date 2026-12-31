@@ -1,8 +1,8 @@
 // Student-facing API: draft → submit → pay → upload receipt → status, passes and PDF. Only ever the caller's own data.
 import express, { Router, Request } from 'express';
 import crypto from 'node:crypto';
-import { q, q1, tx, pool, audit, randomCode, getSettings, feeFor, ideaDeadlinePassed, bad, HttpError, Settings, env } from './core';
-import { mountStudentIdeas, ideaStorageConfigured } from './ideas';
+import { q, q1, tx, pool, audit, randomCode, getSettings, feeFor, bad, HttpError, Settings, env } from './core';
+import { mountStudentIdeas } from './ideas';
 import { requireUser, rateLimit, can } from './auth';
 import { passPdf } from './pdf';
 import { passesFor } from './approve';
@@ -28,9 +28,6 @@ export function registrationWindow(s: Settings, taken: number) {
   if (!s.registrationsOpen) return { open: false, reason: 'Registrations are paused right now.' };
   if (s.regOpensAt && now < Date.parse(s.regOpensAt)) return { open: false, reason: `Registrations open on ${new Date(s.regOpensAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}.` };
   if (s.regClosesAt && now > Date.parse(s.regClosesAt)) return { open: false, reason: 'Registrations are closed.' };
-  // Ideathon teams need time to pay and upload before the deadline; there's no team cap until the shortlist.
-  if (s.ideathon && !ideaStorageConfigured) return { open: false, reason: 'Ideathon registration is paused while uploads are being set up.' };
-  if (s.ideathon) return ideaDeadlinePassed(s) ? { open: false, reason: 'Ideathon registrations are closed.' } : { open: true, reason: '', waitlist: false };
   return { open: true, reason: '', waitlist: s.maxTeams > 0 && taken >= s.maxTeams };
 }
 /** Hackathon places taken. Ideathon teams don't hold one until they're shortlisted. */
@@ -171,8 +168,8 @@ export function studentRoutes(): Router {
       const w = registrationWindow(s, taken);
       if (!w.open) throw new HttpError(409, w.reason);
       const status = w.waitlist ? 'waitlisted' : 'submitted';
-      const fee = s.ideathon ? s.ideathonFee : feeFor(s, members.length);
-      const stage = s.ideathon ? 'ideathon' : 'hackathon';
+      const fee = feeFor(s, members.length);
+      const stage = 'hackathon';
       for (const [i, m] of members.entries()) {
         await c.query(
           `insert into hk_members (registration_id, position, name, email, phone, college, branch, roll_no, year) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
@@ -183,7 +180,7 @@ export function studentRoutes(): Router {
         await c.query('savepoint s');
         const updated = (await c.query(
           `update hk_registrations set status = $2, team_name = $3, problem = $4, fee_expected = $5, stage = $6,
-             idea_status = case when $6 = 'ideathon' then 'pending' end, submitted_at = now(), updated_at = now() where id = $1 returning *`,
+             idea_status = null, submitted_at = now(), updated_at = now() where id = $1 returning *`,
           [reg.id, status, teamName, problem, fee, stage],
         )).rows[0];
         await audit(u.email, 'registration.submit', reg.id, { status, fee, stage }, c);
