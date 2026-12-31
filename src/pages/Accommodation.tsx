@@ -12,7 +12,7 @@ const FACTS = [
   { icon: MapPin, title: 'Who can stay', text: 'Students travelling 30 km or more to reach SNIST.' },
   { icon: Users, title: 'Separate hostels', text: 'Boys and girls stay in different hostels, even if they are in the same team.' },
   { icon: UtensilsCrossed, title: 'Food', text: 'Dinner and breakfast are included. Tell us if you eat veg or non-veg.' },
-  { icon: MailCheck, title: 'Hostel details', text: 'Your hostel and its location are shared on the day of the event, by email.' },
+  { icon: MailCheck, title: 'Hostel details', text: 'Your hostel and its location are shared on the day of the event, by email and on this page. Check your Spam folder too.' },
 ];
 const ROOM: Record<string, string> = { ac: 'AC', non_ac: 'Non-AC' };
 const GENDER: Record<string, string> = { male: 'Male', female: 'Female' };

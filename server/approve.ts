@@ -144,13 +144,7 @@ export async function approvePayment(paymentId: string, by: string, verifiedAmou
     steps.push({ step: 'Confirmation email', status: out.status === 'sent' ? 'ok' : (out.status as Step['status']), detail: out.status === 'sent' ? `Sent to ${r.email}` : out.status === 'mock' ? 'SMTP not configured: email logged, NOT sent' : out.error });
     return { already: false, registrationId: res.regId, steps };
   }
-  try {
-    const s = await getSettings();
-    await passPdf(await passesFor(res.regId), s);
-    steps.push({ step: 'PDF entry pass', status: 'ok' });
-  } catch (err: any) {
-    steps.push({ step: 'PDF entry pass', status: 'failed', detail: err.message });
-  }
+  // The email step also builds the PDF pass. Building it here as well cost about 3 more seconds on the free server.
   steps.push(await sendApprovalEmail(res.regId, by).catch((err) => ({ step: 'Confirmation email', status: 'failed' as const, detail: err.message })));
   steps.push(await runSheetsJob(res.regId, by).catch((err) => ({ step: 'Google Sheets sync', status: 'failed' as const, detail: err.message })));
   steps.push({ step: 'Dashboard statistics', status: 'ok', detail: 'Read live from the database' });

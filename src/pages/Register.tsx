@@ -483,7 +483,8 @@ export const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () 
     }
   };
 
-  if (!s.paymentsOpen) return <div className={card}><h2 className="text-xl">Payments are closed right now</h2><p className="mt-2 text-sm text-[#bdb8e0]">Your registration {reg.ref} is saved. We'll email you when payments open.</p></div>;
+  if (!s.paymentsOpen) return <div className={card}><h2 className="text-xl">Payments are closed right now</h2><p className="mt-2 text-sm text-[#bdb8e0]">Your registration {reg.ref} is saved. Please come back here later to pay.</p></div>;
+  if (!link && !ownQr && !s.qrFileId) return <div className={card}><h2 className="text-xl">Payment details are coming soon</h2><p className="mt-2 text-sm text-[#bdb8e0]">Your registration <b className="font-mono text-white">{reg.ref}</b> is saved. The payment QR hasn't been published yet, so please don't pay anyone. Come back to this page soon to pay {inr(amount)}.</p></div>;
 
   return (
     <div className="space-y-6">
@@ -525,7 +526,6 @@ export const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () 
                 <div className="mt-2"><a href={`/api/files/${s.qrFileId}?download=1`} className="text-xs text-[#5ff0e6] hover:underline inline-flex items-center gap-1"><Download className="w-3.5 h-3.5" /> Download QR</a></div>
               </div>
             )}
-            {!link && !s.qrFileId && !ownQr && <p className="text-sm text-amber-200">The payment QR hasn't been published yet. Please check back soon.</p>}
           </div>
           <div className="space-y-3 text-sm">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">

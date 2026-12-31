@@ -15,6 +15,13 @@ const Accommodation = lazy(() => import('./pages/Accommodation.tsx').then((m) =>
 const ClaudeAdmin = lazy(() => import('./pages/claude/ClaudeAdmin.tsx').then((m) => ({ default: m.ClaudeAdmin })));
 const ClaudeScanner = lazy(() => import('./pages/claude/ClaudeAdmin.tsx').then((m) => ({ default: m.ClaudeScanner })));
 
+// Netlify copies Google's sign-in parameters onto the page we return to. They're already used; keep them out of the address bar and history.
+const url = new URL(window.location.href);
+if (url.searchParams.get('iss') === 'https://accounts.google.com') {
+  for (const k of ['iss', 'state', 'code', 'scope', 'authuser', 'hd', 'prompt']) url.searchParams.delete(k);
+  window.history.replaceState(null, '', url);
+}
+
 createRoot(document.getElementById('root')!).render(
   <BrowserRouter>
     <Suspense fallback={<div className="min-h-screen bg-[#0b0d19]" />}>
