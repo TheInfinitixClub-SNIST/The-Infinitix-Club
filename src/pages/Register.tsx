@@ -358,7 +358,7 @@ const DetailsForm: React.FC<{ s: any; user: any; initial: Partial<Draft> | null;
       )}
 
       <div className="flex items-center justify-between gap-4 border-2 border-[#2b2160] px-4 py-3">
-        <span className="text-sm text-[#bdb8e0]">Registration fee{s.feeMode === 'per_member' && ` (${inr(s.fee)} × ${d.members.length})`}</span>
+        <span className="text-sm text-[#bdb8e0]">Registration fee{s.feeMode === 'per_member' ? ` (${inr(s.fee)} × ${d.members.length})` : ' (whole team)'}</span>
         <span className="text-xl font-extrabold tabular-nums">{inr(s.feeMode === 'per_team' ? s.fee : s.fee * d.members.length)}</span>
       </div>
       <button className={primaryBtn}>Review details <ArrowRight className="w-4 h-4" /></button>

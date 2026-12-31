@@ -52,22 +52,15 @@ export const HACKATHON = {
   dateLabel: 'January 19–20, 2027',
   venue: 'SNIST Campus',
   durationLabel: '2 days',
-  // Registration now happens in-site at /register. Fee is per person (INR) — a
-  // 2-member team pays 2 × this, a 3-member team pays 3 ×.
-  fee: 199,
-  teamSizeMax: 3,
-  // UPI / PhonePe manual payment. Students scan the QR and pay the fee in
-  // /register, then upload the receipt. The council verifies it in /infinite
-  // and mails the team. Replace these with your real details and drop your
-  // PhonePe QR image at public/payment-qr.png.
-  payment: {
-    upiId: 'REPLACE-WITH-YOUR-UPI-ID@upi',
-    payeeName: 'The Infinitix Club',
-    qrImage: '/payment-qr.png',
-  },
+  timeLabel: 'Day 1: 9 AM – 6 PM · Day 2: 9 AM – 4:30 PM',
+  // Shown until the live settings load. The real fee, team size and payment details are in /claude → Settings.
+  fee: 1199, // per team
+  teamMin: 3,
+  teamMax: 4,
+  prizePool: '₹50K',
   stats: [
     { icon: Clock, value: '2', unit: 'days', label: 'Event duration' },
-    { icon: Trophy, value: '₹1.5L', unit: '', label: 'Total prize pool' },
+    { icon: Trophy, value: '₹50K', unit: '', label: 'Total prize pool' },
     { icon: Users, value: '100+', unit: '', label: 'Competing teams' },
     { icon: Layers, value: '60', unit: '', label: 'Problems · 6 tracks' },
   ],
@@ -119,28 +112,28 @@ export const HACKATHON = {
   problemStatements: PROBLEMS as Problem[],
   schedule: [
     { date: '19 January', color: '#5ff0e6', slots: [
-      ['09:00–10:00', 'Arrival & opening', 'Arrive by college bus and meet your team. Problem statements are available in advance.'],
-      ['10:00–12:30', 'Hacking begins', 'Start building your solution.'],
-      ['12:30–13:30', 'Lunch', 'Lunch is provided on campus.'],
-      ['13:30–18:00', 'Afternoon build session', 'Take a snack break from 17:00 to 17:30.'],
-      ['18:00', 'Day 1 ends', 'Head home or check in at the hostel.'],
+      ['9 – 10 AM', 'Arrival & opening', 'Arrive by college bus and meet your team. Problem statements are available in advance.'],
+      ['10 AM – 12:30 PM', 'Hacking begins', 'Start building your solution.'],
+      ['12:30 – 1:30 PM', 'Lunch', 'Lunch is provided on campus.'],
+      ['1:30 – 6 PM', 'Afternoon build session', 'Take a snack break from 5 to 5:30 PM.'],
+      ['6 PM', 'Day 1 ends', 'Head home or check in at the hostel.'],
     ] },
     { date: '20 January', color: '#b57bff', slots: [
-      ['Morning', 'College buses', 'Arrive in time for the 09:00 restart.'],
-      ['09:00–12:00', 'Final build session', 'Finish your prototype and prepare your demo.'],
-      ['12:00–13:00', 'Lunch', 'Break for lunch before judging.'],
-      ['13:00–15:00', 'Project evaluation', 'Demonstrate your project to the judges.'],
-      ['15:00–16:00', 'Closing ceremony & awards', 'Winners are announced.'],
-      ['16:00–16:30', 'Snacks & departure', 'Extra time for any delays before departure.'],
+      ['Morning', 'College buses', 'Arrive in time for the 9 AM restart.'],
+      ['9 AM – 12 PM', 'Final build session', 'Finish your prototype and prepare your demo.'],
+      ['12 – 1 PM', 'Lunch', 'Break for lunch before judging.'],
+      ['1 – 3 PM', 'Project evaluation', 'Demonstrate your project to the judges.'],
+      ['3 – 4 PM', 'Closing ceremony & awards', 'Winners are announced.'],
+      ['4 – 4:30 PM', 'Snacks & departure', 'Extra time for any delays before departure.'],
     ] },
   ],
   prizes: [
-    { place: '1st', title: 'Grand Champion', amount: '₹75,000', perks: ['Cash prize', 'Internship interviews', 'Cloud credits', 'Feature on our socials'], tier: 'gold' as const },
-    { place: '2nd', title: 'First Runner-up', amount: '₹45,000', perks: ['Cash prize', 'Mentorship credits', 'Certificates'], tier: 'silver' as const },
-    { place: '3rd', title: 'Second Runner-up', amount: '₹30,000', perks: ['Cash prize', 'Swag kit', 'Certificates'], tier: 'bronze' as const },
+    { place: '1st', title: 'Grand Champion', amount: '₹25,000', perks: ['Cash prize', 'Internship interviews', 'Cloud credits', 'Feature on our socials'], tier: 'gold' as const },
+    { place: '2nd', title: 'First Runner-up', amount: '₹15,000', perks: ['Cash prize', 'Mentorship credits', 'Certificates'], tier: 'silver' as const },
+    { place: '3rd', title: 'Second Runner-up', amount: '₹10,000', perks: ['Cash prize', 'Swag kit', 'Certificates'], tier: 'bronze' as const },
   ],
   rules: [
-    'Teams of 2 to 3 members.',
+    'Teams of 3 to 4 members. Slots are limited, so register early.',
     'Open to B.Tech students; inter-college teams are welcome.',
     'All code must be written during the event. Pre-built libraries and APIs are fair game; pre-built solutions are not.',
     'Use any stack, model, or cloud. Bring your own API keys where needed.',
@@ -149,12 +142,12 @@ export const HACKATHON = {
   ],
   faqs: [
     { q: 'Who can participate?', a: 'Any B.Tech student — from SNIST or another college, since HACK-INFI is inter-college. You do not need to be an AI expert — curiosity and willingness to build are enough.' },
-    { q: 'Do I need a team before registering?', a: 'Teams are 2 to 3 people. If you do not have a full team yet, register and we will help with team-matching at the start.' },
+    { q: 'Do I need a team before registering?', a: 'Yes. Teams have 3 to 4 members, and you need at least 3 to register. Short of teammates? Email us before registering.' },
     { q: 'How do teams register?', a: 'Register your team directly, pay the hackathon fee by UPI and upload your receipt. Once the organisers verify payment, each member gets an entry pass.' },
     { q: 'Is there a registration fee?', a: 'The registration form shows your team total before you pay.' },
     { q: 'What should I bring?', a: 'Your laptop, charger, student ID, and any hardware your idea needs. Food, Wi-Fi, and workspace are provided.' },
     { q: 'Do I need prior AI experience?', a: 'Not at all. Pick any problem statement that fits your team — mentors are on the floor the entire time. Many winners started as first-timers.' },
-    { q: 'Do we stay on campus overnight?', a: 'Hacking ends at 18:00 on Day 1 and resumes at 09:00 on Day 2. See the timeline for hostel and bus arrangements.' },
+    { q: 'Do we stay on campus overnight?', a: 'Hacking ends at 6 PM on Day 1 and resumes at 9 AM on Day 2. Teams travelling 30 km or more can stay in the hostel. See the Accommodation page.' },
   ],
   sponsors: [
     { tier: 'Title Sponsor', name: 'TBA' },
@@ -345,6 +338,8 @@ const ProblemStatements: React.FC<{ selected: string | null; onSelect: (id: stri
   const [filter, setFilter] = useState('All');
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<Problem | null>(null);
+  const [limit, setLimit] = useState(6);
+  useEffect(() => setLimit(6), [filter, query]);
   const q = query.trim().toLowerCase();
   const list = all.filter((p) => (filter === 'All' || p.track === filter) && (!q || `${p.id} ${p.title} ${p.core} ${p.problem || ''}`.toLowerCase().includes(q)));
   const selectedPs = all.find((p) => p.id === selected) || null;
@@ -393,7 +388,7 @@ const ProblemStatements: React.FC<{ selected: string | null; onSelect: (id: stri
         <p className={`px p-6 text-center text-sm ${C.muted}`}>No problem matches “{query}”. Try an ID like DAM-04 or a word like “hospital”.</p>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-          {list.map((ps) => {
+          {list.slice(0, limit).map((ps) => {
             const isSel = ps.id === selected;
             const color = trackColor(ps.track);
             return (
@@ -421,6 +416,15 @@ const ProblemStatements: React.FC<{ selected: string | null; onSelect: (id: stri
               </article>
             );
           })}
+        </div>
+      )}
+
+      {list.length > 6 && (
+        <div className="mt-7 text-center">
+          <p className={`mb-3 text-sm ${C.muted}`} aria-live="polite">Showing {Math.min(limit, list.length)} of {list.length}</p>
+          {limit < list.length
+            ? <button onClick={() => setLimit(limit + 12)} className="px-btn inline-flex items-center gap-2 px-6 py-3 text-base font-semibold">See more problems</button>
+            : <button onClick={() => { setLimit(6); document.getElementById('problems')?.scrollIntoView(); }} className="px-ghost inline-flex items-center gap-2 px-6 py-3 text-base font-semibold">Show less</button>}
         </div>
       )}
 
@@ -491,7 +495,7 @@ const HackNav: React.FC = () => (
         <ArrowLeft className="w-4 h-4 text-[#a49fcf] group-hover:text-[#5ff0e6] transition-colors" />
         <InfinitixBadge />
       </Link>
-      <div className="hidden md:flex items-center gap-6 lg:gap-8">
+      <div className="hidden lg:flex items-center gap-6 xl:gap-8">
         {[
           { label: 'Tracks', href: '#tracks' },
           { label: 'Problems', href: '#problems' },
@@ -503,6 +507,7 @@ const HackNav: React.FC = () => (
             {l.label}
           </a>
         ))}
+        <Link to="/hackathon/accommodation" className="text-sm text-[#d6d1f5] hover:text-[#b57bff] transition-colors">Accommodation</Link>
       </div>
       <Link to="/register" className="px-ghost inline-flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-semibold shrink-0" style={pc('#b57bff')}>
         Register <ArrowUpRight className="w-3.5 h-3.5" />
@@ -572,7 +577,7 @@ export const Hackathon: React.FC = () => {
             <motion.div variants={item} className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm sm:text-base text-[#ece8ff]">
               {[
                 { icon: Calendar, text: H.dateLabel },
-                { icon: Clock, text: live?.timeLabel && !/Reporting 8:00 AM|closing 09:00/.test(live.timeLabel) ? live.timeLabel : "Day 1 09:00–18:00 · Day 2 09:00–16:30 IST" },
+                { icon: Clock, text: live?.timeLabel && !/09:00|Reporting 8:00 AM/.test(live.timeLabel) ? live.timeLabel : HACKATHON.timeLabel },
                 { icon: MapPin, text: H.venue },
               ].map((chip) => (
                 <span key={chip.text} className="inline-flex items-center gap-2">
@@ -595,8 +600,13 @@ export const Hackathon: React.FC = () => {
                 Explore tracks
               </a>
             </motion.div>
-            <motion.p variants={item} className={`mt-4 text-sm ${C.muted}`}>
+            <motion.p variants={item} className="mt-4 text-sm font-semibold text-[#ffcb47]">
+              Limited slots · Teams of {live?.teamMin ?? HACKATHON.teamMin}–{live?.teamMax ?? HACKATHON.teamMax} · ₹{(live?.fee ?? HACKATHON.fee).toLocaleString('en-IN')} per {!live || live.feeMode === 'per_team' ? 'team' : 'person'}
+            </motion.p>
+            <motion.p variants={item} className={`mt-2 text-sm ${C.muted}`}>
               Already registered? <Link to="/hackathon/me" className="text-[#5ff0e6] hover:underline">See your status &amp; entry pass</Link>
+              <br />
+              Coming from far away? <Link to="/hackathon/accommodation" className="text-[#5ff0e6] hover:underline">Accommodation</Link>
             </motion.p>
           </motion.div>
 
@@ -655,7 +665,7 @@ export const Hackathon: React.FC = () => {
 
         {/* ============================ TIMELINE ============================ */}
         <section id="schedule" className="mt-24 sm:mt-28 scroll-mt-28">
-          <SectionHeading icon={CalendarDays} lead="Two-Day" accent="Timeline" sub={H.dateLabel + ' · All times in IST (24-hour clock)'} />
+          <SectionHeading icon={CalendarDays} lead="Two-Day" accent="Timeline" sub={H.dateLabel + ' · All times in IST'} />
           <motion.div {...reveal} className="grid gap-7 lg:grid-cols-2">
             {HACKATHON.schedule.map(({ date, color, slots }, day) => (
               <motion.article key={date} variants={item} className="px p-5 sm:p-7" style={pc(color)}>
@@ -665,7 +675,7 @@ export const Hackathon: React.FC = () => {
                 </h3>
                 <ol className="mt-6">
                   {slots.map(([time, title, detail], i) => (
-                    <li key={time} className="relative grid gap-1 pl-6 pb-6 last:pb-0 sm:grid-cols-[7rem_1fr]">
+                    <li key={time} className="relative grid gap-1 pl-6 pb-6 last:pb-0 sm:grid-cols-[9.5rem_1fr]">
                       {i < slots.length - 1 && <span aria-hidden className="absolute left-1 top-2 h-full w-0.5 bg-[#51428d]" />}
                       <span aria-hidden className="absolute top-1.5 size-2.5 left-0" style={{ background: color }} />
                       <span className="font-bold tabular-nums" style={{ color }}>{time}</span>
@@ -684,7 +694,8 @@ export const Hackathon: React.FC = () => {
               A participant poll will help select 3–4 routes. Approval for buses to wait if the closing programme runs late is pending.
             </div>
             <div><h3 className="mb-2 text-base font-bold text-[#b57bff]">Overnight stay</h3>
-              Students travelling 30 km or more can stay in separate hostel accommodation for boys and girls. Dinner and breakfast are included.
+              Students travelling 30 km or more can stay in separate hostel accommodation for boys and girls. Dinner and breakfast are included.{' '}
+              <Link to="/hackathon/accommodation" className="text-[#5ff0e6] hover:underline whitespace-nowrap">Accommodation details →</Link>
             </div>
           </div>
         </section>
@@ -744,7 +755,7 @@ export const Hackathon: React.FC = () => {
           <div className="flex items-end gap-10">
             <div className="flex-1 max-w-3xl space-y-5">
               {HACKATHON.faqs.map((f, i) => (
-                <FaqItem key={i} id={`faq-${i}`} q={f.q} a={f.q === 'Is there a registration fee?' ? `Registration costs ₹${live?.fee ?? H.fee} per ${live?.feeMode === 'per_team' ? 'team' : 'person'}. ${f.a}` : f.a} open={openFaq === i} onToggle={() => setOpenFaq((prev) => (prev === i ? null : i))} />
+                <FaqItem key={i} id={`faq-${i}`} q={f.q} a={f.q === 'Is there a registration fee?' ? `Registration costs ₹${(live?.fee ?? H.fee).toLocaleString('en-IN')} per ${!live || live.feeMode === 'per_team' ? 'team' : 'person'}. ${f.a}` : f.a} open={openFaq === i} onToggle={() => setOpenFaq((prev) => (prev === i ? null : i))} />
               ))}
             </div>
             <Signpost className="hidden lg:block shrink-0 ml-auto" />
@@ -776,7 +787,7 @@ export const Hackathon: React.FC = () => {
               Hack, Innovate?
             </h2>
             <p className={`mt-5 text-sm sm:text-base leading-relaxed ${C.muted}`}>
-              Grab your team and claim a spot before registrations close. Beginners welcome — we will help you find a team on the floor.
+              Grab your team and claim a spot before registrations close. Slots are limited, and beginners are welcome.
             </p>
             {selected && (
               <p className="mt-5 inline-flex items-center gap-2 text-sm text-[#5ff0e6]">

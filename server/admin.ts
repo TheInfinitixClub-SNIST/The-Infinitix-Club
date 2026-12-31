@@ -63,9 +63,10 @@ export function adminRoutes(): Router {
     const colleges = await q(
       // "SNIST", "Snist" and "S.N.I.S.T" are one college: group on letters/digits only, show the most common spelling.
       // Group spellings together: "Snist", "SNIST" and the autocomplete's "Sreenidhi … (SNIST)" all key on "snist".
+      // Double backslashes: a template string drops single ones, and then the regex never matches.
       `select mode() within group (order by m.college) as college, count(*) n from hk_members m join hk_registrations r on r.id = m.registration_id
         where r.is_demo = $1 and r.status not in ('draft','cancelled')
-        group by lower(regexp_replace(coalesce(substring(m.college from '\(([^()]+)\)\s*$'), m.college), '[^a-zA-Z0-9]', '', 'g')) order by 2 desc limit 8`, [demo]);
+        group by lower(regexp_replace(coalesce(substring(m.college from '\\(([^()]+)\\)\\s*$'), m.college), '[^a-zA-Z0-9]', '', 'g')) order by 2 desc limit 8`, [demo]);
     const hourly = await q(
       `select to_char(date_trunc('hour', ci.created_at at time zone 'Asia/Kolkata'), 'DD Mon HH24:00') as hour, count(*) n
          from hk_checkins ci join hk_passes ps on ps.id = ci.pass_id join hk_registrations r on r.id = ps.registration_id

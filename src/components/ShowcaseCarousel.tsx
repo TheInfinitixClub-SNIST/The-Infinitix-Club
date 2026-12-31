@@ -27,7 +27,7 @@ const HackInfiSlide: React.FC = () => (
       <p className="mt-2 sm:mt-4 text-[11px] sm:text-base text-[#d6d1f5]">
         {HACKATHON.dateLabel} · {HACKATHON.durationLabel} · {HACKATHON.venue}
       </p>
-      <p className="hidden md:block mt-2 text-sm text-[#bdb8e0] max-w-md">₹1.5L prize pool · Teams of 2–3 · Inter-college</p>
+      <p className="hidden md:block mt-2 text-sm text-[#bdb8e0] max-w-md">{HACKATHON.prizePool} prize pool · Teams of {HACKATHON.teamMin}–{HACKATHON.teamMax} · Inter-college</p>
       <div className="mt-3 sm:mt-6">
         <Link to="/hackathon" className="px-btn pointer-events-auto inline-flex items-center gap-2 px-3.5 py-1.5 sm:px-6 sm:py-3 text-xs sm:text-base font-semibold">
           Register Now →

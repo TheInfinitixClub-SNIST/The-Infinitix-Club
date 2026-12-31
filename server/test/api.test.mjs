@@ -21,6 +21,10 @@ before(async () => {
   for (let i = 0; i < 50; i++) {
     try {
       if ((await fetch(`${BASE}/api/health`)).ok) {
+        // Most tests use teams of 2 at Rs. 199 each; the last test covers the real default (Rs. 1199 per team of 3–4).
+        const s = JSON.parse(execSync(`psql -d ${DB} -tAc "select data from hk_settings"`));
+        assert.deepEqual([s.fee, s.feeMode, s.teamMin, s.teamMax], [1199, 'per_team', 3, 4]);
+        execSync(`psql -q -d ${DB} -c "update hk_settings set data = data || '{\\"fee\\":199,\\"feeMode\\":\\"per_member\\",\\"teamMin\\":2,\\"teamMax\\":3}'"`);
         return;
       }
     } catch {}
@@ -388,4 +392,21 @@ test('ideathon: not selected, undo, and the deadline', async () => {
   const pub = await (await fetch(`${BASE}/api/public/settings`)).json();
   assert.equal(pub.ideathon, false);
   assert.equal(pub.endsAt, '2027-01-20T16:30:00+05:30');
+});
+
+test('team fee: one price for 3 or 4 members, other sizes refused; SNIST spellings count as one college', async () => {
+  assert.equal((await boss.put('/admin/settings', { ideathon: false, fee: 1199, feeMode: 'per_team', teamMin: 3, teamMax: 4 })).status, 200);
+  const team = async (n, colleges) => {
+    const who = await login(`flat${n}@student.test`);
+    const members = Array.from({ length: n }, (_, i) => member(0, `flat${n}.m${i}@student.test`, { phone: `80000000${n}${i}`, ...(colleges ? { college: colleges[i % colleges.length] } : {}) }));
+    await who.put('/student/draft', { team_name: `Flat ${n}`, members });
+    const r = await who.post('/student/submit');
+    return { status: r.status, error: r.body.error, fee: (await who.get('/student/me')).body.registration?.fee_expected };
+  };
+  assert.match((await team(2)).error, /3–4 members/);
+  assert.deepEqual(await team(3, ['Snist', 'Sreenidhi Institute of Science and Technology (SNIST)', 'SNIST']), { status: 200, error: undefined, fee: 1199 });
+  assert.deepEqual(await team(4), { status: 200, error: undefined, fee: 1199 });
+  assert.equal((await team(5)).status, 400);
+  const o = (await boss.get('/admin/overview?demo=1')).body;
+  assert.equal(o.colleges.filter((c) => /snist/i.test(c.college)).length, 1, JSON.stringify(o.colleges));
 });
