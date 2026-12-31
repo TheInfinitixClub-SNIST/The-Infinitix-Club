@@ -538,7 +538,7 @@ export const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () 
           <div className="space-y-3 text-sm">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
               <dt className="text-[#8f89bf]">Amount</dt><dd className="font-extrabold text-lg">{inr(amount)}</dd>
-              <dt className="text-[#8f89bf]">Pay to</dt><dd>{s.upiName}</dd>
+              <dt className="text-[#8f89bf]">Pay to</dt><dd><b>{s.upiName}</b>{!/infinitix/i.test(s.upiName) && <span className="mt-0.5 block text-xs leading-relaxed text-[#bdb8e0]">Collects the fees for The Infinitix Club. Your UPI app should show this name. If it shows someone completely different, stop and don't pay.</span>}</dd>
               {s.upiId && <><dt className="text-[#8f89bf]">UPI ID</dt><dd className="font-mono break-all">{s.upiId} <CopyBtn text={s.upiId} label="UPI ID" /></dd></>}
               <dt className="text-[#8f89bf]">Note</dt><dd className="font-mono">HACK-INFI {reg.ref}</dd>
             </dl>
