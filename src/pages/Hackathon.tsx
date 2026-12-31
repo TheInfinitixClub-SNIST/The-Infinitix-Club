@@ -661,7 +661,7 @@ export const Hackathon: React.FC = () => {
               <motion.article key={date} variants={item} className="px p-5 sm:p-7" style={pc(color)}>
                 <h3 className="flex items-center justify-between border-b-2 border-dashed border-[#453981] pb-5">
                   <span className="hk-title text-base" style={{ color }}>Day {day + 1}</span>
-                  <span className="font-bold text-white">{date}</span>
+                  <span className="font-sans text-lg sm:text-xl font-semibold tabular-nums text-white">{date}</span>
                 </h3>
                 <ol className="mt-6">
                   {slots.map(([time, title, detail], i) => (
