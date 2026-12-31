@@ -3,7 +3,7 @@
 import express, { NextFunction, Request, Response } from 'express';
 import { env, migrate, HttpError } from './core';
 import { authRoutes, loadSession, csrf, rateLimit } from './auth';
-import { publicRoutes, studentRoutes, fileRoutes } from './student';
+import { publicRoutes, dropPublicInfo, studentRoutes, fileRoutes } from './student';
 import { adminRoutes } from './admin';
 import { backfillReceiptChecks } from './receiptCheck';
 
@@ -23,10 +23,13 @@ app.use((req, res, next) => {
 // hours (400 a month). The server only starts listening after migrate() has reached the database.
 app.get('/api/health', (_req, res) => { res.json({ ok: true }); });
 
+// Before loadSession, which reads the database: these pages are the same for everyone.
+app.use('/api/public', rateLimit('public', 3000, 60), publicRoutes());
+app.use('/api', (req, res, next) => { if (req.method !== 'GET') res.on('finish', dropPublicInfo); next(); });
+
 // Signed-in people are limited one by one; visitors share their IP's limit (a whole campus can be one IP).
 app.use('/api', loadSession, csrf, rateLimit('api', 3000, 60, (r) => (r.user ? `u:${r.user.id}` : r.ip || 'x')));
 app.use('/api/auth', authRoutes());
-app.use('/api/public', publicRoutes());
 app.use('/api/files', fileRoutes());
 app.use('/api/student', studentRoutes());
 app.use('/api/admin', adminRoutes());

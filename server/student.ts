@@ -78,12 +78,21 @@ async function myRegistration(user: { id: string; email: string }) {
   return m ? { reg: m, asMember: m.member_id as string } : { reg: null, asMember: null };
 }
 
+// What every visitor's page loads, kept in memory so visitors don't wake the database (Neon's free plan has 400 running
+// hours a month). Dropped after any change made through the API (see index.ts); the hour limit picks up direct database edits.
+// ponytail: one server process; with several, share it through Redis.
+let publicInfo: { full: Settings; taken: number; at: number } | null = null;
+export const dropPublicInfo = () => { publicInfo = null; };
+
 export function publicRoutes(): Router {
   const r = express.Router();
   r.get('/settings', async (_req, res) => {
-    const full = await getSettings();
+    if (!publicInfo || Date.now() - publicInfo.at > 3600e3) {
+      const now = await getSettings();
+      publicInfo = { full: now, taken: await takenCount(now.demoMode), at: Date.now() };
+    }
+    const { full, taken } = publicInfo;
     const { upiAccountName, ...s } = full; // the bank holder name is only for the receipt pre-check, never public
-    const taken = await takenCount(s.demoMode);
     res.json({ ...s, taken, window: registrationWindow(full, taken), spotsLeft: s.maxTeams ? Math.max(0, s.maxTeams - taken) : null });
   });
   r.get('/announcements', async (_req, res) => {

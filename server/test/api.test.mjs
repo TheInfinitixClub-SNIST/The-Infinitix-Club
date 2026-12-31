@@ -410,3 +410,25 @@ test('team fee: one price for 3 or 4 members, other sizes refused; SNIST spellin
   const o = (await boss.get('/admin/overview?demo=1')).body;
   assert.equal(o.colleges.filter((c) => /snist/i.test(c.college)).length, 1, JSON.stringify(o.colleges));
 });
+
+test('visitors do not wake the database: public settings come from memory, and any change refreshes them', async () => {
+  const pub = async () => (await fetch(`${BASE}/api/public/settings`)).json();
+  assert.equal((await boss.put('/admin/settings', { venue: 'Hall A' })).status, 200);
+  assert.equal((await pub()).venue, 'Hall A');
+  // Changed behind the API's back: still the old value, so the request never read the database.
+  execSync(`psql -q -d ${DB} -c "update hk_settings set data = data || '{\\"venue\\":\\"Hall B\\"}'"`);
+  const queries = () => Number(execSync(`psql -d ${DB} -tAc "select pg_stat_clear_snapshot(); select xact_commit from pg_stat_database where datname='${DB}'"`).toString().trim().split('\n').pop());
+  await new Promise((r) => setTimeout(r, 1200));
+  const before = queries();
+  for (let i = 0; i < 50; i++) assert.equal((await pub()).venue, 'Hall A');
+  await new Promise((r) => setTimeout(r, 1200));
+  assert.ok(queries() - before < 10, '50 visits must not reach the database');
+  // A change through the API shows at once, and so does a new team in the places count.
+  assert.equal((await boss.put('/admin/settings', { venue: 'Hall C' })).status, 200);
+  const now = await pub();
+  assert.equal(now.venue, 'Hall C');
+  const F = await login('fresh.count@student.test');
+  await F.put('/student/draft', { team_name: 'Counted', members: [0, 1, 2].map((i) => member(0, `count${i}@student.test`, { phone: `810000000${i}` })) });
+  assert.equal((await F.post('/student/submit')).status, 200);
+  assert.equal((await pub()).taken, now.taken + 1);
+});
