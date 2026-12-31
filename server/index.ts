@@ -1,7 +1,7 @@
 // HACK-INFI API server (Render web service). The website stays on Netlify, which proxies /api/* here,
 // so cookies are first-party on theinfinitixclub.netlify.app.
 import express, { NextFunction, Request, Response } from 'express';
-import { env, migrate, pool, HttpError } from './core';
+import { env, migrate, HttpError } from './core';
 import { authRoutes, loadSession, csrf, rateLimit } from './auth';
 import { publicRoutes, studentRoutes, fileRoutes } from './student';
 import { adminRoutes } from './admin';
@@ -19,14 +19,9 @@ app.use((req, res, next) => {
   next();
 });
 
-app.get('/api/health', async (_req, res) => {
-  try {
-    await pool.query('select 1');
-    res.json({ ok: true });
-  } catch {
-    res.status(503).json({ ok: false });
-  }
-});
+// Must not query the database: Render and the self-ping call this non-stop, which kept Neon awake and used up its free
+// hours (400 a month). The server only starts listening after migrate() has reached the database.
+app.get('/api/health', (_req, res) => { res.json({ ok: true }); });
 
 app.use('/api', loadSession, csrf, rateLimit('api', 600, 60));
 app.use('/api/auth', authRoutes());

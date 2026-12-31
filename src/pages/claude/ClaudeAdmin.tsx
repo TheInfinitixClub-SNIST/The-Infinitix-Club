@@ -58,7 +58,7 @@ const Stat: React.FC<{ label: string; value: React.ReactNode; sub?: React.ReactN
 
 const Overview: React.FC<{ demo: string; perms: string[]; go: (s: string, preset?: Record<string, string>) => void }> = ({ demo, perms, go }) => {
   const d = useApi(`/admin/overview?demo=${demo}`, []);
-  useEffect(() => { const t = setInterval(d.reload, 30000); return () => clearInterval(t); }, [d.reload]);
+  useEffect(() => { const t = setInterval(() => { if (!document.hidden) d.reload(); }, 30000); return () => clearInterval(t); }, [d.reload]);
   if (d.loading && !d.data) return <Skeleton rows={10} />;
   if (d.error) return <ErrorLine error={d.error} retry={d.reload} />;
   const { stats: s, daily, colleges, hourly, recentRegs, recentPays, recentCheckins, alerts } = d.data;
@@ -156,7 +156,7 @@ const Console: React.FC<{ scannerOnly?: boolean }> = ({ scannerOnly }) => {
   const [demoView, setDemoView] = useState<string>('');
   const demo = demoView || (settings.data?.demoMode ? '1' : '0');
   const badges = useApi(role ? `/admin/badges?demo=${demo}` : null, [role, demo]);
-  useEffect(() => { if (!role) return; const t = setInterval(badges.reload, 30000); return () => clearInterval(t); }, [role, badges.reload]);
+  useEffect(() => { if (!role) return; const t = setInterval(() => { if (!document.hidden) badges.reload(); }, 30000); return () => clearInterval(t); }, [role, badges.reload]);
   const [nav, setNav] = useState(false);
   const allowed = SECTIONS.filter((s) => perms.includes(s.perm) && (s.key !== 'ideas' || badges.data?.hasIdeas));
   const section = scannerOnly ? 'scanner' : allowed.find((s) => s.key === params.get('s'))?.key || allowed[0]?.key;

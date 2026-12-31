@@ -9,7 +9,7 @@ export const Attendance: React.FC<{ demo: string; perms: string[] }> = ({ demo, 
   const toast = useToast();
   const d = useApi(`/admin/attendance?demo=${demo}`, []);
   const [tab, setTab] = useState<'out' | 'in'>('out');
-  useEffect(() => { const t = setInterval(d.reload, 15000); return () => clearInterval(t); }, [d.reload]);
+  useEffect(() => { const t = setInterval(() => { if (!document.hidden) d.reload(); }, 15000); return () => clearInterval(t); }, [d.reload]);
   if (d.loading && !d.data) return <Skeleton rows={8} />;
   if (d.error) return <ErrorLine error={d.error} retry={d.reload} />;
   const people = d.data.people.filter((p: any) => (tab === 'in' ? p.checkin_id : !p.checkin_id));

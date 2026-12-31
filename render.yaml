@@ -1,8 +1,8 @@
-# Render Blueprint for the HACK-INFI API (the website itself stays on Netlify, which proxies /api/* here).
-# Free plans only. Upgrading is a manual decision.
+# Render Blueprint for the HACK-INFI 26 API (the website itself stays on Netlify, which proxies /api/* here).
+# Lives in the hackinfi26@gmail.com Render workspace. Free plans only. Upgrading is a manual decision.
 services:
   - type: web
-    name: infinitix-hackathon-api
+    name: hack-infi-26-api
     runtime: node
     plan: free
     region: singapore
@@ -20,41 +20,38 @@ services:
       - key: GOOGLE_CALLBACK_URL
         value: https://theinfinitixclub.netlify.app/api/auth/google/callback
       - key: KEEP_AWAKE_URL
-        value: https://infinitix-hackathon-api.onrender.com/api/health
+        value: https://hack-infi-26-api.onrender.com/api/health
       - key: ADMIN_EMAIL
         value: hackinfi26@gmail.com
-      # Mail goes through Brevo and is managed in the dashboard, so a Blueprint sync must not overwrite it.
+      # Mail goes through Brevo. Render's free plan blocks ports 25, 465 and 587, so use 2525.
       - key: SMTP_HOST
-        sync: false
+        value: smtp-relay.brevo.com
       - key: SMTP_PORT
-        sync: false
-      - key: SMTP_USER
-        sync: false
+        value: "2525"
       - key: MAIL_FROM
-        sync: false
+        value: The Infinitix Club <hackinfi26@gmail.com>
       - key: SESSION_SECRET
         generateValue: true
       - key: REDIS_URL
         fromService:
           type: keyvalue
-          name: infinitix-hackathon-kv
+          name: hack-infi-26-kv
           property: connectionString
-      # Secrets: paste these in the Render dashboard (never in git).
+      # Secrets: Render asks for these when the Blueprint is created (never in git).
       - key: DATABASE_URL
         sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
+      - key: SMTP_USER
+        sync: false
       - key: SMTP_APP_PASSWORD
         sync: false
-      - key: GOOGLE_SHEET_ID
-        sync: false
-      - key: GOOGLE_SERVICE_ACCOUNT_CREDENTIALS
-        sync: false
+      # Google Sheets copy is optional: add GOOGLE_SHEET_ID and GOOGLE_SERVICE_ACCOUNT_CREDENTIALS in the dashboard to use it.
 
   - type: keyvalue
-    name: infinitix-hackathon-kv
+    name: hack-infi-26-kv
     plan: free
     region: singapore
     maxmemoryPolicy: noeviction
