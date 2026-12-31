@@ -19,9 +19,9 @@ import {
 } from 'lucide-react';
 import { supabase, ClubEvent, EventCategory } from '../lib/supabase';
 
-import orientationImg from '../assets/images/infinitix_orientation_1792077162224.jpg';
-import workshopImg from '../assets/images/infinitix_workshop_1792077162417.jpg';
-import hackathonImg from '../assets/images/infinitix_hackathon_1792077160334.jpg';
+import orientationImg from '../assets/images/infinitix_orientation_1792077162224.webp';
+import workshopImg from '../assets/images/infinitix_workshop_1792077162417.webp';
+import hackathonImg from '../assets/images/infinitix_hackathon_1792077160334.webp';
 
 const FALLBACK_EVENTS: ClubEvent[] = [
   // Upcoming Events

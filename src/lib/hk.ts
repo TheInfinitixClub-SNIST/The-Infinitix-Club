@@ -60,7 +60,18 @@ export function useApi<T = any>(path: string | null, deps: unknown[] = []) {
   return { data, error, loading, reload, setData };
 }
 
-export const signInUrl = (next: string) => `/api/auth/google?next=${encodeURIComponent(next)}`;
+export type ProblemRow = { id: string; track: string; title: string; core: string };
+let problems: ProblemRow[] | null = null;
+/** The 60 problem statements, fetched after the page is on screen: they are far bigger than the form that uses them. */
+export function useProblems(): ProblemRow[] {
+  const [list, setList] = useState<ProblemRow[]>(problems || []);
+  useEffect(() => {
+    if (!problems) import('../data/problems.json').then((m) => { problems = m.default as ProblemRow[]; setList(problems); }).catch(() => { /* offline: the choice is optional */ });
+  }, []);
+  return list;
+}
+
+export const signInUrl =(next: string) => `/api/auth/google?next=${encodeURIComponent(next)}`;
 export const devSignInUrl = (email: string, next: string) => `/api/auth/dev?email=${encodeURIComponent(email)}&next=${encodeURIComponent(next)}`;
 export async function signOut(to = '/hackathon') {
   await api('/auth/logout', { method: 'POST' }).catch(() => {});

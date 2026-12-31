@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MapPin, UtensilsCrossed, Users, MailCheck, Loader2, ArrowUpRight, Check, Clock, BedDouble } from 'lucide-react';
 import { Shell, ErrorBox, GoogleButton, PayStep } from './Register.tsx';
-import { HACKATHON } from './Hackathon.tsx';
+import { EVENT } from '../data/event.ts';
 import { api, useApi, signInUrl, AUTH_ERRORS, inr } from '../lib/hk.ts';
 
 const card = 'px p-5 sm:p-7';
@@ -177,7 +177,7 @@ const Booking: React.FC<{ data: any; settings: any; reload: () => void }> = ({ d
         {canEdit && (
           <div className="mt-6 flex flex-wrap items-center gap-4">
             <button onClick={() => setEditing(true)} className="px-ghost px-5 py-2.5 text-sm font-semibold">Change booking</button>
-            <button onClick={cancel} className="text-xs text-[#8f89bf] underline hover:text-rose-300">Cancel booking</button>
+            <button onClick={cancel} className="min-h-11 px-2 text-sm text-[#a49fcf] underline hover:text-rose-300">Cancel booking</button>
           </div>
         )}
       </section>
@@ -194,10 +194,10 @@ export const Accommodation: React.FC = () => {
   const user = auth.data?.user;
   const settings = useApi('/public/settings');
   const stay = useApi(user ? '/student/stay' : null, [user?.id]);
-  const email = settings.data?.contactEmail || HACKATHON.contactEmail;
+  const email = settings.data?.contactEmail || EVENT.contactEmail;
   const authError = new URLSearchParams(window.location.search).get('auth_error');
   const failed = auth.error || settings.error || stay.error;
-  useEffect(() => { document.title = `Accommodation — ${HACKATHON.name} ${HACKATHON.edition}`; }, []);
+  useEffect(() => { document.title = `Accommodation — ${EVENT.name} ${EVENT.edition}`; }, []);
 
   let body: React.ReactNode;
   if (failed) body = <ErrorBox>{(failed as Error).message} <button className="ml-1 underline" onClick={() => { auth.reload(); settings.reload(); stay.reload(); }}>Retry</button></ErrorBox>;

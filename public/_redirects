@@ -1,3 +1,5 @@
 # HACK-INFI API on Render. Proxied (200) so the session cookie stays first-party on this domain.
 /api/*  https://hack-infi-26-api.onrender.com/api/:splat  200
+# A missing page file must be a real 404, not the home page's HTML pretending to be code.
+/assets/*  /index.html  404
 /*    /index.html   200

@@ -11,7 +11,7 @@ export const SnistLogo: React.FC<{ className?: string; showText?: boolean }> = (
     <div className={`flex items-center gap-2.5 select-none ${className}`}>
       {/* Official SNIST Logo from /public/SNIST.png */}
       <img
-        src="/SNIST.png"
+        src="/SNIST.webp"
         alt="SNIST"
         className="h-8 sm:h-9 w-auto object-contain rounded-lg sm:rounded-xl shrink-0 transition-transform duration-200 group-hover:scale-105"
         loading="eager"
@@ -31,7 +31,7 @@ export const SnistLogo: React.FC<{ className?: string; showText?: boolean }> = (
   );
 };
 
-import infinitixLogoImg from '../assets/images/infinitix_logo.png';
+import infinitixLogoImg from '../assets/images/infinitix_logo.webp'; // infinitix_logo.png, 995 KB → 42 KB
 
 /**
  * Official Infinitix Club Logo

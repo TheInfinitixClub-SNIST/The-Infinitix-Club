@@ -1,10 +1,10 @@
 import React, { useRef } from 'react';
 import { motion } from 'motion/react';
 
-import workshopImg from '../assets/images/infinitix_workshop_1792077162417.jpg';
-import hackathonImg from '../assets/images/infinitix_hackathon_1792077160334.jpg';
-import mentorshipImg from '../assets/images/infinitix_team_1792077160651.jpg';
-import industrialImg from '../assets/images/infinitix_orientation_1792077162224.jpg';
+import workshopImg from '../assets/images/infinitix_workshop_1792077162417.webp';
+import hackathonImg from '../assets/images/infinitix_hackathon_1792077160334.webp';
+import mentorshipImg from '../assets/images/infinitix_team_1792077160651.webp';
+import industrialImg from '../assets/images/infinitix_orientation_1792077162224.webp';
 
 interface OfferingItem {
   id: string;

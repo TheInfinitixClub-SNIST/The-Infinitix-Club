@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { supabase, HeroSlide } from '../lib/supabase';
-import hackathonImg from '../assets/images/infinitix_hackathon_1792077160334.jpg';
-import workshopImg from '../assets/images/infinitix_workshop_1792077162417.jpg';
-import teamImg from '../assets/images/infinitix_team_1792077160651.jpg';
-import orientationImg from '../assets/images/infinitix_orientation_1792077162224.jpg';
+import hackathonImg from '../assets/images/infinitix_hackathon_1792077160334.webp';
+import workshopImg from '../assets/images/infinitix_workshop_1792077162417.webp';
+import teamImg from '../assets/images/infinitix_team_1792077160651.webp';
+import orientationImg from '../assets/images/infinitix_orientation_1792077162224.webp';
 import { Link } from 'react-router-dom';
 import { HeroScene } from './PixelArt.tsx';
-import { HACKATHON } from '../pages/Hackathon.tsx';
+import { EVENT } from '../data/event.ts';
 
 // Code-driven promo slide, always first, ahead of the admin-managed slides.
 // Remove this id from `withPromo` once HACK-INFI is over.
@@ -22,12 +22,12 @@ const HackInfiSlide: React.FC = () => (
     <div className="relative z-10 h-full flex flex-col justify-center pl-14 sm:pl-20 lg:pl-24 pr-14 sm:pr-2 pb-6 sm:max-w-[58%]">
       <p className="hk-px text-[10px] sm:text-sm uppercase tracking-[0.18em] text-[#b57bff]">The Infinitix Club presents</p>
       <h2 className="hk-title whitespace-nowrap mt-2 sm:mt-4 text-base sm:text-3xl lg:text-4xl xl:text-5xl leading-tight text-white [text-shadow:3px_3px_0_#3a2477]">
-        {HACKATHON.name} <span className="text-[#b57bff]">'{HACKATHON.edition.slice(2)}</span>
+        {EVENT.name} <span className="text-[#b57bff]">'{EVENT.edition.slice(2)}</span>
       </h2>
       <p className="mt-2 sm:mt-4 text-[11px] sm:text-base text-[#d6d1f5]">
-        {HACKATHON.dateLabel} · {HACKATHON.durationLabel} · {HACKATHON.venue}
+        {EVENT.dateLabel} · {EVENT.durationLabel} · {EVENT.venue}
       </p>
-      <p className="hidden md:block mt-2 text-sm text-[#bdb8e0] max-w-md">{HACKATHON.prizePool} prize pool · Teams of {HACKATHON.teamMin}–{HACKATHON.teamMax} · Inter-college</p>
+      <p className="hidden md:block mt-2 text-sm text-[#bdb8e0] max-w-md">{EVENT.prizePool} prize pool · Teams of {EVENT.teamMin}–{EVENT.teamMax} · Inter-college</p>
       <div className="mt-3 sm:mt-6">
         <Link to="/hackathon" className="px-btn pointer-events-auto inline-flex items-center gap-2 px-3.5 py-1.5 sm:px-6 sm:py-3 text-xs sm:text-base font-semibold">
           Register Now →
@@ -185,7 +185,8 @@ export const ShowcaseCarousel: React.FC = () => {
               {slide.id === PROMO_ID ? <HackInfiSlide /> : <>
               {/* Showcase image */}
               <img
-                src={slide.image_url}
+                // Only this slide and the next one are downloaded; the rest load when their turn comes.
+                src={isActive || index === (currentIndex + 1) % slides.length || index === (currentIndex - 1 + slides.length) % slides.length ? slide.image_url : undefined}
                 alt={slide.title || 'Infinitix Showcase Slide'}
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover object-center transform scale-100 transition-transform duration-10000 ease-out group-hover:scale-105"

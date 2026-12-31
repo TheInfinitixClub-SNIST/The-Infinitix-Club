@@ -1,10 +1,11 @@
 import { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import App from './App.tsx';
-import { AdminPortal } from './pages/AdminPortal.tsx';
 import './index.css';
 
+// Every page is its own download: a student opening /register on mobile data shouldn't fetch the club site and admin panel.
+const App = lazy(() => import('./App.tsx'));
+const AdminPortal = lazy(() => import('./pages/AdminPortal.tsx').then((m) => ({ default: m.AdminPortal })));
 // Hackathon pages (with the 60 problem briefs + college list) load only when visited, keeping the home page light on phones.
 const Hackathon = lazy(() => import('./pages/Hackathon.tsx').then((m) => ({ default: m.Hackathon })));
 const Register = lazy(() => import('./pages/Register.tsx').then((m) => ({ default: m.Register })));
@@ -14,6 +15,14 @@ const Accommodation = lazy(() => import('./pages/Accommodation.tsx').then((m) =>
 // Organiser console: its own chunk, so public visitors never download it.
 const ClaudeAdmin = lazy(() => import('./pages/claude/ClaudeAdmin.tsx').then((m) => ({ default: m.ClaudeAdmin })));
 const ClaudeScanner = lazy(() => import('./pages/claude/ClaudeAdmin.tsx').then((m) => ({ default: m.ClaudeScanner })));
+
+// A tab left open while we publish asks for page files that no longer exist: reload once to get the new ones.
+window.addEventListener('vite:preloadError', () => {
+  const last = Number(sessionStorage.getItem('hk-reload') || 0);
+  if (Date.now() - last < 30_000) return; // still failing after a reload: it's the connection, so don't loop
+  sessionStorage.setItem('hk-reload', String(Date.now()));
+  window.location.reload();
+});
 
 // Netlify copies Google's sign-in parameters onto the page we return to. They're already used; keep them out of the address bar and history.
 const url = new URL(window.location.href);

@@ -34,8 +34,17 @@
   background-color: #131034;
   box-shadow: 0 -3px 0 0 var(--pc), 0 3px 0 0 var(--pc), -3px 0 0 0 var(--pc), 3px 0 0 0 var(--pc);
 }
-.px-hover:hover {
-  --pc: #9b6cff;
+/* Hover only where there is a mouse: on touch, a tapped element would stay "hovered". */
+@media (hover: hover) and (pointer: fine) {
+  .px-hover:hover {
+    --pc: #9b6cff;
+  }
+  .px-btn:hover {
+    background-color: #9b63ff;
+  }
+  .px-ghost:hover {
+    --pc: #b57bff;
+  }
 }
 
 .px-btn {
@@ -45,9 +54,6 @@
   box-shadow: 0 -3px 0 0 var(--pc), 0 3px 0 0 var(--pc), -3px 0 0 0 var(--pc), 3px 0 0 0 var(--pc),
     inset 0 -4px 0 0 #5a2bc0, 0 0 28px rgba(139, 77, 255, 0.45);
   transition: transform 0.08s, background-color 0.15s;
-}
-.px-btn:hover {
-  background-color: #9b63ff;
 }
 .px-btn:active {
   transform: translateY(2px);
@@ -63,9 +69,6 @@
   color: #ece8ff;
   box-shadow: 0 -3px 0 0 var(--pc), 0 3px 0 0 var(--pc), -3px 0 0 0 var(--pc), 3px 0 0 0 var(--pc);
   transition: transform 0.08s;
-}
-.px-ghost:hover {
-  --pc: #b57bff;
 }
 .px-ghost:active {
   transform: translateY(2px);
@@ -85,4 +88,21 @@
 
 html {
   scroll-padding-top: 120px;
+  -webkit-tap-highlight-color: transparent; /* no grey flash; every control has its own pressed state below */
+  -webkit-text-size-adjust: 100%;
+}
+/* Landscape phones: keep content out from under the notch (viewport-fit=cover paints edge to edge). */
+body {
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+}
+a, button, label, summary, [role='button'] {
+  touch-action: manipulation; /* no double-tap-zoom delay */
+}
+button, summary, .px-btn, .px-ghost {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.hk :is(a, button, summary):active {
+  opacity: 0.75;
 }

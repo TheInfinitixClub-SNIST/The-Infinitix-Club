@@ -4,3 +4,10 @@
   X-Robots-Tag: noindex, nofollow
 /hackathon/me
   X-Robots-Tag: noindex
+# File names in /assets change whenever their content does, so phones can keep them and skip re-checking every visit.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/*.webp
+  Cache-Control: public, max-age=604800
+/icon-*.png
+  Cache-Control: public, max-age=604800

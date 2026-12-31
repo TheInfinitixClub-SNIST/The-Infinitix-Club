@@ -2,9 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Loader2, Download, Check, Clock, AlertTriangle, MapPin, CalendarDays, Mail, Megaphone, FileText, Ticket, Lightbulb, Upload, RefreshCw } from 'lucide-react';
 import { Shell, ErrorBox, GoogleButton, ideaBy } from './Register.tsx';
-import { HACKATHON } from './Hackathon.tsx';
 import { QrImage } from '../components/QrImage.tsx';
-import { api, upload, useApi, signInUrl, AUTH_ERRORS, PAY_LABEL, REG_LABEL, inr, when } from '../lib/hk.ts';
+import { api, upload, useApi, useProblems, signInUrl, AUTH_ERRORS, PAY_LABEL, REG_LABEL, inr, when } from '../lib/hk.ts';
 
 const card = 'px p-5 sm:p-7';
 const ghostBtn = 'px-ghost inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold';
@@ -121,6 +120,7 @@ export const HackDashboard: React.FC = () => {
   const me = useApi(user ? '/student/me' : null, [user?.id]);
   const settings = useApi('/public/settings');
   const news = useApi('/public/announcements');
+  const problem = useProblems().find((p) => p.id === me.data?.registration?.problem);
   const [cancelling, setCancelling] = useState(false);
   useEffect(() => { document.title = 'My registration — HACK-INFI'; }, []);
   const s = settings.data;
@@ -233,7 +233,7 @@ export const HackDashboard: React.FC = () => {
           </ul>
           {reg.problem && (
             <p className="mt-3 text-sm text-[#bdb8e0]">Problem statement: <b className="text-white">{reg.problem}</b>
-              {HACKATHON.problemStatements.find((p) => p.id === reg.problem)?.title && <> · {HACKATHON.problemStatements.find((p) => p.id === reg.problem)!.title}</>}
+              {problem && <> · {problem.title}</>}
             </p>
           )}
         </section>

@@ -6,9 +6,9 @@ import {
 } from 'lucide-react';
 import { InfinitixBadge } from '../components/PixelArt.tsx';
 import { QrImage } from '../components/QrImage.tsx';
-import { HACKATHON } from './Hackathon.tsx';
+import { EVENT } from '../data/event.ts';
 import { COLLEGES } from '../data/colleges.ts';
-import { api, upload, useApi, signInUrl, devSignInUrl, signOut, AUTH_ERRORS, inr, upiLink } from '../lib/hk.ts';
+import { api, upload, useApi, signInUrl, devSignInUrl, signOut, useProblems, AUTH_ERRORS, inr, upiLink } from '../lib/hk.ts';
 
 /* ============================================================================
    Registration: Google sign-in → team details (autosaved) → review → submit →
@@ -113,13 +113,13 @@ const MAX_FILE = 10 * 1024 * 1024;
 export const Shell: React.FC<{ children: React.ReactNode; user?: any }> = ({ children, user }) => (
   <main className="hk px-stars min-h-screen text-white">
     <nav className="px sticky top-0 z-30 mx-3 sm:mx-auto max-w-5xl mt-3 flex items-center justify-between px-4 py-2.5" style={{ ['--pc' as string]: '#3d2f85' }}>
-      <Link to="/hackathon" aria-label="Back to the hackathon page" className="flex items-center gap-2">
+      <Link to="/hackathon" aria-label="Back to the hackathon page" className="-my-1 min-h-11 flex items-center gap-2">
         <ArrowLeft className="w-4 h-4 text-[#b57bff]" />
         <InfinitixBadge showText={false} />
       </Link>
-      <span className="hk-px text-sm text-[#d6d1f5]">{HACKATHON.name} {HACKATHON.edition}</span>
+      <span className="hk-px whitespace-nowrap text-sm text-[#d6d1f5] max-[350px]:hidden">{EVENT.name} {EVENT.edition}</span>
       {user ? (
-        <button onClick={() => signOut('/register')} className="text-xs text-[#bdb8e0] hover:text-white inline-flex items-center gap-1.5">
+        <button onClick={() => signOut('/register')} className="-my-1 -mr-2 min-h-11 whitespace-nowrap px-2 text-xs text-[#bdb8e0] hover:text-white inline-flex items-center gap-1.5">
           <LogOut className="w-3.5 h-3.5" /> Sign out
         </button>
       ) : <span className="w-16" />}
@@ -265,7 +265,8 @@ const localDraft = (uid: string): Partial<Draft> | null => {
 
 const DetailsForm: React.FC<{ s: any; user: any; initial: Partial<Draft> | null; onReview: (d: Draft) => void }> = ({ s, user, initial, onReview }) => {
   const [params] = useSearchParams();
-  const minM = s.teamMode === 'individual' ? 1 : s.teamMin;
+  const problems = useProblems();
+  const minM =s.teamMode === 'individual' ? 1 : s.teamMin;
   const maxM = s.teamMode === 'individual' ? 1 : s.teamMax;
   const [d, setD] = useState<Draft>(() => {
     // This device's copy wins: it is saved on every keystroke, while the server copy lags 700 ms and
@@ -323,15 +324,16 @@ const DetailsForm: React.FC<{ s: any; user: any; initial: Partial<Draft> | null;
             <label className={label} htmlFor="problem">Problem statement {opt}</label>
             <select id="problem" className={field} value={d.problem} onChange={(e) => setD({ ...d, problem: e.target.value })}>
               <option value="">Decide later</option>
-              {HACKATHON.tracks.map((t) => (
-                <optgroup key={t.title} label={t.title}>
-                  {HACKATHON.problemStatements.filter((p) => p.track === t.title).map((p) => <option key={p.id} value={p.id}>{p.id} · {p.title}</option>)}
+              {d.problem && !problems.length && <option value={d.problem}>{d.problem}</option>}
+              {[...new Set(problems.map((p) => p.track))].map((track) => (
+                <optgroup key={track} label={track}>
+                  {problems.filter((p) => p.track === track).map((p) => <option key={p.id} value={p.id}>{p.id} · {p.title}</option>)}
                 </optgroup>
               ))}
             </select>
           </div>
           {(() => {
-            const p = HACKATHON.problemStatements.find((x) => x.id === d.problem);
+            const p = problems.find((x) => x.id === d.problem);
             return p ? (
               <p className="sm:col-span-2 -mt-1 text-xs leading-relaxed text-[#a49fcf]">
                 <b className="text-[#5ff0e6]">{p.id}</b> · {p.track} · {p.core}{' '}
@@ -367,6 +369,7 @@ const DetailsForm: React.FC<{ s: any; user: any; initial: Partial<Draft> | null;
 };
 
 const Review: React.FC<{ d: Draft; s: any; onBack: () => void; onSubmitted: () => void }> = ({ d, s, onBack, onSubmitted }) => {
+  const problems = useProblems();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const fee = s.feeMode === 'per_team' ? s.fee : s.fee * d.members.length;
@@ -390,7 +393,7 @@ const Review: React.FC<{ d: Draft; s: any; onBack: () => void; onSubmitted: () =
         <p className="mt-1 text-sm text-[#bdb8e0]">After you submit, changes go through the organisers.</p>
         <dl className="mt-5 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
           {s.teamMode === 'team' && <><dt className="text-[#8f89bf]">Team</dt><dd className="font-semibold">{d.team_name}</dd></>}
-          <dt className="text-[#8f89bf]">Problem</dt><dd>{d.problem ? `${d.problem} · ${HACKATHON.problemStatements.find((p) => p.id === d.problem)?.title || ''}` : 'Decide later'}</dd>
+          <dt className="text-[#8f89bf]">Problem</dt><dd>{d.problem ? `${d.problem} · ${problems.find((p) => p.id === d.problem)?.title || ''}` : 'Decide later'}</dd>
           <dt className="text-[#8f89bf]">Fee</dt><dd className="font-bold">{inr(fee)}</dd>
         </dl>
         <ul className="mt-5 grid sm:grid-cols-2 gap-3">
@@ -419,7 +422,7 @@ const CopyBtn: React.FC<{ text: string; label: string }> = ({ text, label: what 
   const [ok, setOk] = useState(false);
   return (
     <button type="button" onClick={() => navigator.clipboard.writeText(text).then(() => { setOk(true); setTimeout(() => setOk(false), 1500); })}
-      className="inline-flex items-center gap-1 text-xs text-[#5ff0e6] hover:underline" aria-label={`Copy ${what}`}>
+      className="-my-3 inline-flex min-h-11 items-center gap-1 px-2 align-middle text-sm text-[#5ff0e6] hover:underline" aria-label={`Copy ${what}`}>
       {ok ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />} {ok ? 'Copied' : 'Copy'}
     </button>
   );
@@ -499,12 +502,18 @@ export const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () 
         </div>
         <div className="mt-5 grid md:grid-cols-2 gap-6 items-start">
           <div className="text-center">
+            {isMobile && link && (
+              // You can't scan a QR with the phone that shows it, so on phones the app button comes first.
+              <div className="mb-6 border-b border-white/10 pb-5">
+                <a href={link} className={primaryBtn}><Smartphone className="w-5 h-5" /> Pay {inr(amount)} in a UPI app</a>
+                <p className="mt-3 text-xs text-[#a49fcf]">Doesn't open, or your app refuses? Download the QR below, then choose "Upload from gallery" in your UPI app's scanner.</p>
+              </div>
+            )}
             {ownQr && (
               <>
                 <img src={`/api/files/${ownQr}`} alt={`Payment QR for ${inr(amount)}`} className="inline-block w-56 h-auto rounded" />
                 <p className="mt-2 text-xs text-[#8f89bf]">This QR already has the exact amount ({inr(amount)}). Add your registration ID in the payment note if your app allows it.</p>
                 <div className="mt-3 flex flex-wrap justify-center gap-2">
-                  {isMobile && link && <a href={link} className={ghostBtn}><Smartphone className="w-4 h-4" /> Open UPI app</a>}
                   <a href={`/api/files/${ownQr}?download=1`} className={ghostBtn}><Download className="w-4 h-4" /> Download QR</a>
                 </div>
               </>
@@ -514,7 +523,6 @@ export const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () 
                 <div className="inline-block bg-white p-3"><QrImage data={link} size={200} alt={`UPI QR for ${inr(amount)}`} onReady={setQrUrl} /></div>
                 <p className="mt-2 text-xs text-[#8f89bf]">This QR already has the exact amount and your registration ID.</p>
                 <div className="mt-3 flex flex-wrap justify-center gap-2">
-                  {isMobile && <a href={link} className={ghostBtn}><Smartphone className="w-4 h-4" /> Open UPI app</a>}
                   {qrUrl && <a href={qrUrl} download={`HACK-INFI-${reg.ref}-pay.png`} className={ghostBtn}><Download className="w-4 h-4" /> Download QR</a>}
                 </div>
               </>
@@ -523,7 +531,7 @@ export const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () 
               <div className={link ? 'mt-6 pt-5 border-t border-white/10' : ''}>
                 <p className="text-xs text-[#bdb8e0] mb-2">{link ? 'Or scan our official QR and type the amount:' : 'Scan our official QR and pay exactly this amount:'}</p>
                 <img src={`/api/files/${s.qrFileId}`} alt="Official Infinitix payment QR" className="inline-block w-52 h-auto bg-white p-2" />
-                <div className="mt-2"><a href={`/api/files/${s.qrFileId}?download=1`} className="text-xs text-[#5ff0e6] hover:underline inline-flex items-center gap-1"><Download className="w-3.5 h-3.5" /> Download QR</a></div>
+                <div className="mt-2"><a href={`/api/files/${s.qrFileId}?download=1`} className={ghostBtn}><Download className="w-4 h-4" /> Download QR</a></div>
               </div>
             )}
           </div>
@@ -575,7 +583,7 @@ export const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () 
         <div className="grid sm:grid-cols-3 gap-4">
           <div className="sm:col-span-3">
             <label className={label} htmlFor="utr">UPI transaction ID / UTR</label>
-            <input id="utr" className={`${field} font-mono uppercase`} value={utr} onChange={(e) => setUtr(e.target.value)} placeholder="e.g. 412345678901" autoComplete="off" />
+            <input id="utr" className={`${field} font-mono uppercase`} value={utr} onChange={(e) => setUtr(e.target.value)} placeholder="e.g. 412345678901" autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} />
           </div>
           <div>
             <label className={label} htmlFor="amt">Amount paid (₹)</label>
@@ -614,7 +622,7 @@ export const Register: React.FC = () => {
   const reg = me.data?.registration;
   const s = settings.data;
 
-  useEffect(() => { document.title = `Register — ${HACKATHON.name} ${HACKATHON.edition}`; }, []);
+  useEffect(() => { document.title = `Register — ${EVENT.name} ${EVENT.edition}`; }, []);
   useEffect(() => {
     // Anything past payment, or a team member's view, lives on the dashboard.
     if (me.data?.asMember || (reg && (['pending', 'under_review', 'approved', 'refunded'].includes(reg.payment_status) || reg.status === 'cancelled'))) nav('/hackathon/me', { replace: true });

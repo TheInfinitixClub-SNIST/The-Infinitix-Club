@@ -110,7 +110,7 @@ export const StickyNavbar: React.FC<StickyNavbarProps> = () => {
               {/* Softened & Curved Logo Container (Removes harsh 90-degree corners) */}
               <div className="relative flex items-center justify-center rounded-xl sm:rounded-2xl overflow-hidden h-7 md:h-auto px-2.5 py-0.5 md:py-1 bg-white/95 border border-white/20 shadow-[0_0_12px_rgba(138,43,226,0.25)] backdrop-blur-md transition-all duration-300 group-hover:shadow-[0_0_16px_rgba(138,43,226,0.4)]">
                 <img
-                  src="/infinitix_logo_1.png"
+                  src="/infinitix_logo_1.webp"
                   alt="THE INFINITIX CLUB"
                   className="h-5 md:h-8 w-auto max-w-[90px] md:max-w-none object-contain rounded-lg shrink-0"
                   loading="eager"

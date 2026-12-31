@@ -28,9 +28,11 @@ import {
   Database,
   Search,
   X,
+  Menu,
 } from 'lucide-react';
 import { HeroScene, PixelTree, PixelCloud, PixelSunset, PixelBush, Signpost, InfinitixBadge } from '../components/PixelArt.tsx';
 import PROBLEMS from '../data/problems.json';
+import { EVENT } from '../data/event.ts';
 
 /** One official problem statement (src/data/problems.json, parsed from the HACK-INFI 2027 dossier PDF). CSDP entries carry only title + core. */
 export type Problem = {
@@ -43,24 +45,11 @@ export type Problem = {
    To make it live later, fetch this shape from a Supabase `hackathons` table
    the same way Events.tsx does, and fall back to this object.
    ========================================================================== */
-export const HACKATHON = {
-  name: 'HACK-INFI',
-  edition: '2027',
-  tagline:
-    'Build a working prototype with your team over two days at SNIST.',
-  startsAt: '2027-01-19T09:00:00+05:30',
-  dateLabel: 'January 19–20, 2027',
-  venue: 'SNIST Campus',
-  durationLabel: '2 days',
-  timeLabel: 'Day 1: 9 AM – 6 PM · Day 2: 9 AM – 4:30 PM',
-  // Shown until the live settings load. The real fee, team size and payment details are in /claude → Settings.
-  fee: 1199, // per team
-  teamMin: 3,
-  teamMax: 4,
-  prizePool: '₹50K',
+const HACKATHON = {
+  ...EVENT, // name, dates, fee, team size, contact: src/data/event.ts
   stats: [
     { icon: Clock, value: '2', unit: 'days', label: 'Event duration' },
-    { icon: Trophy, value: '₹50K', unit: '', label: 'Total prize pool' },
+    { icon: Trophy, value: EVENT.prizePool, unit: '', label: 'Total prize pool' },
     { icon: Users, value: '100+', unit: '', label: 'Competing teams' },
     { icon: Layers, value: '60', unit: '', label: 'Problems · 6 tracks' },
   ],
@@ -154,7 +143,6 @@ export const HACKATHON = {
     { tier: 'Powered by', name: 'The Infinitix Club' },
     { tier: 'Venue Partner', name: 'SNIST' },
   ],
-  contactEmail: 'hackinfi26@gmail.com',
 };
 
 /* --- palette (pixel theme) --- */
@@ -170,7 +158,11 @@ const TRACK_COLORS = ['#5ff0e6', '#b57bff', '#ff7ab6', '#7ee081', '#ffcb47', '#f
 const EASE = [0.16, 1, 0.3, 1] as [number, number, number, number];
 const container = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.08 } } };
 const item = { hidden: { opacity: 0, y: 16 }, visible: { opacity: 1, y: 0, transition: { duration: 0.5, ease: EASE } } };
-const reveal = { variants: container, initial: 'hidden', whileInView: 'visible', viewport: { once: true, amount: 0.15 } } as const;
+// Phones show everything at once: fading each section in left blank gaps while scrolling and costs battery. Same for reduced motion.
+const still = typeof window !== 'undefined' && window.matchMedia('(max-width: 767px), (prefers-reduced-motion: reduce)').matches;
+const reveal = still
+  ? ({ variants: container, initial: 'visible' } as const)
+  : ({ variants: container, initial: 'hidden', whileInView: 'visible', viewport: { once: true, amount: 0.15 } } as const);
 
 const pc = (color: string) => ({ ['--pc' as string]: color }) as React.CSSProperties;
 
@@ -236,7 +228,7 @@ const Countdown: React.FC<{ target: string }> = ({ target }) => {
       {cells.map((cell) => (
         <div key={cell.l} className="px flex flex-col items-center min-w-[60px] sm:min-w-[72px] py-2.5 px-2">
           <span className="hk-title text-base sm:text-xl text-white tabular-nums">{String(cell.v).padStart(2, '0')}</span>
-          <span className={`text-[11px] uppercase tracking-wider mt-1.5 ${C.muted}`}>{cell.l}</span>
+          <span className={`text-xs uppercase tracking-wider mt-1.5 ${C.muted}`}>{cell.l}</span>
         </div>
       ))}
     </div>
@@ -362,7 +354,7 @@ const ProblemStatements: React.FC<{ selected: string | null; onSelect: (id: stri
               key={name}
               onClick={() => setFilter(name)}
               aria-pressed={active}
-              className={`px snap-start shrink-0 py-2 px-3.5 text-sm whitespace-nowrap transition-colors ${active ? 'text-white' : `${C.muted} hover:text-white px-hover`}`}
+              className={`px snap-start shrink-0 min-h-11 px-3.5 text-sm whitespace-nowrap transition-colors ${active ? 'text-white' : `${C.muted} hover:text-white px-hover`}`}
               style={active ? { ...pc('#b57bff'), backgroundColor: '#3a2477' } : undefined}
             >
               {name}
@@ -488,33 +480,50 @@ const FaqItem: React.FC<{ q: string; a: string; open: boolean; onToggle: () => v
 /* ---------------------------------------------------------------------------
    Top bar
    --------------------------------------------------------------------------- */
-const HackNav: React.FC = () => (
+const NAV = [
+  { label: 'Tracks', href: '#tracks' },
+  { label: 'Problems', href: '#problems' },
+  { label: 'Timeline', href: '#schedule' },
+  { label: 'Prizes', href: '#prizes' },
+  { label: 'FAQ', href: '#faq' },
+];
+const HackNav: React.FC = () => {
+  const [menu, setMenu] = useState(false);
+  return (
   <header className="fixed top-3 inset-x-0 mx-auto w-[94%] max-w-6xl z-50 select-none">
-    <nav className="px flex items-center justify-between gap-2 px-3 sm:px-5 py-2 backdrop-blur-md" style={{ backgroundColor: 'rgba(12,10,31,.85)' }}>
-      <Link to="/" aria-label="Back to Infinitix home" className="flex items-center gap-2 shrink-0 group">
+    {/* Solid on phones: blurring what scrolls underneath is slow on cheaper ones. */}
+    <nav className="px flex items-center justify-between gap-2 px-3 sm:px-5 py-1.5 !bg-[#0c0a1f] lg:py-2 lg:!bg-[#0c0a1f]/85 lg:backdrop-blur-md" onKeyDown={(e) => e.key === 'Escape' && setMenu(false)}>
+      <Link to="/" aria-label="Back to Infinitix home" className="min-h-11 flex items-center gap-2 shrink-0 group">
         <ArrowLeft className="w-4 h-4 text-[#a49fcf] group-hover:text-[#5ff0e6] transition-colors" />
         <InfinitixBadge />
       </Link>
       <div className="hidden lg:flex items-center gap-6 xl:gap-8">
-        {[
-          { label: 'Tracks', href: '#tracks' },
-          { label: 'Problems', href: '#problems' },
-          { label: 'Timeline', href: '#schedule' },
-          { label: 'Prizes', href: '#prizes' },
-          { label: 'FAQ', href: '#faq' },
-        ].map((l) => (
+        {NAV.map((l) => (
           <a key={l.href} href={l.href} className="text-sm text-[#d6d1f5] hover:text-[#b57bff] transition-colors">
             {l.label}
           </a>
         ))}
         <Link to="/hackathon/accommodation" className="text-sm text-[#d6d1f5] hover:text-[#b57bff] transition-colors">Accommodation</Link>
       </div>
-      <Link to="/register" className="px-ghost inline-flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-semibold shrink-0" style={pc('#b57bff')}>
-        Register <ArrowUpRight className="w-3.5 h-3.5" />
-      </Link>
+      <div className="flex shrink-0 items-center gap-2.5">
+        <Link to="/register" className="px-ghost inline-flex min-h-10 items-center gap-1.5 px-3.5 text-sm font-semibold" style={pc('#b57bff')}>
+          Register <ArrowUpRight className="w-3.5 h-3.5" />
+        </Link>
+        <button type="button" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-controls="hack-menu" aria-label={menu ? 'Close menu' : 'Open menu'} className="-mr-1.5 flex h-11 w-11 items-center justify-center lg:hidden">
+          {menu ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+        </button>
+      </div>
     </nav>
+    {menu && (
+      <div id="hack-menu" className="px mt-3 grid grid-cols-2 gap-x-2 p-2 lg:hidden" style={{ ...pc('#5b45b8'), backgroundColor: '#0f0c26' }}>
+        {NAV.map((l) => <a key={l.href} href={l.href} onClick={() => setMenu(false)} className="hk-px flex min-h-12 items-center px-3 text-base text-[#ece8ff]">{l.label}</a>)}
+        <Link to="/hackathon/accommodation" className="hk-px flex min-h-12 items-center px-3 text-base text-[#ece8ff]">Accommodation</Link>
+        <Link to="/hackathon/me" className="hk-px col-span-2 flex min-h-12 items-center border-t-2 border-dashed border-[#3d2f85] px-3 text-base text-[#5ff0e6]">My registration &amp; entry pass</Link>
+      </div>
+    )}
   </header>
-);
+  );
+};
 
 /* ===========================================================================
    PAGE
@@ -559,7 +568,7 @@ export const Hackathon: React.FC = () => {
       <div className="relative z-10 pt-24 sm:pt-28 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
         {/* ============================ HERO ============================ */}
         <section className="grid lg:grid-cols-[1.05fr_1fr] gap-8 lg:gap-6 items-center">
-          <motion.div initial="hidden" animate="visible" variants={container}>
+          <motion.div initial={still ? 'visible' : 'hidden'} animate="visible" variants={container}>
             <motion.p variants={item} className="hk-px text-sm sm:text-base font-semibold uppercase tracking-[0.18em] text-[#b57bff] mb-4">
               The Infinitix Club presents
             </motion.p>
@@ -610,7 +619,7 @@ export const Hackathon: React.FC = () => {
             </motion.p>
           </motion.div>
 
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease: EASE, delay: 0.2 }}>
+          <motion.div initial={still ? false : { opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease: EASE, delay: 0.2 }}>
             <HeroScene className="max-w-[620px] mx-auto" />
           </motion.div>
         </section>
