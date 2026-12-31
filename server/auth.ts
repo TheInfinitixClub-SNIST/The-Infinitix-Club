@@ -172,6 +172,7 @@ export function authRoutes(): Router {
     try {
       const tok = await fetch('https://oauth2.googleapis.com/token', {
         method: 'POST',
+        signal: AbortSignal.timeout(10_000),
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({
           code: String(req.query.code),

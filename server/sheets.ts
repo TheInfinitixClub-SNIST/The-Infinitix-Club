@@ -29,6 +29,7 @@ async function accessToken() {
   const sig = crypto.createSign('RSA-SHA256').update(unsigned).sign(creds!.private_key, 'base64url');
   const res = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
+    signal: AbortSignal.timeout(10_000),
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${unsigned}.${sig}` }),
   }).then((r) => r.json() as Promise<any>);
@@ -40,6 +41,7 @@ async function accessToken() {
 async function api(path: string, method = 'GET', body?: object): Promise<any> {
   const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${env.sheetId}${path}`, {
     method,
+    signal: AbortSignal.timeout(20_000),
     headers: { authorization: `Bearer ${await accessToken()}`, 'content-type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
   });

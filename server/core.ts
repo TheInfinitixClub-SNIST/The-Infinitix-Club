@@ -41,9 +41,13 @@ export const sessionSecret = e.SESSION_SECRET || 'dev-only-session-secret-not-fo
 pg.types.setTypeParser(1082, (v) => v);
 export const pool = new pg.Pool({
   connectionString: env.databaseUrl,
-  ssl: /sslmode=require|neon\.tech|render\.com/.test(env.databaseUrl) ? { rejectUnauthorized: false } : undefined,
+  ssl: /sslmode=require|neon\.tech|render\.com/.test(env.databaseUrl) ? { rejectUnauthorized: true } : undefined,
   max: 8,
+  connectionTimeoutMillis: 10_000, // a stuck database gives an error the student can retry, not an endless spinner
+  query_timeout: 30_000,
 });
+// Neon closes idle connections when it sleeps; without a listener that error would stop the whole server.
+pool.on('error', (err) => console.error('[db] idle connection closed', err.message));
 
 export async function q<T = any>(sql: string, params: unknown[] = []): Promise<T[]> {
   return (await pool.query(sql, params)).rows as T[];

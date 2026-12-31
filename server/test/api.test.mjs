@@ -508,4 +508,29 @@ test('emails go to team leaders only: no member copies, no receipt-received or w
   assert.equal(one(`select count(*) from hk_email_log e where not exists (select 1 from hk_members m where m.registration_id = e.registration_id and m.position = 0 and m.email = e.to_email)`), '0');
   assert.ok(Number(one(`select count(*) from hk_email_log where template = 'announcement'`)) >= 1);
   assert.equal(one(`select count(*) from hk_email_log where template = 'payment_submitted' or to_email = 'waiting.lead@student.test'`), '0');
+  // Coming off the waiting list is the one time they do get an email: the page told them to wait for it before paying.
+  const w = (await W.get('/student/me')).body.registration;
+  assert.equal((await boss.post(`/admin/registrations/${w.id}/action`, { action: 'promote' })).status, 200);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(one(`select count(*) from hk_email_log where template = 'waitlist_promoted' and to_email = 'waiting.lead@student.test'`), '1');
+  assert.equal((await boss.put('/admin/settings', { maxTeams: 150 })).status, 200);
+});
+
+test('two teams submitting the same person at the same moment: only one gets in', async () => {
+  const leads = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => login(`race${n}@student.test`)));
+  await Promise.all(leads.map((L, n) => L.put('/student/draft', { team_name: `Racers ${n}`, members: [
+    member(0, '', { phone: `84000000${n}0` }), member(1, 'shared@student.test', { phone: `84000000${n}1` }), member(2, `race.m${n}@student.test`, { phone: `84000000${n}2` })] })));
+  const got = await Promise.all(leads.map((L) => L.post('/student/submit')));
+  assert.deepEqual(got.map((r) => r.status).sort(), [200, 409, 409, 409, 409, 409]);
+});
+
+test('repeated uploads do not pile up, and bad requests are refused clearly instead of failing', async () => {
+  const U = await login('race1@student.test');
+  const ids = [];
+  for (const n of [71, 72, 73]) ids.push((await U.post('/student/receipt', new Uint8Array(pngVariant(n)), { 'content-type': 'image/png' })).body.fileId);
+  assert.deepEqual([(await U.get(`/files/${ids[0]}`)).status, (await U.get(`/files/${ids[2]}`)).status], [404, 200]);
+  assert.equal((await A.get(`/files/${ids[2]}`)).status, 404);
+  assert.equal((await boss.get('/admin/registrations/not-an-id')).status, 404);
+  const broken = await fetch(`${BASE}/api/student/draft`, { method: 'PUT', headers: { cookie: U.cookie, 'x-hk': '1', 'content-type': 'application/json' }, body: '{"team_name":' });
+  assert.equal(broken.status, 400);
 });

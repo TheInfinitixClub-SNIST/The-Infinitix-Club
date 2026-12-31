@@ -358,7 +358,7 @@ const ProblemStatements: React.FC<{ selected: string | null; onSelect: (id: stri
               style={active ? { ...pc('#b57bff'), backgroundColor: '#3a2477' } : undefined}
             >
               {name}
-              <span className="ml-1.5 opacity-60">{count}</span>
+              <span className="ml-1.5 opacity-90">{count}</span>
             </button>
           );
         })}
@@ -704,7 +704,7 @@ export const Hackathon: React.FC = () => {
             </div>
             <div><h3 className="mb-2 text-base font-bold text-[#b57bff]">Overnight stay</h3>
               Students travelling 30 km or more can stay in separate hostel accommodation for boys and girls. Dinner and breakfast are included.{' '}
-              <Link to="/hackathon/accommodation" className="text-[#5ff0e6] hover:underline whitespace-nowrap">Accommodation details →</Link>
+              <Link to="/hackathon/accommodation" className="text-[#5ff0e6] underline whitespace-nowrap">Accommodation details →</Link>
             </div>
           </div>
         </section>
@@ -832,6 +832,7 @@ export const Hackathon: React.FC = () => {
             <ArrowLeft className="w-4 h-4" />
             Back to The Infinitix Club
           </Link>
+          <Link to="/privacy" className="inline-flex min-h-11 items-center px-3 text-sm text-[#a49fcf] underline hover:text-[#5ff0e6] transition-colors">Privacy policy</Link>
           <p className="text-xs text-[#7d77a8]">&copy; The Infinitix Club - SNIST, All Rights Reserved</p>
         </div>
       </footer>

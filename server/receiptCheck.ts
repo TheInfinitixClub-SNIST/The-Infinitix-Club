@@ -45,6 +45,19 @@ export function judgeText(text: string, p: { utr: string; amount: number; flags:
   return { status: reasons.length ? 'needs_review' : 'auto_verified', checks, reasons, at: new Date().toISOString() };
 }
 
+/** Width × height from the file header, without unpacking it. Infinity when unknown (WEBP, broken files). */
+export function pixels(b: Buffer): number {
+  if (b.length > 24 && b[0] === 0x89) return b.readUInt32BE(16) * b.readUInt32BE(20);
+  if (b[0] !== 0xff || b[1] !== 0xd8) return Infinity;
+  for (let i = 2; i + 9 < b.length && b[i] === 0xff; i += 2 + b.readUInt16BE(i + 2)) {
+    if (b[i + 1] >= 0xc0 && b[i + 1] <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(b[i + 1])) return b.readUInt16BE(i + 5) * b.readUInt16BE(i + 7);
+  }
+  return Infinity;
+}
+// A 150 KB file can unpack to 900 million pixels and use up the server's 512 MB. Phone screenshots are 2 to 4.6 million
+// (measured worst case at 4.6 million: 312 MB; at 16 million: 644 MB), and the page shrinks photos to 4 million.
+export const MAX_PIXELS = 5_000_000;
+
 // ponytail: one OCR at a time, fresh worker per check (frees ~150 MB on the 512 MB free instance between runs).
 // Swap for a long-lived worker pool if uploads ever queue up.
 let chain: Promise<unknown> = Promise.resolve();
@@ -61,17 +74,21 @@ async function doCheck(paymentId: string): Promise<AutoCheck | null> {
   if (!p) return null;
   const s = await getSettings();
   let result: AutoCheck;
-  if (!String(p.mime).startsWith('image/')) {
-    result = { status: 'needs_review', checks: { utr: false, amount: false, success: false, payee: false }, reasons: ['PDF receipts are checked by hand'], at: new Date().toISOString() };
+  const pdf = !String(p.mime).startsWith('image/');
+  if (pdf || pixels(p.bytes) > MAX_PIXELS) {
+    result = { status: 'needs_review', checks: { utr: false, amount: false, success: false, payee: false }, reasons: [pdf ? 'PDF receipts are checked by hand' : 'This picture is too large or an unusual type, so check it by hand'], at: new Date().toISOString() };
   } else {
     // errorHandler is required: without it a broken image makes tesseract throw outside the promise and crash the whole API.
     const worker = await createWorker('eng', 1, { cachePath: os.tmpdir(), errorHandler: () => {} }); // language data downloads once, outside the repo
+    let timer: NodeJS.Timeout | undefined;
     try {
-      const { data } = await worker.recognize(p.bytes);
+      // One unreadable picture must not hold up everyone else's check.
+      const { data } = await Promise.race([worker.recognize(p.bytes), new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error('too slow')), 180_000); })]);
       result = judgeText(data.text, { utr: p.utr, amount: p.expected_amount, flags: p.flags }, { upiId: s.upiId, names: [s.upiAccountName, s.upiName] });
     } catch {
       result = { status: 'needs_review', checks: { utr: false, amount: false, success: false, payee: false }, reasons: ["Couldn't read the image"], at: new Date().toISOString() };
     } finally {
+      clearTimeout(timer);
       await worker.terminate();
     }
   }

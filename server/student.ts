@@ -161,6 +161,8 @@ export function studentRoutes(): Router {
       if (!reg) throw bad('Fill in the form first.');
       if (reg.status !== 'draft') return { already: true, reg };
       const { members, teamName, problem } = validate(s, reg.draft, u.email);
+      // One submit at a time, so two simultaneous ones can't both take the final slot or the same person.
+      await c.query('select pg_advisory_xact_lock(724002)');
       // Nobody can be on two active teams: same email or same phone number blocks the submit.
       const clash = (await c.query(
         `select m.email, m.phone, coalesce(r.team_name, r.ref) as team from hk_members m join hk_registrations r on r.id = m.registration_id
@@ -172,8 +174,6 @@ export function studentRoutes(): Router {
         const mine = members.find((m) => m.email === x.email) ? x.email : `Phone ${x.phone}`;
         throw new HttpError(409, `${mine} is already registered in team "${x.team}". One person can only be in one team.`);
       }
-      // Serialise capacity checks so two last-minute submissions can't both take the final slot.
-      await c.query('select pg_advisory_xact_lock(724002)');
       const taken = Number((await c.query(`select count(*) n from hk_registrations where is_demo = $1 and status in ('submitted','confirmed') and stage = 'hackathon'`, [reg.is_demo])).rows[0].n);
       const w = registrationWindow(s, taken);
       if (!w.open) throw new HttpError(409, w.reason);
@@ -228,6 +228,9 @@ export function studentRoutes(): Router {
     const mime = sniff(buf);
     if (!mime) throw bad('Only PNG, JPG, WEBP or PDF files are accepted.');
     const sha = crypto.createHash('sha256').update(buf).digest('hex');
+    // Keep one unused upload per person: the free database holds 1 GB, and repeated uploads could fill it.
+    await pool.query(`delete from hk_files f where f.owner_id = $1 and f.kind = 'receipt'
+      and not exists (select 1 from hk_payments p where p.file_id = f.id) and not exists (select 1 from hk_stays x where x.file_id = f.id)`, [u.id]);
     const f = await q1(`insert into hk_files (owner_id, kind, mime, size, sha256, bytes) values ($1, 'receipt', $2, $3, $4, $5) returning id`, [u.id, mime, buf.length, sha, buf]);
     res.json({ fileId: f!.id, mime, size: buf.length });
   });
@@ -298,7 +301,8 @@ export function fileRoutes(): Router {
     if (!allowed) throw new HttpError(404, 'Not found');
     res.setHeader('content-type', f.mime);
     res.setHeader('x-content-type-options', 'nosniff');
-    res.setHeader('content-security-policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+    // Browsers refuse to open a PDF in a sandbox; the type is fixed by sniff() and nosniff, so it can't run as a page.
+    res.setHeader('content-security-policy', `default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'${f.mime === 'application/pdf' ? '' : '; sandbox'}`);
     res.setHeader('cache-control', f.kind === 'payment_qr' ? 'public, max-age=300' : 'private, no-store');
     res.setHeader('content-disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${f.kind}-${f.id.slice(0, 8)}.${f.mime.split('/')[1].replace('jpeg', 'jpg')}"`);
     res.send(f.bytes);

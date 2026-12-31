@@ -13,7 +13,7 @@ app.disable('x-powered-by');
 app.use((req, res, next) => {
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('referrer-policy', 'strict-origin-when-cross-origin');
-  res.setHeader('x-frame-options', 'DENY');
+  res.setHeader('x-frame-options', 'SAMEORIGIN'); // our own console shows receipts and email previews in a frame
   if (env.production) res.setHeader('strict-transport-security', 'max-age=31536000');
   if (req.path.startsWith('/api/admin')) res.setHeader('x-robots-tag', 'noindex, nofollow');
   next();
@@ -36,14 +36,24 @@ app.use('/api/admin', adminRoutes());
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 
 app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
-  const status = err instanceof HttpError ? err.status : err.type === 'entity.too.large' ? 413 : 500;
-  if (status >= 500) console.error(`[api] ${req.method} ${req.path}`, err); // bodies are never logged
-  res.status(status).json({ error: status >= 500 ? 'Something went wrong on our side. Please try again.' : err.message });
+  if (err instanceof HttpError) return void res.status(err.status).json({ error: err.message });
+  // The caller's mistake, not ours: an ID that isn't one, a duplicate, a body that is too big or isn't JSON.
+  if (err.code === '22P02') return void res.status(404).json({ error: 'Not found' });
+  if (err.code === '23505') return void res.status(409).json({ error: 'That clashes with something already saved, such as a team name in use.' });
+  if (err.status === 413) return void res.status(413).json({ error: 'That is too large to send.' });
+  if (err.status >= 400 && err.status < 500) return void res.status(err.status).json({ error: "That request couldn't be read." });
+  console.error(`[api] ${req.method} ${req.path}`, err); // bodies are never logged
+  res.status(500).json({ error: 'Something went wrong on our side. Please try again.' });
 });
 
 migrate()
   .then(() => {
-    app.listen(env.port, () => console.log(`[api] listening on ${env.port} (${env.production ? 'production' : 'dev'})`));
+    const server = app.listen(env.port, () => console.log(`[api] listening on ${env.port} (${env.production ? 'production' : 'dev'})`));
+    // A new version is taking over: finish what students are in the middle of, then stop (Render allows 30 seconds).
+    process.once('SIGTERM', () => {
+      server.close(() => process.exit(0));
+      setTimeout(() => process.exit(0), 25_000).unref();
+    });
     backfillReceiptChecks().catch((err) => console.error('[receipt-check] backfill', err.message));
     // Render's free plan sleeps after 15 idle minutes; a self-ping keeps the gate scanner instant (same trick as Overlay).
     if (env.keepAwakeUrl) setInterval(() => fetch(env.keepAwakeUrl).catch(() => {}), 10 * 60 * 1000);

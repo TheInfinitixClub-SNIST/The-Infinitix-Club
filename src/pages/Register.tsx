@@ -125,6 +125,7 @@ export const Shell: React.FC<{ children: React.ReactNode; user?: any }> = ({ chi
       ) : <span className="w-16" />}
     </nav>
     <div className="mx-auto max-w-3xl px-4 py-10 sm:py-14">{children}</div>
+    <footer className="pb-8 text-center text-sm"><Link to="/privacy" className="inline-flex min-h-11 items-center px-3 text-[#a49fcf] underline hover:text-white">Privacy policy</Link></footer>
   </main>
 );
 
@@ -409,6 +410,7 @@ const Review: React.FC<{ d: Draft; s: any; onBack: () => void; onSubmitted: () =
         </ul>
       </div>
       {err && <ErrorBox>{err}</ErrorBox>}
+      <p className="text-sm leading-relaxed text-[#bdb8e0]">By submitting, you confirm your teammates agreed to share these details with us, and that you accept our <Link to="/privacy" target="_blank" className="text-[#5ff0e6] underline">privacy policy</Link>. We delete everything by 20 April 2027.</p>
       <div className="grid sm:grid-cols-[auto_1fr] gap-3">
         <button onClick={onBack} className={ghostBtn}><ArrowLeft className="w-4 h-4" /> Edit</button>
         <button onClick={submit} disabled={busy} className={primaryBtn}>{busy && <Loader2 className="w-4 h-4 animate-spin" />} Submit & proceed to pay</button>

@@ -56,11 +56,11 @@ export function adminRoutes(): Router {
         where r.is_demo = $1 and p.status = 'approved'`, [demo]);
     const daily = await q(
       `select to_char(d, 'YYYY-MM-DD') as day,
-              (select count(*) from hk_registrations r where r.is_demo = $1 and r.submitted_at::date = d) as registrations,
+              (select count(*) from hk_registrations r where r.is_demo = $1 and (r.submitted_at at time zone 'Asia/Kolkata')::date = d) as registrations,
               (select coalesce(sum(p.verified_amount),0) from hk_payments p join hk_registrations r on r.id = p.registration_id
-                where r.is_demo = $1 and p.status = 'approved' and p.decided_at::date = d) as revenue,
+                where r.is_demo = $1 and p.status = 'approved' and (p.decided_at at time zone 'Asia/Kolkata')::date = d) as revenue,
               (select count(*) from hk_payments p join hk_registrations r on r.id = p.registration_id
-                where r.is_demo = $1 and p.status = 'approved' and p.decided_at::date = d) as approvals
+                where r.is_demo = $1 and p.status = 'approved' and (p.decided_at at time zone 'Asia/Kolkata')::date = d) as approvals
          from generate_series((now() at time zone 'Asia/Kolkata')::date - 20, (now() at time zone 'Asia/Kolkata')::date, '1 day') d`, [demo]);
     const colleges = await q(
       // "SNIST", "Snist" and "S.N.I.S.T" are one college: group on letters/digits only, show the most common spelling.
@@ -85,7 +85,8 @@ export function adminRoutes(): Router {
          join hk_members m on m.id = ps.member_id join hk_registrations r on r.id = ps.registration_id
         where r.is_demo = $1 and ci.reversed_at is null order by ci.created_at desc limit 6`, [demo]);
     const [j] = await q(
-      `select count(*) filter (where j.kind = 'approval_email' and j.status = 'failed') as failed_emails,
+      // Still "pending" after 10 minutes: the server restarted before the email went out, so it counts as failed.
+      `select count(*) filter (where j.kind = 'approval_email' and (j.status = 'failed' or (j.status = 'pending' and j.updated_at < now() - interval '10 minutes'))) as failed_emails,
               count(*) filter (where j.kind = 'sheets' and j.status = 'failed') as failed_sheets
          from hk_jobs j join hk_registrations r on r.id = j.registration_id where r.is_demo = $1`, [demo]);
     const [flagged] = await q(
@@ -127,7 +128,7 @@ export function adminRoutes(): Router {
     const demo = await demoParam(req.query.demo);
     const [b] = await q(
       `select (select count(*) from hk_registrations where is_demo = $1 and payment_status in ('pending','under_review')) as pending,
-              (select count(*) from hk_jobs j join hk_registrations r on r.id = j.registration_id where r.is_demo = $1 and j.kind = 'approval_email' and j.status = 'failed') as failed_emails,
+              (select count(*) from hk_jobs j join hk_registrations r on r.id = j.registration_id where r.is_demo = $1 and j.kind = 'approval_email' and (j.status = 'failed' or (j.status = 'pending' and j.updated_at < now() - interval '10 minutes'))) as failed_emails,
               (select count(*) from hk_jobs j join hk_registrations r on r.id = j.registration_id where r.is_demo = $1 and j.kind = 'sheets' and j.status = 'failed') as failed_sheets,
               exists(select 1 from hk_registrations where is_demo = $1 and idea_status is not null) as has_ideas`, [demo]);
     res.json({ hasIdeas: can(req.role, 'ideas.review') && b.has_ideas, pending: can(req.role, 'pay.view') ? Number(b.pending) : 0, failedEmails: Number(b.failed_emails), failedSheets: Number(b.failed_sheets) });
@@ -243,6 +244,13 @@ export function adminRoutes(): Router {
       } else throw bad('Unknown action');
       await audit(req.user!.email, `registration.${action}`, reg.id, { reason }, c);
     });
+    if (action === 'promote') { // the waiting-list page promises this email
+      const l = (await q1(`select m.name, m.email, r.ref, r.fee_expected from hk_members m join hk_registrations r on r.id = m.registration_id where r.id = $1 and m.position = 0`, [req.params.id]))!;
+      sendMail({
+        to: l.email, template: 'waitlist_promoted', registrationId: String(req.params.id), by: req.user!.email,
+        mail: templates.custom(await getSettings(), { name: l.name, subject: `A place has opened for your team – ${l.ref}`, body: `Good news: your team is off the waiting list.\n\nPlease pay Rs. ${l.fee_expected} and upload your receipt here to confirm your place:\n${env.appBaseUrl}/register` }),
+      }).catch((err) => console.error('[mail] waitlist_promoted', err.message));
+    }
     res.json({ ok: true });
   });
 
@@ -463,16 +471,17 @@ export function adminRoutes(): Router {
     const s = await getSettings();
     const a = await q1(`insert into hk_announcements (title, body, urgent, is_demo, created_by) values ($1,$2,$3,$4,$5) returning id`, [title, body, req.body?.urgent === true, s.demoMode, req.user!.email]);
     await audit(req.user!.email, 'announcement.create', null, { id: a!.id, title, email: !!req.body?.email });
-    let sent = { sent: 0, mock: 0, failed: 0 };
+    let emailing = 0;
     if (req.body?.email === true) {
       const to = await q(`select m.name, m.email, m.registration_id from hk_members m join hk_registrations r on r.id = m.registration_id where r.is_demo = $1 and r.status = 'confirmed' and m.position = 0`, [s.demoMode]); // leaders only
-      for (const m of to) {
-        const out = await sendMail({ to: m.email, template: 'announcement', registrationId: m.registration_id, by: req.user!.email, mail: templates.custom(s, { name: m.name, subject: title, body }) });
-        sent[out.status]++;
-      }
-      await pool.query(`update hk_announcements set emailed_at = now() where id = $1`, [a!.id]);
+      emailing = to.length;
+      // Sent after we answer: 150 emails take minutes, the page would time out, and a second click would email everyone twice.
+      (async () => {
+        for (const m of to) await sendMail({ to: m.email, template: 'announcement', registrationId: m.registration_id, by: req.user!.email, mail: templates.custom(s, { name: m.name, subject: title, body }) });
+        await pool.query(`update hk_announcements set emailed_at = now() where id = $1`, [a!.id]);
+      })().catch((err) => console.error('[mail] announcement', err.message));
     }
-    res.json({ ok: true, id: a!.id, ...sent });
+    res.json({ ok: true, id: a!.id, emailing });
   });
   r.delete('/announcements/:id', requirePerm('announce'), async (req, res) => {
     await pool.query(`delete from hk_announcements where id = $1`, [req.params.id]);

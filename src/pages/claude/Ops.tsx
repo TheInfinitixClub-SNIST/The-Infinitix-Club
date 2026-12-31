@@ -117,7 +117,7 @@ export const Announcements: React.FC<{ perms: string[] }> = ({ perms }) => {
             setBusy(true);
             try {
               const out = await api('/admin/announcements', { method: 'POST', body: f });
-              toast(f.email ? `Posted · emails: ${out.sent} sent, ${out.mock} mock, ${out.failed} failed` : 'Posted to student dashboards');
+              toast(f.email ? `Posted · emailing ${out.emailing} team leader(s). See the Email page for results.` : 'Posted to student dashboards');
               setF({ title: '', body: '', urgent: false, email: false });
               d.reload();
             } catch (err: any) { toast(err.message, 'err'); } finally { setBusy(false); }
