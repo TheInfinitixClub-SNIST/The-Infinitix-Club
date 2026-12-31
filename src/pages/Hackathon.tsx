@@ -161,7 +161,7 @@ export const HACKATHON = {
     { tier: 'Powered by', name: 'The Infinitix Club' },
     { tier: 'Venue Partner', name: 'SNIST' },
   ],
-  contactEmail: 'hackinfi@gmail.com',
+  contactEmail: 'hackinfi26@gmail.com',
 };
 
 /* --- palette (pixel theme) --- */
