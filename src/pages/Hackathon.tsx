@@ -849,7 +849,11 @@ export const Hackathon: React.FC = () => {
             <ArrowLeft className="w-4 h-4" />
             Back to The Infinitix Club
           </Link>
-          <Link to="/privacy" className="inline-flex min-h-11 items-center px-3 text-sm text-[#a49fcf] underline hover:text-[#5ff0e6] transition-colors">Privacy policy</Link>
+          <div className="flex flex-wrap justify-center">
+            {([['/terms', 'Terms'], ['/privacy', 'Privacy policy'], ['/privacy#cookies', 'Cookies']] as const).map(([to, text]) => (
+              <Link key={to} to={to} className="inline-flex min-h-11 items-center px-3 text-sm text-[#a49fcf] underline hover:text-[#5ff0e6] transition-colors">{text}</Link>
+            ))}
+          </div>
           <p className="text-xs text-[#a49fcf]">&copy; The Infinitix Club - SNIST, All Rights Reserved</p>
         </div>
       </footer>

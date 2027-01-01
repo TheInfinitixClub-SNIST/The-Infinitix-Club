@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { MapPin, UtensilsCrossed, Users, MailCheck, Loader2, ArrowUpRight, Check, Clock, BedDouble } from 'lucide-react';
 import { Shell, ErrorBox, GoogleButton, PayStep } from './Register.tsx';
 import { EVENT } from '../data/event.ts';
-import { api, useApi, signInUrl, AUTH_ERRORS, inr } from '../lib/hk.ts';
+import { api, useApi, useTabState, clearTabState, signInUrl, AUTH_ERRORS, inr } from '../lib/hk.ts';
 
 const card = 'px p-5 sm:p-7';
 const muted = 'text-[#bdb8e0]';
@@ -38,10 +38,11 @@ const Choice: React.FC<{ name: string; legend: string; hideLegend?: boolean; opt
 
 const BookingForm: React.FC<{ data: any; onSaved: () => void; onCancel?: () => void }> = ({ data, onSaved, onCancel }) => {
   const { offer, members, stay } = data;
-  const [people, setPeople] = useState<Record<string, { gender: string; food: string }>>(() => Object.fromEntries((stay?.people || []).map((p: Person) => [p.id, { gender: p.gender, food: p.food }])));
-  const [room, setRoom] = useState<string>(stay?.room || '');
-  const [nights, setNights] = useState<string[]>(stay?.nights || []);
-  const [note, setNote] = useState<string>(stay?.note || '');
+  const kept = `stay:${data.registration.ref}:`; // choices survive a refresh until they are saved
+  const [people, setPeople] = useTabState<Record<string, { gender: string; food: string }>>(`${kept}people`, () => Object.fromEntries((stay?.people || []).map((p: Person) => [p.id, { gender: p.gender, food: p.food }])));
+  const [room, setRoom] = useTabState<string>(`${kept}room`, () => stay?.room || '');
+  const [nights, setNights] = useTabState<string[]>(`${kept}nights`, () => stay?.nights || []);
+  const [note, setNote] = useTabState<string>(`${kept}note`, () => stay?.note || '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const staying = Object.keys(people).length;
@@ -59,6 +60,7 @@ const BookingForm: React.FC<{ data: any; onSaved: () => void; onCancel?: () => v
     setBusy(true);
     try {
       await api('/student/stay', { method: 'POST', body: { room, nights, note, people: Object.entries(people).map(([id, p]) => ({ id, ...p })) } });
+      clearTabState(kept);
       onSaved();
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
@@ -120,7 +122,7 @@ const BookingForm: React.FC<{ data: any; onSaved: () => void; onCancel?: () => v
       {err && <ErrorBox>{err}</ErrorBox>}
       <div className="flex flex-col gap-3 sm:flex-row-reverse">
         <button disabled={busy} className="px-btn inline-flex flex-1 items-center justify-center gap-2 px-6 py-3 font-semibold disabled:opacity-50">{busy && <Loader2 className="h-4 w-4 animate-spin" />} {price > 0 ? 'Save and continue to payment' : 'Save my booking'}</button>
-        {onCancel && <button type="button" onClick={onCancel} className="px-ghost px-6 py-3 font-semibold">Back</button>}
+        {onCancel && <button type="button" onClick={() => { clearTabState(kept); onCancel(); }} className="px-ghost px-6 py-3 font-semibold">Back</button>}
       </div>
     </form>
   );

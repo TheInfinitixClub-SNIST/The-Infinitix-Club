@@ -7,9 +7,11 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T = any>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; keepalive?: boolean; signal?: AbortSignal } = {}): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method: opts.method || 'GET',
+    keepalive: opts.keepalive,
+    signal: opts.signal,
     credentials: 'same-origin',
     headers: { 'x-hk': '1', ...(opts.body !== undefined ? { 'content-type': 'application/json' } : {}) },
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
@@ -60,7 +62,21 @@ export function useApi<T = any>(path: string | null, deps: unknown[] = []) {
   return { data, error, loading, reload, setData };
 }
 
-export type ProblemRow = { id: string; track: string; title: string; core: string };
+/** useState that survives a refresh, or the phone closing the tab while the student is in their UPI app. This tab only; cleared by clearTabState(). */
+const TAB = 'hk-tab:';
+export function useTabState<T>(key: string, initial: () => T) {
+  const [value, set] = useState<T>(() => {
+    try { const kept = sessionStorage.getItem(TAB + key); if (kept) return JSON.parse(kept); } catch { /* private mode */ }
+    return initial();
+  });
+  useEffect(() => { try { sessionStorage.setItem(TAB + key, JSON.stringify(value)); } catch { /* private mode */ } }, [key, value]);
+  return [value, set] as const;
+}
+export const clearTabState = (key = '') => {
+  try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(TAB + key)) sessionStorage.removeItem(k); } catch { /* private mode */ }
+};
+
+export type ProblemRow ={ id: string; track: string; title: string; core: string };
 let problems: ProblemRow[] | null = null;
 /** The 60 problem statements, fetched after the page is on screen: they are far bigger than the form that uses them. */
 export function useProblems(): ProblemRow[] {
@@ -75,6 +91,7 @@ export const signInUrl =(next: string) => `/api/auth/google?next=${encodeURIComp
 export const devSignInUrl = (email: string, next: string) => `/api/auth/dev?email=${encodeURIComponent(email)}&next=${encodeURIComponent(next)}`;
 export async function signOut(to = '/hackathon') {
   await api('/auth/logout', { method: 'POST' }).catch(() => {});
+  clearTabState();
   window.location.href = to;
 }
 

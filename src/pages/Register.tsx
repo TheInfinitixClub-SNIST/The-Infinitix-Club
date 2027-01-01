@@ -8,7 +8,7 @@ import { InfinitixBadge } from '../components/PixelArt.tsx';
 import { QrImage } from '../components/QrImage.tsx';
 import { EVENT } from '../data/event.ts';
 import { COLLEGES } from '../data/colleges.ts';
-import { api, upload, useApi, signInUrl, devSignInUrl, signOut, useProblems, AUTH_ERRORS, inr, upiLink } from '../lib/hk.ts';
+import { api, upload, useApi, signInUrl, devSignInUrl, signOut, useProblems, useTabState, clearTabState, AUTH_ERRORS, inr, upiLink } from '../lib/hk.ts';
 
 /* ============================================================================
    Registration: Google sign-in → team details (autosaved) → review → submit →
@@ -125,7 +125,11 @@ export const Shell: React.FC<{ children: React.ReactNode; user?: any }> = ({ chi
       ) : <span className="w-16" />}
     </nav>
     <div className="mx-auto max-w-3xl px-4 py-10 sm:py-14">{children}</div>
-    <footer className="pb-8 text-center text-sm"><Link to="/privacy" className="inline-flex min-h-11 items-center px-3 text-[#a49fcf] underline hover:text-white">Privacy policy</Link></footer>
+    <footer className="flex flex-wrap justify-center pb-8 text-sm">
+      {([['/terms', 'Terms'], ['/privacy', 'Privacy policy'], ['/privacy#cookies', 'Cookies']] as const).map(([to, text]) => (
+        <Link key={to} to={to} className="inline-flex min-h-11 items-center px-3 text-[#a49fcf] underline hover:text-white">{text}</Link>
+      ))}
+    </footer>
   </main>
 );
 
@@ -163,8 +167,13 @@ export const GoogleButton: React.FC<{ href: string }> = ({ href }) => (
   </a>
 );
 
+const PICKED = 'hk-tab:ps';
 const SignIn: React.FC<{ devLogin: boolean; error: string | null }> = ({ devLogin, error }) => {
   const [devEmail, setDevEmail] = useState('');
+  // Remember the problem picked on the hackathon page: Google sends the student back to plain /register.
+  const [params] = useSearchParams();
+  const ps = params.get('ps');
+  useEffect(() => { try { if (ps) sessionStorage.setItem(PICKED, ps); } catch { /* private mode */ } }, [ps]);
   return (
     <div className={`${card} max-w-md mx-auto text-center`}>
       <ShieldCheck className="w-10 h-10 mx-auto text-[#5ff0e6]" />
@@ -264,34 +273,111 @@ const localDraft = (uid: string): Partial<Draft> | null => {
   try { return JSON.parse(localStorage.getItem(draftKey(uid)) || 'null'); } catch { return null; }
 };
 
-const DetailsForm: React.FC<{ s: any; user: any; initial: Partial<Draft> | null; onReview: (d: Draft) => void }> = ({ s, user, initial, onReview }) => {
-  const [params] = useSearchParams();
+/** Forgets this device's copy, but only if nothing newer was typed (in another tab, say) since `sent`. */
+const dropLocal = (uid: string, sent?: Draft) => {
+  try { if (!sent || localStorage.getItem(draftKey(uid)) === JSON.stringify(sent)) localStorage.removeItem(draftKey(uid)); } catch { /* private mode */ }
+};
+
+/* Autosave. Every keystroke is copied to this device; 700 ms after the last one it goes to the server, and once the
+   server has it the device's copy is removed. So a copy on the device always means "typed here, not sent yet".
+   One queue for the whole page and one request at a time: on a slow network an older save can't land after a newer one. */
+type SaveState = 'idle' | 'saving' | 'saved' | 'retrying' | 'signed-out' | { problem: string };
+const queue = { next: null as Draft | null, loop: null as Promise<void> | null, timer: 0, tell: (_: SaveState) => {} };
+function sendDraft(uid: string) {
+  clearTimeout(queue.timer);
+  if (queue.loop || !queue.next) return;
+  queue.loop = (async () => {
+    while (queue.next) {
+      const body = queue.next;
+      try {
+        // keepalive: still delivered when the student closes the page or switches to another app.
+        await api('/student/draft', { method: 'PUT', body, keepalive: true, signal: AbortSignal.timeout?.(25_000) });
+        if (queue.next === body) { queue.next = null; dropLocal(uid, body); queue.tell('saved'); }
+      } catch (e: any) {
+        if (e.status === 401) queue.tell('signed-out');
+        else if (e.status >= 400 && e.status < 500 && e.status !== 429) queue.tell({ problem: e.message });
+        else { queue.tell('retrying'); queue.timer = window.setTimeout(() => sendDraft(uid), 4000); } // no internet, or the server is waking up
+        break;
+      }
+    }
+  })().finally(() => { queue.loop = null; });
+}
+
+function useAutosave(uid: string, d: Draft, unsent: boolean) {
+  const [state, setState] = useState<SaveState>('idle');
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; if (!unsent) return; }
+    try { localStorage.setItem(draftKey(uid), JSON.stringify(d)); } catch { /* private mode / full: the server copy still saves */ }
+    queue.next = d;
+    setState((x) => (x === 'signed-out' || typeof x === 'object' ? x : 'saving'));
+    clearTimeout(queue.timer);
+    queue.timer = window.setTimeout(() => sendDraft(uid), 700);
+  }, [d]);
+  useEffect(() => {
+    queue.tell = setState;
+    const now = () => sendDraft(uid);
+    const hidden = () => { if (document.visibilityState === 'hidden') now(); };
+    window.addEventListener('online', now);
+    window.addEventListener('pagehide', now);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      window.removeEventListener('online', now);
+      window.removeEventListener('pagehide', now);
+      document.removeEventListener('visibilitychange', hidden);
+      queue.tell = () => {};
+      now();
+    };
+  }, [uid]);
+  return state;
+}
+
+/** Stays in view while scrolling through four members, so a student always knows whether their typing is safe. */
+const SaveStatus: React.FC<{ state: SaveState }> = ({ state }) => {
+  if (state === 'idle') return null;
+  const bad = state !== 'saving' && state !== 'saved';
+  return (
+    <div className="pointer-events-none sticky bottom-3 z-20 flex justify-center pb-[env(safe-area-inset-bottom)]" role="status">
+      <span className={`pointer-events-auto inline-flex items-center gap-2 border-2 bg-[#0c0a1f] px-3.5 py-2 text-sm ${bad ? 'border-amber-300/70 text-amber-100' : 'border-[#3d2f85] text-[#d6d1f5]'}`}>
+        {state === 'saving' && <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</>}
+        {state === 'saved' && <><CloudCheck className="h-4 w-4 text-[#5ff0e6]" /> Saved</>}
+        {bad && <AlertTriangle className="h-4 w-4 shrink-0" />}
+        {state === 'retrying' && 'No connection. Your typing is kept on this device and will be saved when you\'re back online.'}
+        {state === 'signed-out' && <span>You've been signed out. Your typing is kept on this device. <a href={signInUrl('/register')} className="font-semibold text-[#5ff0e6] underline">Sign in again</a></span>}
+        {typeof state === 'object' && <span>Not saved: {state.problem}</span>}
+      </span>
+    </div>
+  );
+};
+
+const DetailsForm: React.FC<{ s: any; user: any; live: Draft | null; server: Partial<Draft> | null; onEdit: (d: Draft) => void; onReview: () => void }> = ({ s, user, live, server, onEdit, onReview }) => {
+  const [params, setParams] = useSearchParams();
   const problems = useProblems();
   const minM =s.teamMode === 'individual' ? 1 : s.teamMin;
   const maxM = s.teamMode === 'individual' ? 1 : s.teamMax;
+  // `live` is what was typed since the page opened (coming back from the review step); then anything this device
+  // couldn't send; then the server's copy, which may have been typed on another device.
+  const [unsent] = useState(() => (live ? null : localDraft(user.id)));
+  // A problem picked on the hackathon page (?ps=GAI-03) replaces the one in the draft, once.
+  const [picked] = useState(() => {
+    let ps = params.get('ps');
+    try { ps ||= sessionStorage.getItem(PICKED); } catch { /* private mode */ }
+    return ps && /^[A-Z]{3,4}-\d{2}$/.test(ps) ? ps : '';
+  });
   const [d, setD] = useState<Draft>(() => {
-    // This device's copy wins: it is saved on every keystroke, while the server copy lags 700 ms and
-    // `initial` is whatever /student/me returned when the page first loaded.
-    // ponytail: a stale copy from this device beats a newer one typed on another device; add timestamps if that bites.
-    const local = localDraft(user.id);
-    if (local) initial = local;
-    const members = (initial?.members?.length ? initial.members : [blankMember()]).map((m) => ({ ...blankMember(), ...m }));
+    const from = live || unsent || server;
+    const members = (from?.members?.length ? from.members : [blankMember()]).map((m) => ({ ...blankMember(), ...m }));
     members[0] = { ...members[0], email: user.email, name: members[0].name || user.name || '' };
     while (members.length < minM) members.push(blankMember());
-    return { team_name: initial?.team_name || '', problem: initial?.problem || params.get('ps') || '', members: members.slice(0, maxM) };
+    return { team_name: from?.team_name || '', problem: picked || from?.problem || '', members: members.slice(0, maxM) };
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [saved, setSaved] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-  const first = useRef(true);
-
-  // Autosave 700 ms after the last keystroke, so a refresh or a later sign-in resumes here.
+  const saved = useAutosave(user.id, d, !!unsent || !!picked);
+  useEffect(() => { onEdit(d); }, [d]);
   useEffect(() => {
-    if (first.current) { first.current = false; return; }
-    try { localStorage.setItem(draftKey(user.id), JSON.stringify(d)); } catch { /* private mode / full: server copy still saves */ }
-    setSaved('saving');
-    const t = setTimeout(() => api('/student/draft', { method: 'PUT', body: d }).then(() => setSaved('saved')).catch(() => setSaved('error')), 700);
-    return () => clearTimeout(t);
-  }, [d]);
+    clearTabState('ps');
+    if (params.has('ps')) setParams((p) => { const n = new URLSearchParams(p); n.delete('ps'); return n; }, { replace: true });
+  }, []);
 
   const setMember = (i: number) => (m: MemberForm) => setD((x) => ({ ...x, members: x.members.map((o, j) => (j === i ? m : o)) }));
 
@@ -302,16 +388,12 @@ const DetailsForm: React.FC<{ s: any; user: any; initial: Partial<Draft> | null;
       setErrors(errs);
       const firstKey = Object.keys(errs)[0];
       if (firstKey) { document.getElementById(firstKey === 'team_name' ? 'team_name' : `m${firstKey.replace('.', '-')}`)?.focus(); return; }
-      onReview(d);
+      onReview();
     }}>
       <div className={card}>
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-xl">Team details</h2>
-          <span className="text-xs text-[#8f89bf] inline-flex items-center gap-1.5" aria-live="polite">
-            {saved === 'saving' && <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving…</>}
-            {saved === 'saved' && <><CloudCheck className="w-3.5 h-3.5 text-[#5ff0e6]" /> Saved</>}
-            {saved === 'error' && <span className="text-rose-300">Not saved — check your connection</span>}
-          </span>
+          <span className="inline-flex items-center gap-1.5 text-xs text-[#a49fcf]"><CloudCheck className="w-3.5 h-3.5" /> Saves as you type</span>
         </div>
         <div className="mt-5 grid sm:grid-cols-2 gap-4">
           {s.teamMode === 'team' && (
@@ -365,6 +447,7 @@ const DetailsForm: React.FC<{ s: any; user: any; initial: Partial<Draft> | null;
         <span className="text-xl font-extrabold tabular-nums">{inr(s.feeMode === 'per_team' ? s.fee : s.fee * d.members.length)}</span>
       </div>
       <button className={primaryBtn}>Review details <ArrowRight className="w-4 h-4" /></button>
+      <SaveStatus state={saved} />
     </form>
   );
 };
@@ -378,6 +461,10 @@ const Review: React.FC<{ d: Draft; s: any; onBack: () => void; onSubmitted: () =
     setBusy(true);
     setErr('');
     try {
+      // Let any autosave still on its way land first, so it can't replace these details.
+      clearTimeout(queue.timer);
+      queue.next = null;
+      await queue.loop;
       await api('/student/draft', { method: 'PUT', body: d });
       await api('/student/submit', { method: 'POST' });
       onSubmitted();
@@ -410,7 +497,7 @@ const Review: React.FC<{ d: Draft; s: any; onBack: () => void; onSubmitted: () =
         </ul>
       </div>
       {err && <ErrorBox>{err}</ErrorBox>}
-      <p className="text-sm leading-relaxed text-[#bdb8e0]">By submitting, you confirm your teammates agreed to share these details with us, and that you accept our <Link to="/privacy" target="_blank" className="text-[#5ff0e6] underline">privacy policy</Link>. We delete everything by 20 April 2027.</p>
+      <p className="text-sm leading-relaxed text-[#bdb8e0]">By submitting, you confirm your teammates agreed to share these details with us, and that your team accepts our <Link to="/terms" target="_blank" className="text-[#5ff0e6] underline">terms</Link> (including refunds) and <Link to="/privacy" target="_blank" className="text-[#5ff0e6] underline">privacy policy</Link>. We delete everything by 20 April 2027.</p>
       <div className="grid sm:grid-cols-[auto_1fr] gap-3">
         <button onClick={onBack} className={ghostBtn}><ArrowLeft className="w-4 h-4" /> Edit</button>
         <button onClick={submit} disabled={busy} className={primaryBtn}>{busy && <Loader2 className="w-4 h-4 animate-spin" />} Submit & proceed to pay</button>
@@ -451,9 +538,11 @@ export const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () 
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState('');
   const [drag, setDrag] = useState(false);
-  const [utr, setUtr] = useState('');
-  const [claimed, setClaimed] = useState(String(amount));
-  const [paidOn, setPaidOn] = useState(() => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10));
+  // Kept through a refresh: phones often drop this tab while the student is in their UPI app. (The screenshot can't be kept; they choose it again.)
+  const kept = `pay:${endpoint}:${reg.ref}:`;
+  const [utr, setUtr] = useTabState(`${kept}utr`, () => '');
+  const [claimed, setClaimed] = useTabState(`${kept}amount`, () => String(amount));
+  const [paidOn, setPaidOn] = useTabState(`${kept}date`, () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10));
   const [progress, setProgress] = useState<number | null>(null);
   const [err, setErr] = useState('');
   const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad/i.test(navigator.userAgent);
@@ -481,6 +570,7 @@ export const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () 
       setProgress(0);
       const up = await upload<{ fileId: string }>('/student/receipt', await shrinkIfHuge(file), setProgress);
       await api(endpoint, { method: 'POST', body: { fileId: up.fileId, utr: u, amount: Number(claimed), paidOn } });
+      clearTabState(kept);
       onDone();
     } catch (e: any) {
       setErr(e.message);
@@ -550,6 +640,7 @@ export const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () 
               <li>Add <b className="font-mono">{reg.ref}</b> in the payment note if your app allows it.</li>
               <li>Screenshot the success screen and upload it below with the UTR.</li>
             </ol>
+            <p className="text-sm text-[#d6d1f5]">The fee is not refunded if your team cancels. <Link to="/terms#refunds" target="_blank" className="text-[#5ff0e6] underline">Refund terms</Link></p>
             <p className="text-xs text-[#8f89bf]">Upload the screenshot that shows the <b>amount, "Successful" and the UPI transaction ID / UTR</b> (open the payment's details in your app) — it gets checked faster. An organiser still matches every receipt against our account before confirming. Edited or reused screenshots are rejected.</p>
           </div>
         </div>
@@ -620,11 +711,13 @@ export const Register: React.FC = () => {
   const me = useApi(user ? '/student/me' : null, [user?.id]);
   // Review is its own history entry, so the phone's Back button returns to the form instead of leaving the page.
   const inReview = params.get('step') === 'review';
-  const [review, setReview] = useState<Draft | null>(null);
+  const [live, setLive] = useState<Draft | null>(null); // the form's latest content, kept here so the review step always shows it
   const reg = me.data?.registration;
   const s = settings.data;
 
   useEffect(() => { document.title = `Register — ${EVENT.name} ${EVENT.edition}`; }, []);
+  // Submitted (maybe on another device): a leftover copy of the form has no use here any more.
+  useEffect(() => { if (user && reg && reg.status !== 'draft') dropLocal(user.id); }, [user, reg]);
   useEffect(() => {
     // Anything past payment, or a team member's view, lives on the dashboard.
     if (me.data?.asMember || (reg && (['pending', 'under_review', 'approved', 'refunded'].includes(reg.payment_status) || reg.status === 'cancelled'))) nav('/hackathon/me', { replace: true });
@@ -640,8 +733,8 @@ export const Register: React.FC = () => {
   else if (!user) body = <SignIn devLogin={!!auth.data?.devLogin} error={params.get('auth_error')} />;
   else if (!reg || reg.status === 'draft') {
     if (!s.window.open && !reg) body = <div className={card}><h2 className="text-xl">{s.window.reason}</h2><p className="mt-2 text-sm text-[#bdb8e0]">Questions? {s.contactEmail}</p></div>;
-    else if (inReview && review) { step = 2; body = <Review d={review} s={s} onBack={() => nav(-1)} onSubmitted={() => { try { localStorage.removeItem(draftKey(user.id)); } catch { /* ignore */ } nav('/register', { replace: true }); me.reload(); }} />; }
-    else { step = 1; body = <DetailsForm s={s} user={user} initial={reg?.draft || null} onReview={(d) => { setReview(d); nav('/register?step=review'); window.scrollTo(0, 0); }} />; }
+    else if (inReview && live && !Object.keys(check(live, s)).length) { step = 2; body = <Review d={live} s={s} onBack={() => nav(-1)} onSubmitted={() => { dropLocal(user.id); nav('/register', { replace: true }); me.reload(); }} />; }
+    else { step = 1; body = <DetailsForm s={s} user={user} live={live} server={reg?.draft || null} onEdit={setLive} onReview={() => { nav('/register?step=review'); window.scrollTo(0, 0); }} />; }
   } else if (reg.status === 'waitlisted') {
     step = 3;
     body = <div className={card}><h2 className="text-xl">You're on the waiting list</h2><p className="mt-2 text-sm text-[#bdb8e0]">All {s.maxTeams} team slots are taken. Your registration <b className="font-mono text-white">{reg.ref}</b> is saved — please <b>don't pay yet</b>. We'll email you if a slot opens.</p><Link to="/hackathon/me" className={`${ghostBtn} mt-5`}>Open my dashboard</Link></div>;

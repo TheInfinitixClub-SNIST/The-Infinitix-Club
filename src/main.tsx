@@ -12,6 +12,7 @@ const Register = lazy(() => import('./pages/Register.tsx').then((m) => ({ defaul
 const HackDashboard = lazy(() => import('./pages/HackDashboard.tsx').then((m) => ({ default: m.HackDashboard })));
 const Accommodation = lazy(() => import('./pages/Accommodation.tsx').then((m) => ({ default: m.Accommodation })));
 const Privacy = lazy(() => import('./pages/Privacy.tsx').then((m) => ({ default: m.Privacy })));
+const Terms = lazy(() => import('./pages/Terms.tsx').then((m) => ({ default: m.Terms })));
 
 // Organiser console: its own chunk, so public visitors never download it.
 const ClaudeAdmin = lazy(() => import('./pages/claude/ClaudeAdmin.tsx').then((m) => ({ default: m.ClaudeAdmin })));
@@ -42,6 +43,7 @@ createRoot(document.getElementById('root')!).render(
       <Route path="/hackathon/accommodation" element={<Accommodation />} />
       <Route path="/register" element={<Register />} />
       <Route path="/privacy" element={<Privacy />} />
+      <Route path="/terms" element={<Terms />} />
       <Route path="/infinite"element={<AdminPortal />} />
       <Route path="/claude" element={<ClaudeAdmin />} />
       <Route path="/claude/scanner" element={<ClaudeScanner />} />

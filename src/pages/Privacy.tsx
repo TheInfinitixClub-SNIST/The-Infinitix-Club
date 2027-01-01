@@ -1,29 +1,40 @@
 // Privacy policy for HACK-INFI. Keep it true: when the server starts storing or sharing something new, change this page too.
 import React, { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Shell } from './Register.tsx';
 import { EVENT } from '../data/event.ts';
 
-const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <section>
+export const Section: React.FC<{ title: string; id?: string; children: React.ReactNode }> = ({ title, id, children }) => (
+  <section id={id}>
     <h2 className="mb-2 text-lg font-semibold text-white">{title}</h2>
     <div className="space-y-2">{children}</div>
   </section>
 );
-const List: React.FC<{ items: [string, string][] }> = ({ items }) => (
+/** The frame shared by the privacy and terms pages. Opened from a footer link, so it starts at the top (or at the linked section). */
+export const PolicyPage: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => {
+  const { hash, pathname } = useLocation();
+  useEffect(() => { document.title = `${title} — ${EVENT.name} ${EVENT.edition}`; }, [title]);
+  useEffect(() => {
+    const at = hash && document.getElementById(hash.slice(1));
+    if (at) at.scrollIntoView(); else window.scrollTo(0, 0);
+  }, [hash, pathname]);
+  return (
+    <Shell>
+      <h1 className="hk-px text-center text-2xl sm:text-3xl">{title}</h1>
+      <p className="mt-3 text-center text-sm text-[#bdb8e0]">{EVENT.name} {EVENT.edition}, run by The Infinitix Club, SNIST · From 1 January 2027</p>
+      <div className="px mt-8 space-y-7 p-5 text-[15px] leading-relaxed text-[#d6d1f5] sm:p-7">{children}</div>
+    </Shell>
+  );
+};
+export const List: React.FC<{ items: [string, string][] }> = ({ items }) => (
   <ul className="space-y-2">
     {items.map(([what, text]) => <li key={what}><b className="text-white">{what}:</b> {text}</li>)}
   </ul>
 );
-const mail = <a className="break-all text-[#5ff0e6] underline" href={`mailto:${EVENT.contactEmail}`}>{EVENT.contactEmail}</a>;
+export const mail = <a className="break-all text-[#5ff0e6] underline" href={`mailto:${EVENT.contactEmail}`}>{EVENT.contactEmail}</a>;
 
-export const Privacy: React.FC = () => {
-  useEffect(() => { document.title = `Privacy — ${EVENT.name} ${EVENT.edition}`; }, []);
-  return (
-    <Shell>
-      <h1 className="hk-px text-center text-2xl sm:text-3xl">Privacy policy</h1>
-      <p className="mt-3 text-center text-sm text-[#bdb8e0]">{EVENT.name} {EVENT.edition}, run by The Infinitix Club, SNIST · From 1 January 2027</p>
-
-      <div className="px mt-8 space-y-7 p-5 text-[15px] leading-relaxed text-[#d6d1f5] sm:p-7">
+export const Privacy: React.FC = () => (
+      <PolicyPage title="Privacy policy">
         <Section title="In short">
           <p>We collect only what we need to run the hackathon. We don't sell your details, show ads or use tracking tools. We delete everything by <b className="text-white">20 April 2027</b>, three months after the event.</p>
         </Section>
@@ -56,8 +67,15 @@ export const Privacy: React.FC = () => {
           <p>Please ask them first, and show them this page. Anyone under 18 should also ask a parent or guardian before registering.</p>
         </Section>
 
-        <Section title="Cookies">
-          <p>We use one cookie to keep you signed in for up to 7 days, and another for a few minutes while you sign in. Your browser also keeps a copy of your unfinished form until you submit it. None of these track you on other sites.</p>
+        <Section title="Cookies" id="cookies">
+          <p>We only use what the site needs to work. There are no advertising or tracking cookies, so there is no cookie pop-up to accept.</p>
+          <List items={[
+            ['Sign-in cookie (hk_sid)', 'keeps you signed in for up to 7 days. It is removed when you sign out.'],
+            ['Google sign-in check (hk_os)', 'protects you while you sign in with Google. It lasts 10 minutes at most.'],
+            ['Form copy on your device', 'if your registration form can\'t reach us, for example when your internet drops, your browser keeps what you typed and removes it once it is saved.'],
+            ['Payment and accommodation forms', 'what you type is kept in that browser tab until you send it, sign out or close the tab.'],
+          ]} />
+          <p>You can clear these in your browser settings. You will then need to sign in again, and anything not yet saved is lost.</p>
         </Section>
 
         <Section title="How we protect it">
@@ -75,7 +93,5 @@ export const Privacy: React.FC = () => {
         <Section title="Questions">
           <p>Write to {mail}. If we change this policy, we will update this page and the date at the top.</p>
         </Section>
-      </div>
-    </Shell>
-  );
-};
+      </PolicyPage>
+);
