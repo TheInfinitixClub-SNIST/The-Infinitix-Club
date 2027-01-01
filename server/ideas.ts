@@ -11,9 +11,8 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { q, q1, tx, audit, randomCode, getSettings, feeFor, ideaDeadlinePassed, HttpError, bad, env } from './core';
 import { requirePerm, rateLimit } from './auth';
 import { sendMail, templates } from './mail';
+import { fileUpload } from './uploads';
 
-const MAX_IDEA = 10 * 1024 * 1024;
-const rawUpload = express.raw({ type: () => true, limit: MAX_IDEA });
 
 const e = process.env;
 const BUCKET = e.IDEA_S3_BUCKET || 'ideas';
@@ -69,7 +68,7 @@ const text = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
 
 /** POST /student/idea (raw body) and GET /student/idea. Mounted inside the signed-in student router. */
 export function mountStudentIdeas(r: Router) {
-  r.post('/idea', rateLimit('idea', 20, 3600, (req) => req.user!.id), rawUpload, async (req: Request, res: Response) => {
+  r.post('/idea', fileUpload(rateLimit('idea', 20, 3600, (req) => req.user!.id)), async (req: Request, res: Response) => {
     const u = req.user!;
     const s = await getSettings();
     const buf = req.body as Buffer;

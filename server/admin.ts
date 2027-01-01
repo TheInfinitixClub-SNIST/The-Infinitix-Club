@@ -1,5 +1,5 @@
 // /claude admin API. Every route checks the caller's role on the server (requirePerm); the UI only hides buttons.
-import express, { Router } from 'express';
+import express, { Router, Request, Response } from 'express';
 import crypto from 'node:crypto';
 import { q, q1, tx, pool, audit, getSettings, DEFAULT_SETTINGS, kv, HttpError, bad, env, PAYMENT_STATUS_LABEL } from './core';
 import { requirePerm, can, permsOf, Role, rateLimit } from './auth';
@@ -8,7 +8,8 @@ import { passPdf } from './pdf';
 import { sendMail, templates, mailReady, TemplateName } from './mail';
 import { syncSheets, sheetsReady, serviceAccountEmail } from './sheets';
 import { buildReports, toCsv } from './reports';
-import { rawUpload, sniff, takenCount } from './student';
+import { sniff, takenCount } from './student';
+import { fileUpload } from './uploads';
 import { mountAdminIdeas } from './ideas';
 import { mountAdminStays } from './stays';
 import { mountAdminBuses } from './buses';
@@ -553,7 +554,7 @@ export function adminRoutes(): Router {
     await audit(req.user!.email, 'settings.update', null, { changed: Object.fromEntries(changed.map((k) => [k, { from: (cur as any)[k], to: next[k] }])) });
     res.json(next);
   });
-  r.post('/settings/qr', requirePerm('settings'), rawUpload, async (req, res) => {
+  r.post('/settings/qr', requirePerm('settings'), fileUpload(), async (req: Request, res: Response) => {
     const buf = req.body as Buffer;
     const mime = Buffer.isBuffer(buf) ? sniff(buf) : null;
     if (!mime || mime === 'application/pdf') throw bad('Upload the QR as PNG, JPG or WEBP.');

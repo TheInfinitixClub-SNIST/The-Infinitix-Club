@@ -21,8 +21,18 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   return json as T;
 }
 
-/** Raw-body upload with progress (fetch has no upload progress). */
-export function upload<T = any>(path: string, file: File | Blob, onProgress?: (pct: number) => void): Promise<T> {
+/** Raw-body upload with progress (fetch has no upload progress). Waits and tries again when the server is busy with other uploads (503)
+    or the connection drops. Sending a receipt twice is harmless: the server keeps one unused upload per person. */
+export async function upload<T = any>(path: string, file: File | Blob, onProgress?: (pct: number) => void): Promise<T> {
+  for (let tries = 1; ; tries++) {
+    try { return await uploadOnce<T>(path, file, onProgress); } catch (e: any) {
+      if (tries >= (e.status === 503 ? 6 : [0, 502, 504].includes(e.status) ? 3 : 1)) throw e;
+      onProgress?.(0);
+      await new Promise((r) => setTimeout(r, 2000 + Math.random() * 3000)); // not all at the same moment again
+    }
+  }
+}
+function uploadOnce<T>(path: string, file: File | Blob, onProgress?: (pct: number) => void): Promise<T> {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
     x.open('POST', `/api${path}`);

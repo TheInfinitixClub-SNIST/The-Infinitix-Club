@@ -3,6 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execSync } from 'node:child_process';
+import { gzipSync, deflateSync, brotliCompressSync } from 'node:zlib';
 
 const PORT = 8799;
 const BASE = `http://localhost:${PORT}`;
@@ -149,6 +150,48 @@ test('duplicates: team name and a member already on another team', async () => {
   assert.match(r3.body.error, /Phone \d{10} is already registered in team/);
   await B.put('/student/draft', { team_name: 'Null Pointers', members: [member(3, ''), member(4, 'member.b2@student.test')] });
   assert.equal((await B.post('/student/submit')).status, 200);
+});
+
+test('uploads: over 10 MB, zip bombs, picture bombs, floods and too many tries are refused, and the server stays up', async () => {
+  const MB = 1024 * 1024;
+  const Z = await login('attacker@student.test');
+  const send = (who, body, headers = {}) => who.post('/student/receipt', new Uint8Array(body), { 'content-type': 'image/png', ...headers });
+  // 20 MB, then one byte over the limit; exactly 10 MB is fine.
+  const big = await send(Z, Buffer.alloc(20 * MB, 1));
+  assert.equal(big.status, 413);
+  assert.match(big.body.error, /larger than 10 MB/);
+  assert.equal((await send(Z, Buffer.alloc(10 * MB + 1, 1))).status, 413);
+  assert.equal((await send(Z, Buffer.concat([PNG, Buffer.alloc(10 * MB - PNG.length)]))).status, 200);
+  // Zip bombs: 200 KB that would unpack to 200 MB, as an upload and as form data, in each format Node can unpack.
+  for (const [how, zip] of [['gzip', gzipSync], ['deflate', deflateSync], ['br', brotliCompressSync]]) {
+    const bomb = zip(Buffer.alloc((how === 'br' ? 20 : 200) * MB));
+    assert.ok(bomb.length < MB);
+    assert.equal((await send(Z, bomb, { 'content-encoding': how })).status, 415, how);
+    const form = await fetch(`${BASE}/api/student/payment`, { method: 'POST', headers: { cookie: Z.cookie, 'x-hk': '1', 'content-type': 'application/json', 'content-encoding': how }, body: bomb });
+    assert.equal(form.status, 415, how);
+  }
+  // Picture bombs: tiny files whose header says 30000 x 30000 (PNG) and 16000 x 16000 (WEBP).
+  const png = Buffer.from(PNG); png.writeUInt32BE(30000, 16); png.writeUInt32BE(30000, 20);
+  assert.match((await send(Z, png)).body.error, /far too large to open/);
+  const webp = Buffer.alloc(40); webp.write('RIFF'); webp.write('WEBPVP8X', 8); webp.writeUIntLE(15999, 24, 3); webp.writeUIntLE(15999, 27, 3);
+  assert.match((await send(Z, webp)).body.error, /far too large to open/);
+  webp.writeUIntLE(1079, 24, 3); webp.writeUIntLE(2399, 27, 3);
+  assert.equal((await send(Z, webp)).status, 200); // a normal WEBP screenshot
+  // That is 4 tries (files over 10 MB and zip bombs are turned away before they count); 15 in ten minutes are allowed.
+  const more = [];
+  for (let i = 0; i < 13; i++) more.push((await send(Z, pngVariant(90 + i))).status);
+  assert.deepEqual(more, [...Array(11).fill(200), 429, 429]);
+  const pays = [];
+  for (let i = 0; i < 17; i++) pays.push((await Z.post('/student/payment', { utr: 'x' })).status);
+  assert.deepEqual([pays[14], pays[15]], [400, 429]);
+
+  // A flood: 12 people each send four 10 MB files at once. Some are told to try again; nothing crashes, and it recovers.
+  const crowd = await Promise.all(Array.from({ length: 12 }, (_, i) => login(`flood${i}@student.test`)));
+  const full = Buffer.concat([PNG, Buffer.alloc(10 * MB - PNG.length)]);
+  const got = (await Promise.all(crowd.flatMap((who) => [1, 2, 3, 4].map(() => send(who, full).then((r) => r.status, () => 0)))));
+  assert.ok(got.includes(200) && got.some((s) => s === 503 || s === 429), String(got));
+  assert.ok(got.every((s) => [200, 429, 503].includes(s)), String(got));
+  assert.equal((await send(crowd[0], pngVariant(99))).status, 200);
 });
 
 test('receipt upload is validated on the server', async () => {

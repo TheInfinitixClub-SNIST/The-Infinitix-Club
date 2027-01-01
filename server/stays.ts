@@ -92,7 +92,7 @@ export function mountStudentStays(r: Router, myRegistration: MyReg) {
   });
 
   // The receipt itself is uploaded with POST /receipt, like the team fee. Never auto-approved.
-  r.post('/stay/payment', express.json(), async (req, res) => {
+  r.post('/stay/payment', rateLimit('stay-payment', 15, 600, (req) => req.user!.id), express.json(), async (req, res) => {
     const u = req.user!;
     const s = await getSettings();
     if (!s.paymentsOpen) throw new HttpError(409, 'Payments are closed right now.');

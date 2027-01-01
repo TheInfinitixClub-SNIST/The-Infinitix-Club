@@ -1,5 +1,5 @@
 // Student-facing API: draft → submit → pay → upload receipt → status, passes and PDF. Only ever the caller's own data.
-import express, { Router, Request } from 'express';
+import express, { Router, Request, Response } from 'express';
 import crypto from 'node:crypto';
 import { q, q1, tx, pool, audit, randomCode, getSettings, feeFor, bad, HttpError, Settings, env } from './core';
 import { mountStudentIdeas } from './ideas';
@@ -10,9 +10,9 @@ import { passPdf } from './pdf';
 import { passesFor } from './approve';
 import { sendMail, templates } from './mail';
 import { checkReceipt } from './receiptCheck';
+import { fileUpload, isPictureBomb } from './uploads';
 
 const ACTIVE = ['submitted', 'waitlisted', 'confirmed'];
-const MAX_FILE = 10 * 1024 * 1024;
 
 // Server-side file check by magic bytes — the browser's MIME type is not trusted.
 export function sniff(buf: Buffer): string | null {
@@ -23,7 +23,6 @@ export function sniff(buf: Buffer): string | null {
   if (buf.toString('latin1', 0, 5) === '%PDF-') return 'application/pdf';
   return null;
 }
-export const rawUpload = express.raw({ type: () => true, limit: MAX_FILE });
 
 export function registrationWindow(s: Settings, taken: number) {
   const now = Date.now();
@@ -235,13 +234,13 @@ export function studentRoutes(): Router {
   });
 
   // Step 1 of payment: upload the receipt bytes (raw body). Returns a file id used in step 2.
-  r.post('/receipt', rateLimit('receipt', 15, 600, (req) => req.user!.id), rawUpload, async (req, res) => {
+  r.post('/receipt', fileUpload(rateLimit('receipt', 15, 600, (req) => req.user!.id)), async (req: Request, res: Response) => {
     const u = req.user!;
     const buf = req.body as Buffer;
     if (!Buffer.isBuffer(buf) || !buf.length) throw bad('Choose a file to upload.');
-    if (buf.length > MAX_FILE) throw new HttpError(413, 'File is larger than 10 MB.');
     const mime = sniff(buf);
     if (!mime) throw bad('Only PNG, JPG, WEBP or PDF files are accepted.');
+    if (isPictureBomb(buf, mime)) throw bad('That picture is far too large to open. Please upload a normal phone screenshot.');
     const sha = crypto.createHash('sha256').update(buf).digest('hex');
     // Keep one unused upload per person: the free database holds 1 GB, and repeated uploads could fill it.
     await pool.query(`delete from hk_files f where f.owner_id = $1 and f.kind = 'receipt'
@@ -251,7 +250,7 @@ export function studentRoutes(): Router {
   });
 
   // Step 2: attach the transaction details. Never auto-approves — an admin checks it against the bank account.
-  r.post('/payment', express.json(), async (req, res) => {
+  r.post('/payment', rateLimit('payment', 15, 600, (req) => req.user!.id), express.json(), async (req, res) => {
     const u = req.user!;
     const s = await getSettings();
     if (!s.paymentsOpen) throw new HttpError(409, 'Payments are closed right now.');

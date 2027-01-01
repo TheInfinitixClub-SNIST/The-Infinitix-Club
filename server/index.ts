@@ -6,6 +6,7 @@ import { authRoutes, loadSession, csrf, rateLimit } from './auth';
 import { publicRoutes, dropPublicInfo, studentRoutes, fileRoutes } from './student';
 import { adminRoutes } from './admin';
 import { backfillReceiptChecks } from './receiptCheck';
+import { noCompressedBodies } from './uploads';
 
 const app = express();
 app.set('trust proxy', true); // Render → (Netlify →) client: use X-Forwarded-For for rate limits
@@ -22,6 +23,8 @@ app.use((req, res, next) => {
 // Must not query the database: Render and the self-ping call this non-stop, which kept Neon awake and used up its free
 // hours (400 a month). The server only starts listening after migrate() has reached the database.
 app.get('/api/health', (_req, res) => { res.json({ ok: true }); });
+
+app.use(noCompressedBodies);
 
 // Before loadSession, which reads the database: these pages are the same for everyone.
 app.use('/api/public', rateLimit('public', 3000, 60), publicRoutes());
