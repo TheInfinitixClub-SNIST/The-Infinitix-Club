@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Calendar,
   MapPin,
@@ -249,7 +249,7 @@ const RegisterButton: React.FC<{ ps?: string | null; children: React.ReactNode; 
 );
 
 /* ---------------------------------------------------------------------------
-   Problem statements — browse by track and SELECT one to register against.
+   Problem statements — six domain boxes; opening one shows its problems, and you SELECT one to register against.
    --------------------------------------------------------------------------- */
 const trackColor = (track: string) => TRACK_COLORS[Math.max(0, HACKATHON.tracks.findIndex((t) => t.title === track)) % TRACK_COLORS.length];
 
@@ -326,61 +326,85 @@ const ProblemBrief: React.FC<{ ps: Problem | null; selected: boolean; onClose: (
 
 const ProblemStatements: React.FC<{ selected: string | null; onSelect: (id: string | null) => void }> = ({ selected, onSelect }) => {
   const all = HACKATHON.problemStatements;
-  const trackNames = ['All', ...HACKATHON.tracks.map((t) => t.title)];
-  const [filter, setFilter] = useState('All');
+  const domains = HACKATHON.tracks.map((t, i) => {
+    const problems = all.filter((p) => p.track === t.title);
+    return { ...t, problems, color: TRACK_COLORS[i % TRACK_COLORS.length], code: problems[0]?.id.split('-')[0] };
+  });
+  // The open domain lives in the address (?domain=GAI), so the phone's back button returns to the six boxes and a domain can be shared.
+  const [params, setParams] = useSearchParams();
+  const domain = domains.find((d) => d.code === params.get('domain')) || null;
+  const openDomain = (code?: string) => setParams((prev) => { const n = new URLSearchParams(prev); if (code) n.set('domain', code); else n.delete('domain'); return n; }, { preventScrollReset: true });
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<Problem | null>(null);
-  const [limit, setLimit] = useState(6);
-  useEffect(() => setLimit(6), [filter, query]);
   const q = query.trim().toLowerCase();
-  const list = all.filter((p) => (filter === 'All' || p.track === filter) && (!q || `${p.id} ${p.title} ${p.core} ${p.problem || ''}`.toLowerCase().includes(q)));
+  const list = domain ? domain.problems : q ? all.filter((p) => `${p.id} ${p.title} ${p.core} ${p.problem || ''}`.toLowerCase().includes(q)) : [];
   const selectedPs = all.find((p) => p.id === selected) || null;
 
+  // Opening or closing a domain changes the section's height: bring its top back into view, and tell screen readers where they are.
+  const headRef = React.useRef<HTMLHeadingElement>(null);
+  const shown = React.useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (shown.current === domain?.code) return;
+    shown.current = domain?.code;
+    setOpen(null);
+    document.getElementById('problems')?.scrollIntoView();
+    headRef.current?.focus({ preventScroll: true });
+  }, [domain?.code]);
+
+  const allDomains = (
+    <button onClick={() => openDomain()} className="px-ghost inline-flex min-h-11 items-center gap-2 px-4 text-sm font-semibold">
+      <ArrowLeft className="w-4 h-4" /> All domains
+    </button>
+  );
+
   return (
-    <section id="problems" className="mt-24 sm:mt-28 scroll-mt-28">
+    <section id="problems" className="mt-24 sm:mt-28">
       <SectionHeading
         icon={ListChecks}
         lead="Problem"
         accent="Statements"
-        sub={`${all.length} official problems across ${HACKATHON.tracks.length} tracks. Open one for the full brief, pick it, and register against its ID.`}
+        sub={`${all.length} official problems across ${HACKATHON.tracks.length} domains. ${domain ? 'Open a problem for the full brief, or select it to register with it.' : 'Choose a domain to see its problems.'}`}
       />
 
-      <div className="flex gap-2.5 sm:gap-4 overflow-x-auto py-2 px-1 -mx-1 mb-4 snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {trackNames.map((name) => {
-          const count = name === 'All' ? all.length : all.filter((p) => p.track === name).length;
-          const active = filter === name;
-          return (
-            <button
-              key={name}
-              onClick={() => setFilter(name)}
-              aria-pressed={active}
-              className={`px snap-start shrink-0 min-h-11 px-3.5 text-sm whitespace-nowrap transition-colors ${active ? 'text-white' : `${C.muted} hover:text-white px-hover`}`}
-              style={active ? { ...pc('#b57bff'), backgroundColor: '#3a2477' } : undefined}
-            >
-              {name}
-              <span className="ml-1.5 opacity-90">{count}</span>
+      {domain ? (
+        <div className="mb-6 flex flex-col items-start gap-5">
+          {allDomains}
+          <h3 ref={headRef} tabIndex={-1} className="flex items-center gap-3 text-xl sm:text-2xl font-semibold leading-tight text-white outline-none">
+            <domain.icon className="w-7 h-7 shrink-0" style={{ color: domain.color }} />
+            <span>{domain.title} <span className={`whitespace-nowrap text-base font-normal ${C.muted}`}>{domain.problems.length} problems</span></span>
+          </h3>
+        </div>
+      ) : (
+        <label className="relative block mb-6">
+          <span className="sr-only">Search all problem statements</span>
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8f89bf]" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search all 60: UPI, flood…"
+            className="w-full bg-[#0c0a1f] border-2 border-[#3d2f85] pl-10 pr-3.5 py-3 text-base text-white placeholder:text-[#8f89bf] focus:outline-none focus:border-[#9b6cff]"
+          />
+        </label>
+      )}
+
+      {!domain && !q ? (
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+          {domains.map((d) => (
+            <button key={d.code} onClick={() => openDomain(d.code)} className="px px-hover flex min-h-44 sm:min-h-52 flex-col items-start p-4 sm:p-6 text-left">
+              <span className="flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center" style={{ color: d.color, backgroundColor: `${d.color}1a` }}>
+                <d.icon className="h-7 w-7 sm:h-8 sm:w-8" />
+              </span>
+              <span className="mt-4 text-base sm:text-2xl font-semibold leading-snug text-white">{d.title}</span>
+              <span className={`mt-auto flex w-full items-center justify-between gap-1 whitespace-nowrap pt-4 text-xs sm:text-sm ${C.muted}`}>{d.problems.length} problems <ChevronRight className="h-5 w-5 shrink-0" style={{ color: d.color }} /></span>
             </button>
-          );
-        })}
-      </div>
-
-      <label className="relative block mb-6">
-        <span className="sr-only">Search problem statements</span>
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8f89bf]" />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search ID or keyword — UPI, flood…"
-          className="w-full bg-[#0c0a1f] border-2 border-[#3d2f85] pl-10 pr-3.5 py-3 text-base text-white placeholder:text-[#6f69a0] focus:outline-none focus:border-[#9b6cff]"
-        />
-      </label>
-
-      {list.length === 0 ? (
+          ))}
+        </div>
+      ) : list.length === 0 ? (
         <p className={`px p-6 text-center text-sm ${C.muted}`}>No problem matches “{query}”. Try an ID like DAM-04 or a word like “hospital”.</p>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-          {list.slice(0, limit).map((ps) => {
+          {list.map((ps) => {
             const isSel = ps.id === selected;
             const color = trackColor(ps.track);
             return (
@@ -389,7 +413,7 @@ const ProblemStatements: React.FC<{ selected: string | null; onSelect: (id: stri
                   <span className="hk-title text-[11px]" style={{ color }}>{ps.id}</span>
                   {isSel && <span className="inline-flex items-center gap-1 text-xs text-[#5ff0e6]"><CheckCircle2 className="w-3.5 h-3.5" /> Selected</span>}
                 </div>
-                <span className={`text-xs mb-1 ${C.muted}`}>{ps.track}</span>
+                {!domain && <span className={`text-xs mb-1 ${C.muted}`}>{ps.track}</span>}
                 <h3 className="text-base sm:text-lg font-semibold text-white leading-snug mb-2">{ps.title}</h3>
                 <p className="text-xs text-[#a49fcf] mb-2">{ps.core}</p>
                 {ps.problem && <p className={`text-sm leading-relaxed line-clamp-3 ${C.muted}`}>{ps.problem}</p>}
@@ -411,16 +435,9 @@ const ProblemStatements: React.FC<{ selected: string | null; onSelect: (id: stri
         </div>
       )}
 
-      {list.length > 6 && (
-        <div className="mt-7 text-center">
-          <p className={`mb-3 text-sm ${C.muted}`} aria-live="polite">Showing {Math.min(limit, list.length)} of {list.length}</p>
-          {limit < list.length
-            ? <button onClick={() => setLimit(limit + 12)} className="px-btn inline-flex items-center gap-2 px-6 py-3 text-base font-semibold">See more problems</button>
-            : <button onClick={() => { setLimit(6); document.getElementById('problems')?.scrollIntoView(); }} className="px-ghost inline-flex items-center gap-2 px-6 py-3 text-base font-semibold">Show less</button>}
-        </div>
-      )}
+      {domain && <div className="mt-7">{allDomains}</div>}
 
-      {/* Selection bar: pinned to the bottom of the screen so it stays reachable while scrolling 60 cards. */}
+      {/* Selection bar: pinned to the bottom of the screen so it stays reachable while scrolling the cards. */}
       {selectedPs && !open && (
         <div className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 pointer-events-none">
           <div className="pointer-events-auto mx-auto max-w-3xl px flex items-center gap-3 px-3.5 py-2.5" style={{ ...pc('#2f9e98'), backgroundColor: '#0f2430' }}>
