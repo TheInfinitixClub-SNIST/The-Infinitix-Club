@@ -833,7 +833,7 @@ export const Hackathon: React.FC = () => {
             Back to The Infinitix Club
           </Link>
           <Link to="/privacy" className="inline-flex min-h-11 items-center px-3 text-sm text-[#a49fcf] underline hover:text-[#5ff0e6] transition-colors">Privacy policy</Link>
-          <p className="text-xs text-[#7d77a8]">&copy; The Infinitix Club - SNIST, All Rights Reserved</p>
+          <p className="text-xs text-[#a49fcf]">&copy; The Infinitix Club - SNIST, All Rights Reserved</p>
         </div>
       </footer>
     </main>

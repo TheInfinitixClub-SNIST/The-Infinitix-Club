@@ -1,7 +1,7 @@
 # Only our own code runs, nobody can put the site inside theirs, and only our scanner can ask for the camera.
 # A new outside service (another database, a map, a video) must be added here or browsers will block it.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https://sihuxkmkkwxvrizfbdnn.supabase.co wss://sihuxkmkkwxvrizfbdnn.supabase.co; frame-src 'self' blob:; object-src 'self' blob:; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https://sihuxkmkkwxvrizfbdnn.supabase.co wss://sihuxkmkkwxvrizfbdnn.supabase.co; frame-src 'self' blob:; object-src 'self' blob:; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
   X-Frame-Options: SAMEORIGIN
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin

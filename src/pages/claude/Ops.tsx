@@ -321,7 +321,7 @@ export const Settings: React.FC<{ onSaved: () => void }> = ({ onSaved }) => {
 const ROLE_INFO: Record<string, string> = {
   super: 'Everything, incl. settings, admins, integrations, audit log',
   payment: 'Registrations, receipts, approve/reject, resend emails',
-  coordinator: 'Teams, registrations, announcements, attendance, reports (no receipts)',
+  coordinator: 'Teams, registrations, announcements, attendance, accommodation, reports (no team fee receipts)',
   gate: 'QR scanner and check-in only',
 };
 export const Admins: React.FC<{ me: string }> = ({ me }) => {
@@ -335,7 +335,7 @@ export const Admins: React.FC<{ me: string }> = ({ me }) => {
           e.preventDefault();
           try { await api('/admin/admins', { method: 'POST', body: f }); toast(`${f.email} can now sign in as ${f.role}`); setF({ email: '', role: f.role }); d.reload(); } catch (err: any) { toast(err.message, 'err'); }
         }}>
-          <Field label="Their Google email" hint="They sign in at this page with that Google account. While the OAuth app is in Testing mode, also add them as a test user in Google Cloud."><input className={input} type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+          <Field label="Their Google email" hint="They sign in at this page with that Google account. No email is sent, so share this page's link with them. Adding the same email again changes the role."><input className={input} type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
           <Field label="Role"><select className={input} value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{Object.keys(ROLE_INFO).map((r) => <option key={r} value={r}>{r}</option>)}</select></Field>
           <p className="text-xs text-slate-500">{ROLE_INFO[f.role]}</p>
           <Btn variant="primary" disabled={!f.email}>Add / update</Btn>
