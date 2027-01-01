@@ -14,8 +14,17 @@ const one = <T extends string>(v: unknown, allowed: readonly T[], msg: string): 
 /** Nights on offer: before Day 1, between the two days, and after the last day (IST dates). */
 export const nightsOnOffer = (s: Settings) =>
   [-1, 0, 1].map((n) => new Date(Date.parse(s.startsAt) + 5.5 * 3600e3 + n * 86400e3).toISOString().slice(0, 10));
-const priceOf = (s: Settings, room: string) => (room === 'ac' ? s.stayAcPrice : s.stayNonAcPrice);
-const amountOf = (s: Settings, stay: { room: string; people: unknown[]; nights: string[] }) => priceOf(s, stay.room) * stay.people.length * stay.nights.length;
+const pricesOf = (s: Settings) => ({
+  acPrice: s.stayAcPrice, nonAcPrice: s.stayNonAcPrice,
+  girlsAcPrice: s.stayGirlsAcPrice || s.stayAcPrice, girlsNonAcPrice: s.stayGirlsNonAcPrice || s.stayNonAcPrice,
+});
+/** What the booking costs. 0 while the price for anyone in it isn't announced, so nobody pays for half a team. */
+const amountOf = (s: Settings, stay: { room: string; people: { gender: string }[] | null; nights: string[] }) => {
+  const p = pricesOf(s);
+  const [boys, girls] = stay.room === 'ac' ? [p.acPrice, p.girlsAcPrice] : [p.nonAcPrice, p.girlsNonAcPrice];
+  const each = (stay.people || []).map((x) => (x.gender === 'female' ? girls : boys));
+  return each.includes(0) ? 0 : each.reduce((a, b) => a + b, 0) * stay.nights.length;
+};
 
 /** Members staying, with names, in team order. `st` is the hk_stays alias. */
 const PEOPLE = `(select jsonb_agg(jsonb_build_object('id', m.id, 'name', m.name, 'phone', m.phone, 'gender', x->>'gender', 'food', x->>'food') order by m.position)
@@ -27,7 +36,7 @@ export function mountStudentStays(r: Router, myRegistration: MyReg) {
   r.get('/stay', async (req, res) => {
     const s = await getSettings();
     const { reg, asMember } = await myRegistration(req.user!);
-    const offer = { open: s.staysOpen, nights: nightsOnOffer(s), acPrice: s.stayAcPrice, nonAcPrice: s.stayNonAcPrice };
+    const offer = { open: s.staysOpen, nights: nightsOnOffer(s), ...pricesOf(s) };
     if (!reg || reg.status === 'draft') return res.json({ offer, registration: null, members: [], stay: null });
     const members = await q(`select id, name from hk_members where registration_id = $1 order by position`, [reg.id]);
     const st = await q1(`select st.*, ${PEOPLE} as people from hk_stays st where st.registration_id = $1`, [reg.id]);
@@ -134,7 +143,7 @@ export function mountAdminStays(r: Router, demoParam: (v: unknown) => Promise<bo
          from hk_stays st join hk_registrations r on r.id = st.registration_id join hk_members l on l.registration_id = r.id and l.position = 0
         where r.is_demo = $1 order by (st.pay_status = 'pending') desc, st.created_at limit 1000`, [await demoParam(req.query.demo)]);
     res.json({
-      nights: nightsOnOffer(s), acPrice: s.stayAcPrice, nonAcPrice: s.stayNonAcPrice, boys: s.stayBoys, girls: s.stayGirls,
+      nights: nightsOnOffer(s), ...pricesOf(s), boys: s.stayBoys, girls: s.stayGirls,
       rows: rows.map((x) => ({ ...x, people: x.people || [], due: ['pending', 'approved'].includes(x.pay_status) ? x.amount : amountOf(s, x) })),
     });
   });

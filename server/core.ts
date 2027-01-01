@@ -216,6 +216,8 @@ export const DEFAULT_SETTINGS = {
   staysOpen: true,         // accommodation bookings
   stayAcPrice: 0,          // per person per night; 0 = not announced, so students can book but not pay
   stayNonAcPrice: 0,
+  stayGirlsAcPrice: 0,     // the girls' hostel has its own prices; 0 = same as the two above
+  stayGirlsNonAcPrice: 0,
   stayBoys: '',            // hostel name, address, map link: emailed on the event day, never sent to the public site
   stayGirls: '',
   // Retained for older clients and existing entries only.

@@ -315,8 +315,12 @@ export const Settings: React.FC<{ onSaved: () => void }> = ({ onSaved }) => {
       <Card title="Accommodation">
         <div className="grid gap-4 md:grid-cols-3">
           {toggle('staysOpen', 'Bookings open', 'Close when the hostels are full.')}
-          {num('stayAcPrice', 'AC price (₹ per person, per night)', '0 = not announced: students can book but not pay')}
-          {num('stayNonAcPrice', 'Non-AC price (₹ per person, per night)', '0 = not announced')}
+        </div>
+        <div className="mt-4 grid gap-4 md:grid-cols-4">
+          {num('stayAcPrice', 'Boys: AC price', '₹ per person, per night. 0 = not announced: students can book but not pay')}
+          {num('stayNonAcPrice', 'Boys: non-AC price', '₹ per person, per night. 0 = not announced')}
+          {num('stayGirlsAcPrice', 'Girls: AC price', '₹ per person, per night. 0 = same as boys')}
+          {num('stayGirlsNonAcPrice', 'Girls: non-AC price', '₹ per person, per night. 0 = same as boys')}
         </div>
         <p className="mt-3 text-xs text-slate-500">Bookings, payments and hostel addresses are under Accommodation in the menu.</p>
       </Card>

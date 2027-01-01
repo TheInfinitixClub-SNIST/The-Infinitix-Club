@@ -585,7 +585,16 @@ test('accommodation: book, price, pay, verify, then the hostel email; locations 
   const pay = async (n, extra = {}) => G.post('/student/stay/payment', { fileId: await upload(n), utr: `6000000000${n}`, amount: 1200, paidOn: '2026-12-31', ...extra });
   assert.match((await pay(71)).body.error, /haven't been announced/);
   assert.equal((await boss.put('/admin/settings', { stayAcPrice: 500, stayNonAcPrice: 300 })).status, 200);
-  assert.equal((await G.get('/student/stay')).body.stay.amount, 1200); // 2 people x 2 nights x 300
+  const amount = async () => (await G.get('/student/stay')).body.stay.amount;
+  assert.equal(await amount(), 1200); // 2 people x 2 nights x 300; no girls' price = same as boys
+  await boss.put('/admin/settings', { stayGirlsNonAcPrice: 350, stayGirlsAcPrice: 900 });
+  assert.equal(await amount(), 1300); // (boy 300 + girl 350) x 2 nights
+  await G.post('/student/stay', { ...ask, room: 'ac' });
+  assert.equal(await amount(), 2800); // (500 + 900) x 2
+  await G.post('/student/stay', ask);
+  await boss.put('/admin/settings', { stayNonAcPrice: 0 });
+  assert.equal(await amount(), 0); // the boy's price is missing, so nobody pays yet
+  await boss.put('/admin/settings', { stayNonAcPrice: 300, stayGirlsNonAcPrice: 0, stayGirlsAcPrice: 0 });
   assert.equal((await pay(72, { utr: '412345678901', amount: 1000 })).status, 200); // a team-fee UTR reused, wrong amount
 
   const id = (await boss.get('/admin/stays')).body.rows.find((x) => x.team_name === 'Night Owls').registration_id;

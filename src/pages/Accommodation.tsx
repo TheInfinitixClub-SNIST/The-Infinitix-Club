@@ -11,7 +11,7 @@ const muted = 'text-[#bdb8e0]';
 const FACTS = [
   { icon: MapPin, title: 'Who can stay', text: 'Students travelling 30 km or more to reach SNIST.' },
   { icon: Users, title: 'Separate hostels', text: 'Boys and girls stay in different hostels, even if they are in the same team.' },
-  { icon: BedDouble, title: 'Separate from your team fee', text: 'The stay has its own price, per person and per night. AC and non-AC rooms cost different amounts. You see the total before you pay.' },
+  { icon: BedDouble, title: 'Separate from your team fee', text: 'The stay has its own price, per person and per night. It depends on the room (AC or non-AC) and the hostel (boys or girls). You see the total before you pay.' },
   { icon: UtensilsCrossed, title: 'Food', text: 'Dinner and breakfast are included. Tell us if you eat veg or non-veg.' },
   { icon: MailCheck, title: 'Hostel details', text: 'Your hostel and its location are shared on the day of the event, by email to the team leader and on this page. Check your Spam folder too.' },
   { icon: Bus, title: 'Using the college bus too?', text: 'Choose your bus stops on your dashboard, for the days you travel from home. A hostel booking does not include a bus.' },
@@ -48,8 +48,13 @@ const BookingForm: React.FC<{ data: any; onSaved: () => void; onCancel?: () => v
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const staying = Object.keys(people).length;
-  const price = room === 'ac' ? offer.acPrice : room === 'non_ac' ? offer.nonAcPrice : 0;
-  const roomText = (label: string, p: number) => <>{label}{p > 0 && <span className="block text-xs font-normal text-[#bdb8e0]">{inr(p)} per person, per night</span>}</>;
+  // The boys' and girls' hostels can have different prices. Same sum as amountOf() on the server, which decides.
+  const rates: Record<string, number[]> = { ac: [offer.acPrice, offer.girlsAcPrice ?? offer.acPrice], non_ac: [offer.nonAcPrice, offer.girlsNonAcPrice ?? offer.nonAcPrice] };
+  const [boys, girls] = rates[room] || [0, 0];
+  const each = Object.values(people).map((p) => (p.gender === 'female' ? girls : boys));
+  const priced = boys > 0 && !each.includes(0);
+  const unsure = boys !== girls && Object.values(people).some((p) => !p.gender);
+  const roomText = (label: string, [b, g]: number[]) => <>{label}{b > 0 && <span className="block text-xs font-normal text-[#bdb8e0]">{b === g ? inr(b) : <><span className="block">Boys {inr(b)}</span><span className="block">Girls {inr(g)}</span></>} per person, per night</span>}</>;
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,7 +101,7 @@ const BookingForm: React.FC<{ data: any; onSaved: () => void; onCancel?: () => v
 
       <section>
         <h3 className="mb-3 font-semibold">2. Room type</h3>
-        <Choice name="room" legend="Room type" hideLegend options={{ ac: roomText('AC', offer.acPrice), non_ac: roomText('Non-AC', offer.nonAcPrice) }} value={room} onChange={setRoom} />
+        <Choice name="room" legend="Room type" hideLegend options={{ ac: roomText('AC', rates.ac), non_ac: roomText('Non-AC', rates.non_ac) }} value={room} onChange={setRoom} />
       </section>
 
       <section>
@@ -119,11 +124,12 @@ const BookingForm: React.FC<{ data: any; onSaved: () => void; onCancel?: () => v
 
       <div className="flex items-center justify-between gap-4 border-2 border-[#2b2160] px-4 py-3" aria-live="polite">
         <span className={`text-sm ${muted}`}>{staying && nights.length ? `${staying} ${staying === 1 ? 'person' : 'people'} × ${plural(nights.length, 'night')}` : 'Total'}</span>
-        <span className="text-right font-extrabold">{price > 0 ? <span className="text-xl tabular-nums">{inr(price * staying * nights.length)}</span> : <span className="text-sm font-semibold text-amber-200">Charges will be announced soon</span>}</span>
+        <span className="text-right font-extrabold">{room && priced && !unsure ? <span className="text-xl tabular-nums">{inr(each.reduce((a, b) => a + b, 0) * nights.length)}</span>
+          : <span className="text-sm font-semibold text-amber-200">{!room ? 'Choose a room type' : priced ? 'Choose male or female for everyone' : 'Charges will be announced soon'}</span>}</span>
       </div>
       {err && <ErrorBox>{err}</ErrorBox>}
       <div className="flex flex-col gap-3 sm:flex-row-reverse">
-        <button disabled={busy} className="px-btn inline-flex flex-1 items-center justify-center gap-2 px-6 py-3 font-semibold disabled:opacity-50">{busy && <Loader2 className="h-4 w-4 animate-spin" />} {price > 0 ? 'Save and continue to payment' : 'Save my booking'}</button>
+        <button disabled={busy} className="px-btn inline-flex flex-1 items-center justify-center gap-2 px-6 py-3 font-semibold disabled:opacity-50">{busy && <Loader2 className="h-4 w-4 animate-spin" />} {priced ? 'Save and continue to payment' : 'Save my booking'}</button>
         {onCancel && <button type="button" onClick={() => { clearTabState(kept); onCancel(); }} className="px-ghost px-6 py-3 font-semibold">Back</button>}
       </div>
     </form>
