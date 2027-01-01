@@ -48,6 +48,13 @@ services:
         sync: false
       - key: SMTP_APP_PASSWORD
         sync: false
+      # Backups, phone alerts and delivery reports. Each works once it is filled in; see docs/RECOVERY.md.
+      - key: BACKUP_DATABASE_URL
+        sync: false
+      - key: ALERT_WEBHOOK_URL
+        sync: false
+      - key: BREVO_WEBHOOK_SECRET
+        sync: false
       # Google Sheets copy is optional: add GOOGLE_SHEET_ID and GOOGLE_SERVICE_ACCOUNT_CREDENTIALS in the dashboard to use it.
 
   - type: keyvalue

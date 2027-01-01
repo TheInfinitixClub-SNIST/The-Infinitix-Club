@@ -254,11 +254,12 @@ test('approval is one click, idempotent under simultaneous clicks', async () => 
   assert.equal(passes.length, 2);
   for (const p of passes) assert.match(p.code, /^[A-HJ-NP-Z2-9]{8}$/);
   assert.notEqual(passes[0].code, passes[1].code);
+  await new Promise((r) => setTimeout(r, 800)); // the queue sends it in the background
   const detail = await boss.get(`/admin/registrations/${regA.id}`);
-  assert.equal(detail.body.emails.filter((e) => e.template === 'payment_approved').length, 1);
+  assert.deepEqual(detail.body.emails.filter((e) => e.template === 'payment_approved').map((e) => e.status), ['mock']);
   // A mock email was never delivered, so retry tries again (a really-sent one, status ok, is skipped unless forced).
   assert.equal((await boss.post(`/admin/registrations/${regA.id}/retry`, { job: 'email' })).body.status, 'mock');
-  execSync(`psql -q -d ${DB} -c "update hk_jobs set status = 'ok' where kind = 'approval_email'"`);
+  execSync(`psql -q -d ${DB} -c "update hk_email_log set status = 'sent' where template = 'payment_approved'"`);
   assert.equal((await boss.post(`/admin/registrations/${regA.id}/retry`, { job: 'email' })).body.status, 'skipped');
   assert.equal((await boss.post(`/admin/registrations/${regA.id}/retry`, { job: 'email', force: true })).body.status, 'mock');
 });
@@ -502,6 +503,7 @@ test('visitors do not wake the database: public settings come from memory, and a
   const F = await login('fresh.count@student.test');
   await F.put('/student/draft', { team_name: 'Counted', members: [0, 1, 2].map((i) => member(0, `count${i}@student.test`, { phone: `810000000${i}` })) });
   assert.equal((await F.post('/student/submit')).status, 200);
+  await new Promise((r) => setTimeout(r, 3200)); // other people's pages may be up to 3 seconds behind
   assert.equal((await pub()).taken, now.taken + 1);
 });
 
@@ -627,7 +629,8 @@ test('emails go to team leaders only: no member copies, no receipt-received or w
   assert.equal((await boss.put('/admin/settings', { maxTeams: 1 })).status, 200); // full: the next team waits
   const W = await login('waiting.lead@student.test');
   await W.put('/student/draft', { team_name: 'Waiters', members: [0, 1, 2].map((i) => member(0, `wait${i}@student.test`, { phone: `830000000${i}` })) });
-  assert.equal((await W.post('/student/submit')).body.status, 'waitlisted');
+  assert.match((await W.post('/student/submit')).body.error, /still join the waiting list/); // asked first, never put on it by surprise
+  assert.equal((await W.post('/student/submit?waitlist=1')).body.status, 'waitlisted');
   await new Promise((r) => setTimeout(r, 300));
   const one = (sql) => execSync(`psql -d ${DB} -tAc "${sql}"`).toString().trim();
   assert.equal(one(`select count(*) from hk_email_log e where not exists (select 1 from hk_members m where m.registration_id = e.registration_id and m.position = 0 and m.email = e.to_email)`), '0');
@@ -635,10 +638,11 @@ test('emails go to team leaders only: no member copies, no receipt-received or w
   assert.equal(one(`select count(*) from hk_email_log where template = 'payment_submitted' or to_email = 'waiting.lead@student.test'`), '0');
   // Coming off the waiting list is the one time they do get an email: the page told them to wait for it before paying.
   const w = (await W.get('/student/me')).body.registration;
+  assert.match((await boss.post(`/admin/registrations/${w.id}/action`, { action: 'promote' })).body.error, /places are taken/); // never above the limit
+  assert.equal((await boss.put('/admin/settings', { maxTeams: 150 })).status, 200);
   assert.equal((await boss.post(`/admin/registrations/${w.id}/action`, { action: 'promote' })).status, 200);
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(one(`select count(*) from hk_email_log where template = 'waitlist_promoted' and to_email = 'waiting.lead@student.test'`), '1');
-  assert.equal((await boss.put('/admin/settings', { maxTeams: 150 })).status, 200);
 });
 
 test('two teams submitting the same person at the same moment: only one gets in', async () => {

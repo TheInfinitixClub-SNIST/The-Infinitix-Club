@@ -106,6 +106,7 @@ export function mountStudentStays(r: Router, myRegistration: MyReg) {
     await tx(async (c) => {
       const { reg, stay } = await locked(c, u.id);
       if (!stay) throw bad('Save your booking first.');
+      if (stay.utr?.toUpperCase() === utr && ['pending', 'approved'].includes(stay.pay_status)) return; // the same payment sent again after a lost reply
       if (!['not_paid', 'rejected'].includes(stay.pay_status)) throw new HttpError(409, 'Your accommodation payment is already submitted.');
       const due = amountOf(s, stay);
       if (!due) throw new HttpError(409, "Accommodation charges haven't been announced yet, so please don't pay now.");

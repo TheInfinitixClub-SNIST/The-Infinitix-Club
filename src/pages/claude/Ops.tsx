@@ -22,7 +22,7 @@ export const Attendance: React.FC<{ demo: string; perms: string[] }> = ({ demo, 
         <Card><div className="text-xs text-slate-400">Turnout</div><div className="text-3xl font-semibold text-cyan-300">{pct}%</div><div className="mt-2 h-1.5 rounded bg-white/5"><div className="h-1.5 rounded bg-cyan-400" style={{ width: `${pct}%` }} /></div></Card>
       </div>
       <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
-        <Card title={<span className="flex gap-3">{(['out', 'in'] as const).map((t) => <button key={t} onClick={() => setTab(t)} className={tab === t ? 'text-white' : 'text-slate-500'}>{t === 'out' ? 'Not arrived' : 'Checked in'}</button>)}</span>}
+        <Card title={<span className="flex gap-3">{(['out', 'in'] as const).map((t) => <button key={t} onClick={() => setTab(t)} aria-pressed={tab === t} className={cx('max-sm:min-h-11', tab === t ? 'text-white underline underline-offset-4' : 'text-slate-400')}>{t === 'out' ? 'Not arrived' : 'Checked in'}</button>)}</span>}
           action={<Btn size="sm" onClick={() => downloadUrl(`/api/admin/export/Attendance?demo=${demo === '1' ? '1' : '0'}`)}><Download className="h-3.5 w-3.5" /> CSV</Btn>}>
           {people.length === 0 ? <Empty title={tab === 'out' ? 'Everyone is in 🎉' : 'Nobody checked in yet'} /> : (
             <ul className="max-h-[60vh] divide-y divide-white/[0.06] overflow-y-auto text-sm">
@@ -52,11 +52,26 @@ export const Attendance: React.FC<{ demo: string; perms: string[] }> = ({ demo, 
 };
 
 /* ---------------- Email ---------------- */
-const TEMPLATES = ['registration_received', 'payment_approved', 'payment_rejected', 'payment_resubmit', 'stay_allotted', 'custom'];
+const TEMPLATES = ['registration_received', 'payment_approved', 'payment_rejected', 'payment_resubmit', 'waitlist_promoted', 'reservation_expired', 'stay_allotted', 'bus_details', 'custom'];
 export const Emails: React.FC = () => {
+  const toast = useToast();
   const [status, setStatus] = useState('');
-  const d = useApi(`/admin/emails?status=${status}`, []);
+  const [q, setQ] = useState('');
+  const [deb, setDeb] = useState('');
+  useEffect(() => { const t = setTimeout(() => setDeb(q), 300); return () => clearTimeout(t); }, [q]);
+  const d = useApi(`/admin/emails?status=${status}&q=${encodeURIComponent(deb)}`, []);
+  useEffect(() => { const t = setInterval(() => { if (!document.hidden) d.reload(); }, 15_000); return () => clearInterval(t); }, [d.reload]);
   const [preview, setPreview] = useState<string | null>(null);
+  const [busy, setBusy] = useState<number | 'all' | null>(null);
+  const resend = async (e: any) => {
+    if (['sent', 'delivered'].includes(e.status) && !window.confirm(`This email was already sent to ${e.to_email}. Send another copy?`)) return;
+    setBusy(e.id);
+    try {
+      const out = await api(`/admin/emails/${e.id}/resend`, { method: 'POST', body: {} });
+      toast(out.status === 'sent' ? 'Sent' : out.error || (out.status === 'mock' ? 'Email is not set up, so it was not sent' : 'In the queue. It goes out automatically.'), out.status === 'sent' ? 'ok' : out.status === 'failed' ? 'err' : 'info');
+      d.reload();
+    } catch (x: any) { toast(x.message, 'err'); } finally { setBusy(null); }
+  };
   return (
     <div className="space-y-5">
       {d.data && !d.data.ready && (
@@ -68,15 +83,27 @@ export const Emails: React.FC = () => {
       <Card title="Templates" action={<span className="text-xs text-slate-500">Preview with sample data</span>}>
         <div className="flex flex-wrap gap-2">{TEMPLATES.map((t) => <Btn key={t} size="sm" onClick={() => setPreview(t)}>{t.replace(/_/g, ' ')}</Btn>)}</div>
       </Card>
-      <Card title="Delivery log" action={
-        <select className={cx(input, 'w-auto py-1')} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter">
-          <option value="">All</option><option value="sent">Sent</option><option value="mock">Mock</option><option value="failed">Failed</option>
-        </select>}>
+      {d.data && (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-white/[0.08] bg-[#11142a] px-4 py-3 text-sm text-slate-300">
+          <span><b className="text-white">{d.data.sentToday}</b>{d.data.dailyLimit ? ` of ${d.data.dailyLimit}` : ''} sent in 24 hours</span>
+          <span><b className={d.data.waiting ? 'text-amber-200' : 'text-white'}>{d.data.waiting}</b> waiting</span>
+          <span><b className={d.data.failed ? 'text-rose-300' : 'text-white'}>{d.data.failed}</b> failed</span>
+          {d.data.failed > 0 && <Btn size="sm" busy={busy === 'all'} onClick={async () => { setBusy('all'); try { const r = await api('/admin/emails/retry-failed', { method: 'POST', body: {} }); toast(`${r.queued} emails are back in the queue`); d.reload(); } catch (x: any) { toast(x.message, 'err'); } finally { setBusy(null); } }}>Send all failed again</Btn>}
+          <span className="text-xs text-slate-500">Waiting emails go out by themselves, also after a restart.</span>
+        </div>
+      )}
+      <Card title="Emails" action={
+        <div className="flex flex-1 flex-wrap justify-end gap-2">
+          <input className={cx(input, 'max-w-60 py-1')} placeholder="Email, subject or ID" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search emails" />
+          <select className={cx(input, '!w-auto py-1')} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter">
+            <option value="">All</option><option value="waiting">Waiting</option><option value="sent">Sent</option><option value="delivered">Delivered</option><option value="failed">Failed</option><option value="mock">Mock</option>
+          </select>
+        </div>}>
         <ErrorLine error={d.error} retry={d.reload} />
         {d.loading && !d.data ? <Skeleton /> : !d.data?.log.length ? <Empty title="No emails yet" /> : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="text-left text-xs text-slate-500"><tr><th className="py-1.5 pr-3 font-medium">Status</th><th className="pr-3 font-medium">Subject</th><th className="pr-3 font-medium">To</th><th className="pr-3 font-medium">Reg</th><th className="pr-3 font-medium">When</th><th className="font-medium">By</th></tr></thead>
+              <thead className="text-left text-xs text-slate-500"><tr><th className="py-1.5 pr-3 font-medium">Status</th><th className="pr-3 font-medium">Subject</th><th className="pr-3 font-medium">To</th><th className="pr-3 font-medium">Reg</th><th className="pr-3 font-medium">When</th><th className="pr-3 font-medium">By</th><th /></tr></thead>
               <tbody className="divide-y divide-white/[0.06]">
                 {d.data.log.map((e: any) => (
                   <tr key={e.id}>
@@ -84,8 +111,9 @@ export const Emails: React.FC = () => {
                     <td className="pr-3"><a href={`/api/admin/emails/${e.id}/html`} target="_blank" rel="noreferrer" className="text-slate-100 hover:underline">{e.subject}</a>{e.error && <div className="text-xs text-rose-300">{e.error}</div>}</td>
                     <td className="pr-3 text-xs text-slate-400">{e.to_email}</td>
                     <td className="pr-3 font-mono text-xs text-slate-400">{e.ref || '—'}</td>
-                    <td className="pr-3 text-xs text-slate-400">{when(e.created_at)}</td>
-                    <td className="text-xs text-slate-500">{e.sent_by}</td>
+                    <td className="whitespace-nowrap pr-3 text-xs text-slate-400">{when(e.sent_at || e.created_at)}{e.status === 'pending' && e.attempts > 0 && <div className="text-amber-200">try {e.attempts + 1} at {when(e.next_attempt_at)}</div>}</td>
+                    <td className="pr-3 text-xs text-slate-500">{e.sent_by}</td>
+                    <td className="py-1 text-right"><Btn size="sm" busy={busy === e.id} disabled={e.status === 'processing'} onClick={() => resend(e)}>{['failed', 'pending'].includes(e.status) ? 'Send now' : 'Send again'}</Btn></td>
                   </tr>
                 ))}
               </tbody>
@@ -230,6 +258,8 @@ export const Settings: React.FC<{ onSaved: () => void }> = ({ onSaved }) => {
   );
   const save = async () => {
     if (d.data.demoMode && !f.demoMode && !window.confirm('Switch OFF demo mode? From now on new registrations are REAL. Demo data stays separate and can be purged.')) return;
+    if (f.maintenance && !d.data.maintenance && !window.confirm('Switch on maintenance? Students can\'t register, edit or pay until you empty the message again.')) return;
+    if (Number(f.payHours) > 0 && !Number(d.data.payHours) && !window.confirm(`From now on, teams that register have ${f.payHours} hours to pay, or they lose their place. Teams already registered are not affected. Continue?`)) return;
     setBusy(true);
     try {
       const { rulesText, criteriaText, ...rest } = f;
@@ -264,6 +294,20 @@ export const Settings: React.FC<{ onSaved: () => void }> = ({ onSaved }) => {
         <div className="grid gap-4 md:grid-cols-4">
           <Field label="Registration type"><select className={input} value={f.teamMode} onChange={(e) => set('teamMode', e.target.value)}><option value="team">Team-based</option><option value="individual">Individual</option></select></Field>
           {num('teamMin', 'Min team size')}{num('teamMax', 'Max team size')}{num('maxTeams', 'Max teams', '0 = unlimited. Extra teams go to the waiting list.')}
+          {num('limitedSpots', 'Show "Only … places left" from', 'Shown on the website when this many places or fewer are left')}
+        </div>
+      </Card>
+      <Card title="Unpaid places & waiting list">
+        <div className="grid gap-4 md:grid-cols-3">
+          {num('payHours', 'Hours to pay', '0 = no deadline. After this, an unpaid team loses its place and is told by email. Only for teams that register after you set it. Teams with an uploaded payment are never removed.')}
+          {num('claimHours', 'Hours to pay after the waiting list', '0 = no deadline. Counts from the email that says a place has opened.')}
+          {toggle('autoPromote', 'Fill free places automatically', 'The next waiting team gets a free place and an email by itself. Off: you choose under Teams.')}
+        </div>
+      </Card>
+      <Card title="Help for students">
+        <div className="grid gap-4 md:grid-cols-3">
+          {text('contactPhone', 'Phone number for calls', 'Public, shown on the registration pages. Empty = not shown.')}{text('supportWhatsapp', 'WhatsApp number', 'Public. Opens a chat with their registration ID filled in. Empty = not shown.')}{text('contactEmail', 'Contact email')}
+          <Field label="Maintenance message" className="md:col-span-3" hint="While there is text here, students can read everything and open their passes, but can't register, edit or pay. Empty = normal."><input className={input} value={f.maintenance ?? ''} maxLength={300} onChange={(e) => set('maintenance', e.target.value)} placeholder="We are fixing something. Registration is back at 6 PM." /></Field>
         </div>
       </Card>
       <Card title="Accommodation">
@@ -280,7 +324,6 @@ export const Settings: React.FC<{ onSaved: () => void }> = ({ onSaved }) => {
           <Field label="Fee is"><select className={input} value={f.feeMode} onChange={(e) => set('feeMode', e.target.value)}><option value="per_member">Per member</option><option value="per_team">Per team</option></select></Field>
           {text('upiId', 'UPI ID', 'Enables the exact-amount QR')}{text('upiName', 'Receiver name')}
           {text('upiAccountName', 'Bank account holder name', 'As payers see it on their receipt. Used only by the automatic screenshot check; not shown publicly.')}
-          {text('contactEmail', 'Contact email')}{text('contactPhone', 'Contact phone')}
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-4 rounded-lg border border-white/10 p-3">
           {f.qrFileId ? <img src={`/api/files/${f.qrFileId}`} alt="Current payment QR" className="h-28 w-28 rounded bg-white object-contain p-1" /> : <div className="flex h-28 w-28 items-center justify-center rounded bg-white/5 text-xs text-slate-500">No QR</div>}

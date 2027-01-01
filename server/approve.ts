@@ -3,10 +3,11 @@
 import pg from 'pg';
 import { tx, q, q1, pool, audit, randomCode, randomToken, getSettings, HttpError } from './core';
 import { passPdf, qrPng, passQrData, PassInfo } from './pdf';
-import { sendMail, templates } from './mail';
+import { queueMail, sendMail, templates } from './mail';
+import { onBuild, onMailResult, resendMail, wake, mailReady } from './outbox';
 import { syncSheets } from './sheets';
 
-export interface Step { step: string; status: 'ok' | 'skipped' | 'mock' | 'failed'; detail?: string }
+export interface Step { step: string; status: 'ok' | 'skipped' | 'mock' | 'failed' | 'queued'; detail?: string }
 
 /** Creates a pass for every member that lacks one. Codes/tokens are CSPRNG; uniqueness is enforced by the DB. */
 async function ensurePasses(c: pg.PoolClient, registrationId: string) {
@@ -48,38 +49,50 @@ async function setJob(registrationId: string, kind: string, status: string, erro
   );
 }
 
-/** Sends the approval email with QR images inline and the PDF attached. Skips if already sent unless `force`. */
-export async function sendApprovalEmail(registrationId: string, by: string, force = false): Promise<Step> {
-  const job = await q1(`select status from hk_jobs where registration_id = $1 and kind = 'approval_email'`, [registrationId]);
-  if (job?.status === 'ok' && !force) return { step: 'Confirmation email', status: 'skipped', detail: 'Already sent earlier' };
+/** The approval email, put together when it is sent: QR images inline and the PDF attached. Null if the team has no approved payment any more. */
+onBuild('approval', async (registrationId) => {
   const r = await q1(
     `select r.ref, r.team_name, l.name, l.email, p.verified_amount
        from hk_registrations r join hk_members l on l.registration_id = r.id and l.position = 0
        join hk_payments p on p.registration_id = r.id and p.status = 'approved' where r.id = $1`,
     [registrationId],
   );
-  if (!r) return { step: 'Confirmation email', status: 'failed', detail: 'No approved payment' };
-  const s = await getSettings();
   const passes = (await passesFor(registrationId)).filter((x) => x.status === 'active');
+  if (!r || !passes.length) return null;
+  const s = await getSettings();
   const cids = passes.map((x, i) => ({ name: x.name, code: x.code, cid: `pass${i}@infinitix` }));
   const attachments = [
     ...(await Promise.all(passes.map(async (x, i) => ({ filename: `qr-${i + 1}.png`, content: await qrPng(passQrData(x.token), 300), cid: cids[i].cid, contentType: 'image/png' })))),
     { filename: `${r.ref}-entry-pass.pdf`, content: await passPdf(passes, s), contentType: 'application/pdf' },
   ];
-  const out = await sendMail({
-    to: r.email,
-    mail: templates.payment_approved(s, { name: r.name, ref: r.ref, team: r.team_name, amount: r.verified_amount, passes: cids }),
-    template: 'payment_approved',
-    registrationId,
-    by,
-    attachments,
-  });
-  const status = out.status === 'sent' ? 'ok' : out.status;
-  await setJob(registrationId, 'approval_email', status, out.error);
+  return { mail: templates.payment_approved(s, { name: r.name, ref: r.ref, team: r.team_name, amount: r.verified_amount, passes: cids }), attachments };
+});
+/** Keeps the participant's "email" badge in step with the queue. */
+onMailResult(async (row, status, error) => {
+  if (row.template !== 'payment_approved' || !row.registration_id) return;
+  await setJob(row.registration_id, 'approval_email', status === 'sent' ? 'ok' : status === 'queued' ? 'pending' : status, error);
+});
+
+const SUBJECT = 'Payment Confirmed – Your Hackathon Entry Pass';
+const queueApproval = (c: pg.PoolClient | pg.Pool, reg: { id: string; email: string }, by: string, key?: string) =>
+  queueMail({ to: reg.email, template: 'payment_approved', subject: SUBJECT, build: 'approval', registrationId: reg.id, by, priority: 1, key }, c);
+
+/** "Retry" and "Send again" on the participant's page. */
+export async function sendApprovalEmail(registrationId: string, by: string, force = false): Promise<Step> {
+  const step = 'Confirmation email';
+  const last = await q1(`select id, status from hk_email_log where registration_id = $1 and template = 'payment_approved' order by id desc limit 1`, [registrationId]);
+  if (['sent', 'delivered'].includes(last?.status) && !force) return { step, status: 'skipped', detail: 'Already sent earlier' };
+  let id: number | null = last ? Number(last.id) : null;
+  if (!id) {
+    const l = await q1(`select email from hk_members where registration_id = $1 and position = 0`, [registrationId]);
+    id = await queueApproval(pool, { id: registrationId, email: l.email }, by);
+  }
+  const out = await resendMail(id!, by);
   return {
-    step: 'Confirmation email',
-    status: status as Step['status'],
-    detail: out.status === 'sent' ? `Accepted by Gmail for ${r.email}` : out.status === 'mock' ? 'SMTP not configured: email rendered and logged, NOT sent' : out.error,
+    step,
+    status: out.status === 'sent' ? 'ok' : out.status === 'queued' ? 'queued' : out.status,
+    detail: out.status === 'sent' ? 'Sent to the team leader' : out.status === 'mock' ? 'SMTP not configured: email rendered and logged, NOT sent'
+      : out.status === 'queued' ? `Waiting to be sent; it is retried automatically${out.error ? ` (${out.error})` : ''}` : out.error,
   };
 }
 
@@ -106,6 +119,11 @@ export async function approvePayment(paymentId: string, by: string, verifiedAmou
     if (!['pending', 'under_review', 'rejected', 'resubmit'].includes(pay.status)) throw new HttpError(409, `This submission is ${pay.status} and can't be approved.`);
     if (!['submitted', 'confirmed'].includes(reg.status)) throw new HttpError(409, `Registration is ${reg.status}; it can't be confirmed.`);
     if (!Number.isInteger(verifiedAmount) || verifiedAmount <= 0) throw new HttpError(400, 'Enter the amount you actually received.');
+    // One bank transaction pays for one team. (A unique index in the database says the same, in case two organisers click together.)
+    const twin = (await c.query(
+      `select r.ref, r.team_name from hk_payments p join hk_registrations r on r.id = p.registration_id where upper(p.utr) = upper($1) and p.status = 'approved' and p.registration_id <> $2
+       union all select r.ref, r.team_name from hk_stays x join hk_registrations r on r.id = x.registration_id where upper(x.utr) = upper($1) and x.pay_status = 'approved' limit 1`, [pay.utr, reg.id])).rows[0];
+    if (twin) throw new HttpError(409, `Transaction ID ${pay.utr} is already approved for ${twin.team_name || 'another registration'} (${twin.ref}). Ask this team for their own payment.`);
     steps.push({ step: 'Validate registration and payment', status: 'ok' });
 
     await c.query(
@@ -126,6 +144,9 @@ export async function approvePayment(paymentId: string, by: string, verifiedAmou
     const created = await ensurePasses(c, reg.id);
     steps.push({ step: 'Entry passes, QR tokens and backup codes', status: 'ok', detail: `${created} created` });
     await c.query(`insert into hk_jobs (registration_id, kind, status) values ($1, 'approval_email', 'pending'), ($1, 'sheets', 'pending') on conflict do nothing`, [reg.id]);
+    // Saved together with the approval: if the server stops right here, the email still goes out after the restart.
+    const l = (await c.query(`select email from hk_members where registration_id = $1 and position = 0`, [reg.id])).rows[0];
+    await queueApproval(c, { id: reg.id, email: l.email }, by, `approval:${paymentId}`);
     await audit(by, 'payment.approve', reg.id, { paymentId, verifiedAmount, expected: pay.expected_amount, utr: pay.utr, notes }, c);
     steps.push({ step: 'Audit log', status: 'ok' });
     return { already: false, regId: reg.id, created };
@@ -144,8 +165,9 @@ export async function approvePayment(paymentId: string, by: string, verifiedAmou
     steps.push({ step: 'Confirmation email', status: out.status === 'sent' ? 'ok' : (out.status as Step['status']), detail: out.status === 'sent' ? `Sent to ${r.email}` : out.status === 'mock' ? 'SMTP not configured: email logged, NOT sent' : out.error });
     return { already: false, registrationId: res.regId, steps };
   }
-  // The email step also builds the PDF pass. Building it here as well cost about 3 more seconds on the free server.
-  steps.push(await sendApprovalEmail(res.regId, by).catch((err) => ({ step: 'Confirmation email', status: 'failed' as const, detail: err.message })));
+  // The queue sends the email (and builds the PDF) in the background, so the organiser can go on with the next payment at once.
+  wake();
+  steps.push({ step: 'Confirmation email', status: mailReady() ? 'queued' : 'mock', detail: mailReady() ? 'Being sent now; retried automatically if the mail service is down' : 'SMTP not configured: email rendered and logged, NOT sent' });
   steps.push(await runSheetsJob(res.regId, by).catch((err) => ({ step: 'Google Sheets sync', status: 'failed' as const, detail: err.message })));
   steps.push({ step: 'Dashboard statistics', status: 'ok', detail: 'Read live from the database' });
   return { already: false, registrationId: res.regId, steps };

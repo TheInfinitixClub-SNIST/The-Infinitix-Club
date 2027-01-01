@@ -8,6 +8,7 @@ import orientationImg from '../assets/images/infinitix_orientation_1792077162224
 import { Link } from 'react-router-dom';
 import { HeroScene } from './PixelArt.tsx';
 import { EVENT } from '../data/event.ts';
+import { registration, useSettings } from '../lib/hk.ts';
 
 // Code-driven promo slide, always first, ahead of the admin-managed slides.
 // Remove this id from `withPromo` once HACK-INFI is over.
@@ -15,7 +16,9 @@ const PROMO_ID = 'hackinfi-promo';
 const PROMO_SLIDE: HeroSlide = { id: PROMO_ID, image_url: '', title: null, order_index: 0 };
 const withPromo = (list: HeroSlide[]) => [PROMO_SLIDE, ...list];
 
-const HackInfiSlide: React.FC = () => (
+const HackInfiSlide: React.FC = () => {
+  const r = registration(useSettings().data);
+  return (
   <div className="hk px-stars absolute inset-0 overflow-hidden">
     <div className="absolute inset-0 bg-[radial-gradient(700px_400px_at_80%_30%,rgba(122,69,216,.3),transparent_70%)]" />
     <HeroScene className="max-sm:!hidden !absolute right-[-2%] lg:right-[3%] bottom-[-6%] !w-[52%] lg:!w-[44%]" />
@@ -29,13 +32,14 @@ const HackInfiSlide: React.FC = () => (
       </p>
       <p className="hidden md:block mt-2 text-sm text-[#bdb8e0] max-w-md">{EVENT.prizePool} prize pool · Teams of {EVENT.teamMin}–{EVENT.teamMax} · Inter-college</p>
       <div className="mt-3 sm:mt-6">
-        <Link to="/hackathon" className="px-btn pointer-events-auto inline-flex items-center gap-2 px-3.5 py-1.5 sm:px-6 sm:py-3 text-xs sm:text-base font-semibold">
-          Register Now →
+        <Link to="/hackathon" className="px-btn pointer-events-auto inline-flex min-h-11 items-center gap-2 px-3.5 py-1.5 sm:px-6 sm:py-3 text-xs sm:text-base font-semibold">
+          {r.can ? `${r.cta} →` : 'See the event →'}
         </Link>
       </div>
     </div>
   </div>
-);
+  );
+};
 
 const FALLBACK_SLIDES: HeroSlide[] = [
   {

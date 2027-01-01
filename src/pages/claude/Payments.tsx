@@ -216,7 +216,7 @@ export const Payments: React.FC<{ demo: string; preset?: string }> = ({ demo, pr
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         {FILTERS.map((f) => (
-          <button key={f.key} onClick={() => setFilter(f.key)} className={cx('rounded-lg px-3 py-1.5 text-xs font-medium', filter === f.key ? 'bg-white/10 text-white' : 'text-slate-400 hover:text-white')}>{f.label}</button>
+          <button key={f.key} onClick={() => setFilter(f.key)} className={cx('rounded-lg px-3 py-1.5 text-xs font-medium max-sm:min-h-11', filter === f.key ? 'bg-white/10 text-white' : 'text-slate-400 hover:text-white')}>{f.label}</button>
         ))}
         <div className="relative ml-auto w-full sm:w-72">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" />

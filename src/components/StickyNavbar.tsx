@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { SnistLogo } from './Logos.tsx';
+import { EVENT } from '../data/event.ts';
 import { Menu, X } from 'lucide-react';
 
 interface StickyNavbarProps {
@@ -159,7 +160,7 @@ export const StickyNavbar: React.FC<StickyNavbarProps> = () => {
             to="/hackathon"
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-[#00f2fe] to-[#8a2be2] text-slate-950 text-xs font-bold tracking-wide hover:-translate-y-0.5 transition-transform duration-300"
           >
-            HACK-INFI {new Date().getFullYear() + 1}
+            {EVENT.name} {EVENT.edition}
           </Link>
         </div>
 
@@ -167,7 +168,7 @@ export const StickyNavbar: React.FC<StickyNavbarProps> = () => {
         <div className="md:hidden flex items-center shrink-0">
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-1.5 rounded-full bg-white/5 border border-white/10 text-white/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             aria-label="Toggle mobile menu"
           >
             {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
@@ -193,7 +194,7 @@ export const StickyNavbar: React.FC<StickyNavbarProps> = () => {
             onClick={() => setMobileMenuOpen(false)}
             className="mt-1 px-4 py-2.5 text-xs font-bold text-slate-950 bg-gradient-to-r from-[#00f2fe] to-[#8a2be2] rounded-xl text-center"
           >
-            HACK-INFI {new Date().getFullYear() + 1}
+            {EVENT.name} {EVENT.edition}
           </Link>
         </div>
       )}

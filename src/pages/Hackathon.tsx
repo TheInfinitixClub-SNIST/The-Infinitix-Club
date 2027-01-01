@@ -7,7 +7,6 @@ import {
   Clock,
   Trophy,
   Rocket,
-  ArrowUpRight,
   ArrowLeft,
   CheckCircle2,
   Brain,
@@ -33,6 +32,8 @@ import {
 import { HeroScene, PixelTree, PixelCloud, PixelSunset, PixelBush, Signpost, InfinitixBadge } from '../components/PixelArt.tsx';
 import PROBLEMS from '../data/problems.json';
 import { EVENT } from '../data/event.ts';
+import { RegisterCta, RegisterNote } from '../components/Register.tsx';
+import { useSettings } from '../lib/hk.ts';
 
 /** One official problem statement (src/data/problems.json, parsed from the HACK-INFI 2027 dossier PDF). CSDP entries carry only title + core. */
 export type Problem = {
@@ -131,9 +132,10 @@ const HACKATHON = {
   ],
   faqs: [
     { q: 'Who can participate?', a: 'Any B.Tech student — from SNIST or another college, since HACK-INFI is inter-college. You do not need to be an AI expert — curiosity and willingness to build are enough.' },
-    { q: 'Do I need a team before registering?', a: 'Yes. Teams have 3 to 4 members, and you need at least 3 to register. Short of teammates? Email us before registering.' },
+    { q: 'Do I need a team before registering?', a: 'Yes. Teams have 3 to 4 members, and you need at least 3 to register. One person, the team leader, registers and pays for everyone. Short of teammates? Email us before registering.' },
+    { q: 'What does each member need to do?', a: 'Nothing at registration. Once the payment is approved, every member can sign in here with the exact email address the leader entered, and open their own entry pass.' },
     { q: 'How do teams register?', a: 'Register your team directly, pay the hackathon fee by UPI and upload your receipt. Once the organisers verify payment, each member gets an entry pass.' },
-    { q: 'Is there a registration fee?', a: 'The registration form shows your team total before you pay.' },
+    { q: 'Is there a registration fee?', a: `Yes, ₹${EVENT.fee.toLocaleString('en-IN')} for the whole team, whether you are ${EVENT.teamMin} or ${EVENT.teamMax}. You pay by UPI after you register. Hostel stays are separate.` },
     { q: 'What should I bring?', a: 'Your laptop, charger, student ID, and any hardware your idea needs. Food, Wi-Fi, and workspace are provided.' },
     { q: 'Do I need prior AI experience?', a: 'Not at all. Pick any problem statement that fits your team — mentors are on the floor the entire time. Many winners started as first-timers.' },
     { q: 'Do we stay on campus overnight?', a: 'Hacking ends at 6 PM on Day 1 and resumes at 9 AM on Day 2. Teams travelling 30 km or more can stay in the hostel. See the Accommodation page.' },
@@ -238,15 +240,6 @@ const Countdown: React.FC<{ target: string }> = ({ target }) => {
 /* ---------------------------------------------------------------------------
    Buttons
    --------------------------------------------------------------------------- */
-const RegisterButton: React.FC<{ ps?: string | null; children: React.ReactNode; className?: string }> = ({ ps, children, className = '' }) => (
-  <Link
-    to={ps ? `/register?ps=${encodeURIComponent(ps)}` : '/register'}
-    className={`px-btn inline-flex items-center justify-center gap-2 px-6 py-3 text-base font-semibold tracking-wide ${className}`}
-  >
-    {children}
-    <ArrowUpRight className="w-4 h-4" />
-  </Link>
-);
 
 /* ---------------------------------------------------------------------------
    Problem statements — six domain boxes; opening one shows its problems, and you SELECT one to register against.
@@ -314,9 +307,7 @@ const ProblemBrief: React.FC<{ ps: Problem | null; selected: boolean; onClose: (
             <button onClick={onSelect} aria-pressed={selected} className={`flex-1 inline-flex items-center justify-center gap-2 py-3 text-sm font-semibold ${selected ? 'px-btn' : 'px-ghost'}`}>
               {selected ? <><CheckCircle2 className="w-4 h-4" /> Selected</> : 'Select this problem'}
             </button>
-            <Link to={`/register?ps=${encodeURIComponent(ps.id)}`} className="px-btn flex-1 inline-flex items-center justify-center gap-1.5 py-3 text-sm font-semibold">
-              Register <ArrowUpRight className="w-4 h-4" />
-            </Link>
+            <RegisterCta ps={ps.id} compact className="px-btn flex-1 py-3 text-sm" />
           </footer>
         </div>
       )}
@@ -446,9 +437,7 @@ const ProblemStatements: React.FC<{ selected: string | null; onSelect: (id: stri
               <span className="font-semibold text-[#5ff0e6]">{selectedPs.id}</span> · {selectedPs.title}
             </span>
             <button onClick={() => onSelect(null)} aria-label="Clear selection" className={`shrink-0 p-1.5 ${C.muted} hover:text-white`}><X className="w-4 h-4" /></button>
-            <Link to={`/register?ps=${encodeURIComponent(selectedPs.id)}`} className="px-btn shrink-0 inline-flex items-center gap-1 px-3.5 py-2 text-sm font-semibold">
-              Register <ArrowUpRight className="w-3.5 h-3.5" />
-            </Link>
+            <RegisterCta ps={selectedPs.id} compact className="px-btn min-h-11 shrink-0 px-3.5 text-sm" />
           </div>
         </div>
       )}
@@ -523,9 +512,7 @@ const HackNav: React.FC = () => {
         <Link to="/hackathon/accommodation" className="text-sm text-[#d6d1f5] hover:text-[#b57bff] transition-colors">Accommodation</Link>
       </div>
       <div className="flex shrink-0 items-center gap-2.5">
-        <Link to="/register" className="px-ghost inline-flex min-h-10 items-center gap-1.5 px-3.5 text-sm font-semibold" style={pc('#b57bff')}>
-          Register <ArrowUpRight className="w-3.5 h-3.5" />
-        </Link>
+        <RegisterCta compact className="px-ghost min-h-11 px-3 text-sm sm:px-3.5" />
         <button type="button" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-controls="hack-menu" aria-label={menu ? 'Close menu' : 'Open menu'} className="-mr-1.5 flex h-11 w-11 items-center justify-center lg:hidden">
           {menu ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
@@ -549,7 +536,8 @@ export const Hackathon: React.FC = () => {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [selectedPs, setSelectedPs] = useState<string | null>(null);
   // Live values from the organiser console (/claude → Settings); the built-in config is the fallback when the API is unreachable.
-  const [live, setLive] = useState<any>(null);
+  const given = useSettings().data;
+  const live = given?.dateLabel === 'January 9–10, 2027' ? { ...given, dateLabel: HACKATHON.dateLabel, startsAt: HACKATHON.startsAt } : given;
   const H = {
     ...HACKATHON,
     ...(live && { name: live.name, edition: live.edition, tagline: live.tagline && !/24[- ]hour/i.test(live.tagline) ? live.tagline : HACKATHON.tagline, dateLabel: live.dateLabel, startsAt: live.startsAt, venue: live.venue, contactEmail: live.contactEmail }),
@@ -557,11 +545,6 @@ export const Hackathon: React.FC = () => {
   };
 
   useEffect(() => {
-    fetch('/api/public/settings').then((r) => (r.ok ? r.json() : null)).then((settings) => {
-      setLive(settings?.dateLabel === 'January 9–10, 2027'
-        ? { ...settings, dateLabel: HACKATHON.dateLabel, startsAt: HACKATHON.startsAt }
-        : settings);
-    }).catch(() => {});
     // The page is lazy-loaded, so the browser's own #anchor jump fires before the section exists.
     if (window.location.hash) requestAnimationFrame(() => document.querySelector(window.location.hash)?.scrollIntoView());
   }, []);
@@ -619,15 +602,14 @@ export const Hackathon: React.FC = () => {
             </motion.div>
 
             <motion.div variants={item} className="mt-9 flex flex-wrap items-center gap-5">
-              {live && live.window && !live.window.open && live.window.reason && !live.window.waitlist
-                ? <span className="px inline-flex px-5 py-3 text-sm text-[#ece8ff]" style={pc('#5b45b8')}>{live.window.reason}</span>
-                : <RegisterButton>{live?.window?.waitlist ? 'Join waiting list' : 'Register Now'}</RegisterButton>}
+              <RegisterCta />
               <a href="#tracks" className="px-ghost inline-flex items-center gap-2 px-6 py-3 text-base font-semibold">
                 Explore tracks
               </a>
             </motion.div>
-            <motion.p variants={item} className="mt-4 text-sm font-semibold text-[#ffcb47]">
-              Limited slots · Teams of {live?.teamMin ?? HACKATHON.teamMin}–{live?.teamMax ?? HACKATHON.teamMax} · ₹{(live?.fee ?? HACKATHON.fee).toLocaleString('en-IN')} per {!live || live.feeMode === 'per_team' ? 'team' : 'person'}
+            <motion.div variants={item}><RegisterNote className="mt-4 max-w-xl text-sm font-semibold text-[#5ff0e6]" /></motion.div>
+            <motion.p variants={item} className="mt-2 text-sm font-semibold text-[#ffcb47]">
+              Teams of {live?.teamMin ?? HACKATHON.teamMin}–{live?.teamMax ?? HACKATHON.teamMax} · ₹{(live?.fee ?? HACKATHON.fee).toLocaleString('en-IN')} per {!live || live.feeMode === 'per_team' ? 'team' : 'person'}
             </motion.p>
             <motion.p variants={item} className={`mt-2 text-sm ${C.muted}`}>
               Already registered? <Link to="/hackathon/me" className="text-[#5ff0e6] hover:underline">See your status &amp; entry pass</Link>
@@ -721,7 +703,7 @@ export const Hackathon: React.FC = () => {
             </div>
             <div><h3 className="mb-2 text-base font-bold text-[#b57bff]">Overnight stay</h3>
               Students travelling 30 km or more can stay in separate hostel accommodation for boys and girls. Dinner and breakfast are included.{' '}
-              <Link to="/hackathon/accommodation" className="text-[#5ff0e6] underline whitespace-nowrap">Accommodation details →</Link>
+              <Link to="/hackathon/accommodation" className="inline-flex min-h-11 items-center text-[#5ff0e6] underline whitespace-nowrap">Accommodation details →</Link>
             </div>
           </div>
         </section>
@@ -818,11 +800,12 @@ export const Hackathon: React.FC = () => {
             {selected && (
               <p className="mt-5 inline-flex items-center gap-2 text-sm text-[#5ff0e6]">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
-                Registering for <span className="font-semibold">{selected.id}</span> · {selected.title}
+                You picked <span className="font-semibold">{selected.id}</span> · {selected.title}
               </p>
             )}
+            <RegisterNote className="mt-5 text-sm font-semibold text-[#5ff0e6]" />
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-5">
-              <RegisterButton ps={selectedPs}>Register Now</RegisterButton>
+              <RegisterCta ps={selectedPs} />
               <a href={`mailto:${H.contactEmail}`} className="px-ghost inline-flex items-center gap-2 px-6 py-3 text-base font-semibold">
                 <Mail className="w-4 h-4 text-[#5ff0e6]" />
                 Ask a question
@@ -845,7 +828,7 @@ export const Hackathon: React.FC = () => {
       {/* ============================ FOOTER ============================ */}
       <footer className="relative z-10 bg-[#1a1433] px-4 sm:px-6 lg:px-8 pb-8">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
-          <Link to="/" className="inline-flex items-center gap-2 text-sm text-[#a49fcf] hover:text-[#5ff0e6] transition-colors">
+          <Link to="/" className="inline-flex min-h-11 items-center gap-2 text-sm text-[#a49fcf] hover:text-[#5ff0e6] transition-colors">
             <ArrowLeft className="w-4 h-4" />
             Back to The Infinitix Club
           </Link>

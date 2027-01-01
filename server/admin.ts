@@ -8,8 +8,13 @@ import { passPdf } from './pdf';
 import { sendMail, templates, mailReady, TemplateName } from './mail';
 import { syncSheets, sheetsReady, serviceAccountEmail } from './sheets';
 import { buildReports, toCsv } from './reports';
-import { sniff, takenCount } from './student';
+import { sniff } from './student';
 import { fileUpload } from './uploads';
+import { ACTIVE, counts, lockPlaces, phone10, placesChanged, promoteTeam, refuseClashes } from './places';
+import { queueMail } from './mail';
+import { resendMail, wake, DAILY_LIMIT } from './outbox';
+import { mountManual } from './manual';
+import { mountSystem } from './system';
 import { mountAdminIdeas } from './ideas';
 import { mountAdminStays } from './stays';
 import { mountAdminBuses } from './buses';
@@ -26,6 +31,8 @@ export function adminRoutes(): Router {
   mountAdminIdeas(r, demoParam);
   mountAdminStays(r, demoParam);
   mountAdminBuses(r, demoParam);
+  mountManual(r);
+  mountSystem(r);
 
   // ---------- Overview ----------
   r.get('/overview', requirePerm('regs.view'), async (req, res) => {
@@ -88,14 +95,14 @@ export function adminRoutes(): Router {
          join hk_members m on m.id = ps.member_id join hk_registrations r on r.id = ps.registration_id
         where r.is_demo = $1 and ci.reversed_at is null order by ci.created_at desc limit 6`, [demo]);
     const [j] = await q(
-      // Still "pending" after 10 minutes: the server restarted before the email went out, so it counts as failed.
-      `select count(*) filter (where j.kind = 'approval_email' and (j.status = 'failed' or (j.status = 'pending' and j.updated_at < now() - interval '10 minutes'))) as failed_emails,
-              count(*) filter (where j.kind = 'sheets' and j.status = 'failed') as failed_sheets
+      `select count(*) filter (where j.kind = 'sheets' and j.status = 'failed') as failed_sheets
          from hk_jobs j join hk_registrations r on r.id = j.registration_id where r.is_demo = $1`, [demo]);
     const [flagged] = await q(
       `select count(*) n from hk_payments p join hk_registrations r on r.id = p.registration_id
         where r.is_demo = $1 and p.status in ('pending','under_review') and cardinality(p.flags) > 0`, [demo]);
-    const taken = await takenCount(demo);
+    const { taken, waiting } = await counts(demo);
+    const free = s.maxTeams ? Math.max(0, s.maxTeams - taken) : null;
+    const [stuck] = await q(`select count(*) filter (where status = 'failed') as failed, count(*) filter (where status in ('pending', 'processing') and created_at < now() - interval '15 minutes') as late from hk_email_log where created_at > now() - interval '30 days'`);
     const started = Number(c.registrations) + Number(c.drafts) + Number(c.cancelled);
     const alerts: { level: 'info' | 'warn' | 'error'; text: string }[] = [];
     if (s.demoMode) alerts.push({ level: 'warn', text: 'Demo mode is ON: new registrations are marked as demo data and kept apart from real ones.' });
@@ -103,9 +110,12 @@ export function adminRoutes(): Router {
     if (!sheetsReady()) alerts.push({ level: 'warn', text: 'Google Sheets is not configured: syncs are recorded as "mock".' });
     if (!env.googleClientId) alerts.push({ level: 'error', text: 'Google sign-in is not configured (GOOGLE_CLIENT_ID / SECRET missing).' });
     if (Number(flagged.n)) alerts.push({ level: 'error', text: `${flagged.n} payment submission(s) flagged (duplicate transaction ID, reused receipt or amount mismatch).` });
-    if (Number(j.failed_emails)) alerts.push({ level: 'error', text: `${j.failed_emails} confirmation email(s) failed. Retry from the participant's page.` });
+    if (Number(stuck.failed)) alerts.push({ level: 'error', text: `${stuck.failed} email(s) could not be delivered. Open Email and press "Send again".` });
+    if (Number(stuck.late)) alerts.push({ level: 'warn', text: `${stuck.late} email(s) are waiting to be sent. They are retried automatically; see System for the reason.` });
     if (Number(j.failed_sheets)) alerts.push({ level: 'warn', text: `${j.failed_sheets} Google Sheets sync(s) failed.` });
-    if (Number(c.waitlisted)) alerts.push({ level: 'info', text: `${c.waitlisted} team(s) on the waiting list.` });
+    if (waiting) alerts.push(free ? { level: 'warn', text: `${waiting} team(s) are on the waiting list and ${free} place(s) are free. Promote the next team${s.autoPromote ? '' : ', or switch on automatic promotion in Settings'}.` } : { level: 'info', text: `${waiting} team(s) on the waiting list.` });
+    if (s.maintenance) alerts.push({ level: 'error', text: 'Maintenance mode is ON: students can\'t register, pay or change anything. Clear the message in Settings to end it.' });
+    if (!s.contactPhone && !s.supportWhatsapp) alerts.push({ level: 'warn', text: 'No support phone or WhatsApp number is set (Settings), so students only see the email address.' });
     const N = (v: unknown) => Number(v || 0);
     res.json({
       demo,
@@ -115,7 +125,7 @@ export function adminRoutes(): Router {
         notPaid: N(c.not_paid), pending: N(c.pending), underReview: N(c.under_review), approved: N(c.approved),
         rejected: N(c.rejected), resubmit: N(c.resubmit), refunded: N(c.refunded),
         verifiedRevenue: money ? N(rev.verified) : null, expectedRevenue: money ? N(c.expected_revenue) : null,
-        slotsLeft: s.maxTeams ? Math.max(0, s.maxTeams - taken) : null, maxTeams: s.maxTeams,
+        slotsLeft: free, maxTeams: s.maxTeams,
         passes: N(a.passes), checkedIn: N(a.checked_in), yetToArrive: N(a.passes) - N(a.checked_in),
         conversion: started ? Math.round((N(c.confirmed) / started) * 100) : 0,
       },
@@ -131,7 +141,7 @@ export function adminRoutes(): Router {
     const demo = await demoParam(req.query.demo);
     const [b] = await q(
       `select (select count(*) from hk_registrations where is_demo = $1 and payment_status in ('pending','under_review')) as pending,
-              (select count(*) from hk_jobs j join hk_registrations r on r.id = j.registration_id where r.is_demo = $1 and j.kind = 'approval_email' and (j.status = 'failed' or (j.status = 'pending' and j.updated_at < now() - interval '10 minutes'))) as failed_emails,
+              (select count(*) from hk_email_log where status = 'failed' and created_at > now() - interval '30 days') as failed_emails,
               (select count(*) from hk_jobs j join hk_registrations r on r.id = j.registration_id where r.is_demo = $1 and j.kind = 'sheets' and j.status = 'failed') as failed_sheets,
               exists(select 1 from hk_registrations where is_demo = $1 and idea_status is not null) as has_ideas`, [demo]);
     res.json({ hasIdeas: can(req.role, 'ideas.review') && b.has_ideas, pending: can(req.role, 'pay.view') ? Number(b.pending) : 0, failedEmails: Number(b.failed_emails), failedSheets: Number(b.failed_sheets) });
@@ -176,19 +186,21 @@ export function adminRoutes(): Router {
   r.get('/teams', requirePerm('regs.view'), async (req, res) => {
     const demo = await demoParam(req.query.demo);
     const like = req.query.q ? `%${text(req.query.q, 80)}%` : null;
+    const status = text(req.query.status, 20) || null;
+    const page = Math.min(1000, Math.max(0, Math.floor(Number(req.query.page) || 0)));
     res.json(await q(
-      `select r.id, r.ref, r.team_name, r.status, r.payment_status, r.fee_expected, r.submitted_at,
+      `select r.id, r.ref, r.team_name, r.status, r.payment_status, r.fee_expected, r.submitted_at, r.source, r.pay_by,
               json_agg(json_build_object('id', m.id, 'name', m.name, 'email', m.email, 'position', m.position, 'pass', ps.status, 'in', ci.created_at is not null) order by m.position) as members
          from hk_registrations r join hk_members m on m.registration_id = r.id
          left join hk_passes ps on ps.member_id = m.id left join hk_checkins ci on ci.pass_id = ps.id and ci.reversed_at is null
-        where r.is_demo = $1 and r.status <> 'draft' and ($2::text is null or r.team_name ilike $2 or r.ref ilike $2)
-        group by r.id order by r.submitted_at desc limit 300`, [demo, like]));
+        where r.is_demo = $1 and r.status <> 'draft' and ($2::text is null or r.team_name ilike $2 or r.ref ilike $2) and ($3::text is null or r.status = $3)
+        group by r.id order by ${status === 'waitlisted' ? 'r.submitted_at, r.id' : 'r.submitted_at desc'} limit 60 offset $4`, [demo, like, status, page * 60]));
   });
 
   r.get('/registrations/:id', requirePerm('regs.view'), async (req, res) => {
     const reg = await q1(
       `select r.id, r.ref, r.status, r.payment_status, r.team_name, r.problem, r.fee_expected, r.is_demo, r.created_at, r.submitted_at,
-              r.confirmed_at, r.cancelled_at, r.cancel_reason, u.email as account_email, u.picture, u.name as account_name
+              r.confirmed_at, r.cancelled_at, r.cancelled_by, r.cancel_reason, r.source, r.pay_by, r.promoted_at, u.email as account_email, u.picture, u.name as account_name
          from hk_registrations r join hk_users u on u.id = r.user_id where r.id = $1`, [req.params.id]);
     if (!reg) throw new HttpError(404, 'Registration not found');
     const members = await q(
@@ -212,7 +224,7 @@ export function adminRoutes(): Router {
     const b = req.body || {};
     const next = {
       name: b.name !== undefined ? text(b.name, 80) : m.name,
-      phone: b.phone !== undefined ? text(b.phone, 20).replace(/\D/g, '').slice(-10) : m.phone,
+      phone: b.phone !== undefined ? phone10(b.phone) : m.phone,
       college: b.college !== undefined ? text(b.college, 120) : m.college,
       branch: b.branch !== undefined ? text(b.branch, 60) : m.branch,
       roll_no: b.roll_no !== undefined ? text(b.roll_no, 30).toUpperCase() : m.roll_no,
@@ -220,40 +232,57 @@ export function adminRoutes(): Router {
       // The leader's email is their Google identity and can't be edited here.
       email: m.position > 0 && b.email !== undefined ? text(b.email, 120).toLowerCase() : m.email,
     };
-    if (next.name.length < 2 || !/^\d{10}$/.test(next.phone) || next.college.length < 2 || !(next.year >= 1 && next.year <= 6)) throw bad('Check the edited fields.');
+    if (next.name.length < 2 || !/^[6-9]\d{9}$/.test(next.phone) || next.college.length < 2 || !(next.year >= 1 && next.year <= 6)) throw bad('Check the edited fields: name, 10-digit mobile number, college and year are needed.');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(next.email)) throw bad('Invalid email.');
-    await pool.query(`update hk_members set name=$2, phone=$3, college=$4, branch=$5, year=$6, email=$7, roll_no=$8 where id = $1`, [m.id, next.name, next.phone, next.college, next.branch, next.year, next.email, next.roll_no]);
     const changed = Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== m[k]).map(([k, v]) => [k, { from: m[k], to: v }]));
-    await audit(req.user!.email, 'member.edit', m.registration_id, { memberId: m.id, changed });
+    await tx(async (c) => {
+      if (changed.email || changed.phone) { // the same rule as at registration: one person, one team
+        await lockPlaces(c);
+        const reg = (await c.query(`select id, status, is_demo from hk_registrations where id = $1`, [m.registration_id])).rows[0];
+        if (ACTIVE.includes(reg.status)) await refuseClashes(c, [next], reg.is_demo, reg.id);
+        if ((await c.query(`select 1 from hk_members where registration_id = $1 and id <> $2 and (email = $3 or phone = $4)`, [m.registration_id, m.id, next.email, next.phone])).rowCount) throw new HttpError(409, 'Another member of this team already has that email or phone number.');
+      }
+      await c.query(`update hk_members set name=$2, phone=$3, college=$4, branch=$5, year=$6, email=$7, roll_no=$8 where id = $1`, [m.id, next.name, next.phone, next.college, next.branch, next.year, next.email, next.roll_no]);
+      await audit(req.user!.email, 'member.edit', m.registration_id, { memberId: m.id, changed }, c);
+    });
     res.json({ ok: true });
   });
 
   r.post('/registrations/:id/action', requirePerm('regs.edit'), express.json(), async (req, res) => {
     const action = String(req.body?.action);
     const reason = text(req.body?.reason, 300);
+    const by = req.user!.email;
+    if (action === 'promote') { await promoteTeam(String(req.params.id), by); return void res.json({ ok: true }); }
+    const s = await getSettings();
     await tx(async (c) => {
+      await lockPlaces(c);
       const reg = (await c.query(`select * from hk_registrations where id = $1 for update`, [req.params.id])).rows[0];
       if (!reg) throw new HttpError(404, 'Not found');
       if (action === 'cancel') {
         if (!reason) throw bad('Give a reason.');
-        await c.query(`update hk_registrations set status = 'cancelled', cancelled_at = now(), cancel_reason = $2, updated_at = now() where id = $1`, [reg.id, reason]);
-        await c.query(`update hk_passes set status = 'revoked', revoked_reason = 'Registration cancelled', revoked_by = $2, revoked_at = now() where registration_id = $1 and status = 'active'`, [reg.id, req.user!.email]);
-      } else if (action === 'promote') {
-        if (reg.status !== 'waitlisted') throw bad('Only waitlisted teams can be promoted.');
-        await c.query(`update hk_registrations set status = 'submitted', updated_at = now() where id = $1`, [reg.id]);
+        if (!ACTIVE.includes(reg.status)) throw new HttpError(409, `This registration is already ${reg.status}.`);
+        await c.query(`update hk_registrations set status = 'cancelled', cancelled_by = 'organiser', cancelled_at = now(), cancel_reason = $2, pay_by = null, updated_at = now() where id = $1`, [reg.id, reason]);
+        await c.query(`update hk_passes set status = 'revoked', revoked_reason = 'Registration cancelled', revoked_by = $2, revoked_at = now() where registration_id = $1 and status = 'active'`, [reg.id, by]);
       } else if (action === 'restore') {
         if (reg.status !== 'cancelled') throw bad('Only cancelled registrations can be restored.');
-        await c.query(`update hk_registrations set status = case when payment_status = 'approved' then 'confirmed' else 'submitted' end, cancelled_at = null, cancel_reason = null, updated_at = now() where id = $1`, [reg.id]);
+        if (reg.payment_status === 'refunded') throw new HttpError(409, 'This team was refunded. Register it again with a new payment (Manual entry).');
+        const people = (await c.query(`select email, phone from hk_members where registration_id = $1`, [reg.id])).rows;
+        if (!people.length) throw new HttpError(409, 'This registration was never submitted, so there is nothing to restore.');
+        await refuseClashes(c, people, reg.is_demo, reg.id);
+        const n = await counts(reg.is_demo, c);
+        if (s.maxTeams > 0 && n.taken >= s.maxTeams) throw new HttpError(409, `All ${s.maxTeams} places are taken. Free a place, or raise "Max teams" in Settings first.`);
+        try {
+          await c.query(`update hk_registrations set status = case when payment_status = 'approved' then 'confirmed' else 'submitted' end, cancelled_at = null, cancelled_by = null, cancel_reason = null, updated_at = now() where id = $1`, [reg.id]);
+        } catch (err: any) {
+          if (err.code === '23505') throw new HttpError(409, `Another team now uses the name "${reg.team_name}".`);
+          throw err;
+        }
+        // Cancelling revoked the passes of a paid team; they work again now. Passes revoked for another reason stay revoked.
+        if (reg.payment_status === 'approved') await c.query(`update hk_passes set status = 'active', revoked_reason = null, revoked_by = null, revoked_at = null where registration_id = $1 and revoked_reason = 'Registration cancelled'`, [reg.id]);
       } else throw bad('Unknown action');
-      await audit(req.user!.email, `registration.${action}`, reg.id, { reason }, c);
+      await audit(by, `registration.${action}`, reg.id, { reason }, c);
     });
-    if (action === 'promote') { // the waiting-list page promises this email
-      const l = (await q1(`select m.name, m.email, r.ref, r.fee_expected from hk_members m join hk_registrations r on r.id = m.registration_id where r.id = $1 and m.position = 0`, [req.params.id]))!;
-      sendMail({
-        to: l.email, template: 'waitlist_promoted', registrationId: String(req.params.id), by: req.user!.email,
-        mail: templates.custom(await getSettings(), { name: l.name, subject: `A place has opened for your team – ${l.ref}`, body: `Good news: your team is off the waiting list.\n\nPlease pay Rs. ${l.fee_expected} and upload your receipt here to confirm your place:\n${env.appBaseUrl}/register` }),
-      }).catch((err) => console.error('[mail] waitlist_promoted', err.message));
-    }
+    placesChanged();
     res.json({ ok: true });
   });
 
@@ -307,6 +336,8 @@ export function adminRoutes(): Router {
 
     const s = await getSettings();
     const out = await tx(async (c) => {
+      // Registration first, then payment: the same order as an approval, so an "approve" and a "reject" clicked together queue up instead of blocking each other.
+      await c.query(`select 1 from hk_registrations where id = (select registration_id from hk_payments where id = $1) for update`, [req.params.id]);
       const pay = (await c.query(`select p.*, r.ref from hk_payments p join hk_registrations r on r.id = p.registration_id where p.id = $1 for update of p`, [req.params.id])).rows[0];
       if (!pay) throw new HttpError(404, 'Payment not found');
       const set = async (pStatus: string, rStatus: string) => {
@@ -324,22 +355,23 @@ export function adminRoutes(): Router {
         if (pay.status !== 'approved') throw new HttpError(409, 'Only approved payments can be refunded.');
         if (!reason) throw bad('Give a reason for the refund.');
         await set('refunded', 'refunded');
-        await c.query(`update hk_registrations set status = 'cancelled', cancelled_at = now(), cancel_reason = $2 where id = $1`, [pay.registration_id, `Refunded: ${reason}`]);
+        await c.query(`update hk_registrations set status = 'cancelled', cancelled_by = 'organiser', cancelled_at = now(), cancel_reason = $2 where id = $1`, [pay.registration_id, `Refunded: ${reason}`]);
         await c.query(`update hk_passes set status = 'revoked', revoked_reason = 'Refunded', revoked_by = $2, revoked_at = now() where registration_id = $1 and status = 'active'`, [pay.registration_id, by]);
       } else throw bad('Unknown decision');
       await audit(by, `payment.${decision}`, pay.registration_id, { paymentId: pay.id, reason, notes }, c);
-      return pay;
+      let queued = false;
+      if (decision === 'reject' || decision === 'resubmit') { // saved together with the decision, so the student always hears about it
+        const l = (await c.query(`select name, email from hk_members where registration_id = $1 and position = 0`, [pay.registration_id])).rows[0];
+        queued = (await queueMail({
+          to: l.email, template: `payment_${decision === 'reject' ? 'rejected' : 'resubmit'}`, registrationId: pay.registration_id, by, priority: 2, key: `${decision}:${pay.id}`,
+          mail: (decision === 'reject' ? templates.payment_rejected : templates.payment_resubmit)(s, { name: l.name, ref: pay.ref, reason }),
+        }, c)) !== null;
+      }
+      return { queued };
     });
-    let email: string | undefined;
-    if (decision === 'reject' || decision === 'resubmit') {
-      const l = await q1(`select name, email from hk_members where registration_id = $1 and position = 0`, [out.registration_id]);
-      const m = await sendMail({
-        to: l.email, template: `payment_${decision === 'reject' ? 'rejected' : 'resubmit'}`, registrationId: out.registration_id, by,
-        mail: (decision === 'reject' ? templates.payment_rejected : templates.payment_resubmit)(s, { name: l.name, ref: out.ref, reason }),
-      });
-      email = m.status;
-    }
-    res.json({ ok: true, email });
+    wake();
+    if (decision === 'refund') placesChanged();
+    res.json({ ok: true, email: out.queued ? (mailReady() ? 'queued' : 'mock') : undefined });
   });
 
   r.post('/registrations/:id/retry', requirePerm('mail.send'), express.json(), async (req, res) => {
@@ -413,6 +445,8 @@ export function adminRoutes(): Router {
       if (err.code !== '23505') throw err;
       // Another gate got there first (the unique index decides): report who.
       const again = await q1(`select ${personFields} ${personJoin} where ps.id = $1`, [p.pass_id]);
+      // The same volunteer at the same gate, moments ago: our first reply got lost on a bad connection and their phone asked again.
+      if (again.checked_in_by === req.user!.email && again.checked_in_gate === gate && Date.now() - Date.parse(again.checked_in_at) < 120_000) return void res.json({ result: 'checked_in', at: again.checked_in_at });
       res.status(409).json({ result: 'already', person: again, message: `Already checked in at ${again.checked_in_gate} by ${again.checked_in_by}.` });
     }
   });
@@ -439,23 +473,39 @@ export function adminRoutes(): Router {
   // ---------- Email ----------
   r.get('/emails', requirePerm('mail.send'), async (req, res) => {
     const status = text(req.query.status, 10) || null;
+    const like = req.query.q ? `%${text(req.query.q, 80)}%` : null;
+    const [n] = await q(`select count(*) filter (where status in ('pending', 'processing')) as waiting, count(*) filter (where status = 'failed') as failed, count(*) filter (where sent_at > now() - interval '24 hours') as today from hk_email_log`);
     res.json({
-      ready: mailReady(), from: env.smtp.from,
-      log: await q(`select e.id, e.registration_id, r.ref, e.to_email, e.subject, e.template, e.status, e.error, e.created_at, e.sent_by
+      ready: mailReady(), from: env.smtp.from, waiting: Number(n.waiting), failed: Number(n.failed), sentToday: Number(n.today), dailyLimit: DAILY_LIMIT || null,
+      log: await q(`select e.id, e.registration_id, r.ref, e.to_email, e.subject, e.template, e.status, e.error, e.attempts, e.next_attempt_at, e.sent_at, e.delivered_at, e.created_at, e.sent_by
                       from hk_email_log e left join hk_registrations r on r.id = e.registration_id
-                     where ($1::text is null or e.status = $1) order by e.created_at desc limit 200`, [status]),
+                     where ($1::text is null or e.status = $1 or ($1 = 'waiting' and e.status in ('pending', 'processing'))) and ($2::text is null or e.to_email ilike $2 or e.subject ilike $2 or r.ref ilike $2)
+                     order by e.created_at desc limit 200`, [status, like]),
     });
+  });
+  r.post('/emails/:id/resend', requirePerm('mail.send'), rateLimit('resend', 60, 60, (q) => q.user!.id), async (req, res) => {
+    const out = await resendMail(Number(req.params.id) || 0, req.user!.email);
+    await audit(req.user!.email, 'email.resend', null, { emailId: req.params.id, result: out.status });
+    res.json(out);
+  });
+  /** After an outage: everything that failed goes back into the queue. */
+  r.post('/emails/retry-failed', requirePerm('mail.send'), async (req, res) => {
+    const n = (await pool.query(`update hk_email_log set status = 'pending', attempts = 0, next_attempt_at = now() where status = 'failed' and error is distinct from 'No longer needed' and error not like 'Refused by the mailbox%'`)).rowCount;
+    await audit(req.user!.email, 'email.retry_failed', null, { emails: n });
+    wake();
+    res.json({ ok: true, queued: n });
   });
   r.get('/emails/:id/html', requirePerm('mail.send'), async (req, res) => {
     const e = await q1(`select html from hk_email_log where id = $1`, [req.params.id]);
     if (!e) throw new HttpError(404, 'Not found');
     res.setHeader('content-security-policy', "default-src 'none'; img-src * data: cid:; style-src 'unsafe-inline'; sandbox");
-    res.type('html').send(e.html);
+    res.type('html').send(e.html || '<p style="font-family:sans-serif">This email is put together when it is sent, so there is nothing to show yet.</p>');
   });
   r.get('/email-preview/:template', requirePerm('mail.send'), async (req, res) => {
     const s = await getSettings();
     const sample = { name: 'Asha Reddy', ref: 'HI-DEMO42', team: 'Byte Benders', fee: 398, amount: 398, utr: '412345678901', reason: 'Amount does not match', subject: 'Schedule update', body: 'The opening ceremony now starts at 9:30 AM.\n\nSee you there!', passes: [{ name: 'Asha Reddy', code: 'K7M9X2P4', cid: 'x' }],
-      nights: [s.startsAt.slice(0, 10)], room: 'non_ac', allotment: 'Room 204', groups: [{ title: 'Girls hostel', names: ['Asha Reddy'], details: s.stayGirls || 'Hostel name, address and map link' }] };
+      nights: [s.startsAt.slice(0, 10)], room: 'non_ac', allotment: 'Room 204', groups: [{ title: 'Girls hostel', names: ['Asha Reddy'], details: s.stayGirls || 'Hostel name, address and map link' }],
+      payBy: new Date(Date.now() + 86400_000), note: 'Bus coordinator: 90000 00000', people: [{ name: 'Asha Reddy', am: { stop: 'Uppal X Roads', time: '7:40 AM', bus: '12' }, pm: null }] };
     const t = templates[req.params.template as TemplateName];
     if (!t) throw new HttpError(404, 'Unknown template');
     res.setHeader('content-security-policy', "default-src 'none'; img-src * data:; style-src 'unsafe-inline'; sandbox");
@@ -478,11 +528,12 @@ export function adminRoutes(): Router {
     if (req.body?.email === true) {
       const to = await q(`select m.name, m.email, m.registration_id from hk_members m join hk_registrations r on r.id = m.registration_id where r.is_demo = $1 and r.status = 'confirmed' and m.position = 0`, [s.demoMode]); // leaders only
       emailing = to.length;
-      // Sent after we answer: 150 emails take minutes, the page would time out, and a second click would email everyone twice.
-      (async () => {
-        for (const m of to) await sendMail({ to: m.email, template: 'announcement', registrationId: m.registration_id, by: req.user!.email, mail: templates.custom(s, { name: m.name, subject: title, body }) });
-        await pool.query(`update hk_announcements set emailed_at = now() where id = $1`, [a!.id]);
-      })().catch((err) => console.error('[mail] announcement', err.message));
+      // Queued all together and sent in the background, after more important emails. A restart in the middle loses nobody and emails nobody twice.
+      await tx(async (c) => {
+        for (const m of to) await queueMail({ to: m.email, template: 'announcement', registrationId: m.registration_id, by: req.user!.email, priority: 9, key: `announce:${a!.id}:${m.registration_id}`, mail: templates.custom(s, { name: m.name, subject: title, body }) }, c);
+        await c.query(`update hk_announcements set emailed_at = now() where id = $1`, [a!.id]);
+      });
+      wake();
     }
     res.json({ ok: true, id: a!.id, emailing });
   });
@@ -549,9 +600,12 @@ export function adminRoutes(): Router {
     if (next.teamMin < 1 || next.teamMax < next.teamMin || next.teamMax > 6) throw bad('Team size must be 1–6, min ≤ max');
     for (const k of ['startsAt', 'endsAt', 'regOpensAt', 'regClosesAt', 'ideaDeadline']) if (next[k] && Number.isNaN(Date.parse(next[k]))) throw bad(`${k} is not a valid date`);
     if (next.upiId && !/^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(next.upiId)) throw bad('UPI ID looks wrong (expected name@bank)');
+    for (const k of ['contactPhone', 'supportWhatsapp']) if (next[k] && phone10(next[k]).replace(/\D/g, '').length < 10) throw bad('Support numbers need at least 10 digits.');
+    if (next.payHours > 720 || next.claimHours > 720) throw bad('Payment deadlines can be at most 720 hours (30 days).');
     const changed = Object.keys(next).filter((k) => JSON.stringify(next[k]) !== JSON.stringify((cur as any)[k]));
     await pool.query(`update hk_settings set data = $1, updated_at = now(), updated_by = $2 where id = 1`, [JSON.stringify(next), req.user!.email]);
     await audit(req.user!.email, 'settings.update', null, { changed: Object.fromEntries(changed.map((k) => [k, { from: (cur as any)[k], to: next[k] }])) });
+    placesChanged(); // a higher limit may give waiting teams a place
     res.json(next);
   });
   r.post('/settings/qr', requirePerm('settings'), fileUpload(), async (req: Request, res: Response) => {

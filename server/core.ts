@@ -42,32 +42,59 @@ pg.types.setTypeParser(1082, (v) => v);
 export const pool = new pg.Pool({
   connectionString: env.databaseUrl,
   ssl: /sslmode=require|neon\.tech|render\.com/.test(env.databaseUrl) ? { rejectUnauthorized: true } : undefined,
-  max: 8,
+  max: Number(e.DB_POOL_MAX || 15), // Neon's smallest size allows about 100 connections; its "-pooler" address allows thousands
   connectionTimeoutMillis: 10_000, // a stuck database gives an error the student can retry, not an endless spinner
   query_timeout: 30_000,
+  keepAlive: true,
 });
 // Neon closes idle connections when it sleeps; without a listener that error would stop the whole server.
-pool.on('error', (err) => console.error('[db] idle connection closed', err.message));
+pool.on('error', (err) => console.warn('[db] idle connection closed', err.message));
+
+/** The database can't be reached, is restarting, or has no free connection. Nothing was decided, so the student can simply try again. */
+export const isDbDown = (err: any) =>
+  /^(08|57P0|53300|53000)/.test(String(err?.code || '')) || ['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'ETIMEDOUT', 'EPIPE', 'EAI_AGAIN'].includes(err?.code)
+  || /Connection terminated|timeout exceeded when trying to connect|Client has encountered a connection error|not currently accepting connections/i.test(String(err?.message || ''))
+  // Neon's own gateway, when the database behind it can't start (or the plan's monthly hours are used up)
+  || /connect to compute|control plane|endpoint (is|has been) disabled|compute time quota|too many connections/i.test(String(err?.message || ''));
+
+/** Tries again after a short pause while the database is waking up or restarting. Only for work that is safe to repeat. */
+async function patiently<T>(fn: () => Promise<T>): Promise<T> {
+  for (let tries = 1; ; tries++) {
+    try { return await fn(); } catch (err) {
+      if (tries === 3 || !isDbDown(err)) throw err;
+      await new Promise((r) => setTimeout(r, 300 * tries));
+    }
+  }
+}
+const run = (sql: string, params: unknown[]) => (/^\s*select\b/i.test(sql) ? patiently(() => pool.query(sql, params)) : pool.query(sql, params));
 
 export async function q<T = any>(sql: string, params: unknown[] = []): Promise<T[]> {
-  return (await pool.query(sql, params)).rows as T[];
+  return (await run(sql, params)).rows as T[];
 }
 export async function q1<T = any>(sql: string, params: unknown[] = []): Promise<T | null> {
-  return ((await pool.query(sql, params)).rows[0] as T) ?? null;
+  return ((await run(sql, params)).rows[0] as T) ?? null;
 }
 
 export async function tx<T>(fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
-  const c = await pool.connect();
+  // Getting a connection and starting is safe to repeat; anything after that is not.
+  const c = await patiently(async () => {
+    const x = await pool.connect();
+    try { await x.query('begin'); return x; } catch (err) { x.release(err as Error); throw err; }
+  });
+  let broken: Error | undefined;
+  // Without this, losing the database in the middle of a transaction would stop the whole server.
+  const lost = (err: Error) => { broken = err; };
+  c.on('error', lost);
   try {
-    await c.query('begin');
     const out = await fn(c);
     await c.query('commit');
     return out;
   } catch (err) {
-    await c.query('rollback').catch(() => {});
+    await c.query('rollback').catch((e) => { broken ||= e; });
     throw err;
   } finally {
-    c.release();
+    c.off('error', lost);
+    c.release(broken); // a broken connection is thrown away, not reused
   }
 }
 
@@ -109,6 +136,8 @@ if (!redis) {
 redis?.on('error', (err) => console.error('[kv] redis error', err.message));
 
 export const kv = {
+  /** 'ok', or an error if Redis can't be reached. */
+  async ping() { if (redis) await redis.ping(); },
   async get(k: string) {
     if (redis) return redis.get(k);
     const hit = mem.get(k);
@@ -132,9 +161,9 @@ export const kv = {
   },
   async incr(k: string, ttlSec: number): Promise<number> {
     if (redis) {
-      const n = await redis.incr(k);
-      if (n === 1) await redis.expire(k, ttlSec);
-      return n;
+      // One step: a crash between "count" and "expire" would otherwise block that person for ever.
+      const out = await redis.multi().set(k, 0, 'EX', ttlSec, 'NX').incr(k).exec();
+      return Number(out![1][1]);
     }
     const n = Number((await kv.get(k)) || 0) + 1;
     const hit = mem.get(k);
@@ -167,7 +196,13 @@ export const DEFAULT_SETTINGS = {
   evalCriteria: ['Innovation', 'Technical depth', 'Design / UX', 'Presentation', 'Impact'] as string[], // judging sheet, 10 marks each
   qrFileId: '',            // official QR uploaded in /claude → Settings
   contactEmail: 'hackinfi26@gmail.com',
-  contactPhone: '',
+  contactPhone: '',        // support number for calls; empty = the page shows the email address only
+  supportWhatsapp: '',     // 10 digits or with country code; empty = no WhatsApp button
+  limitedSpots: 20,        // "Limited slots" is shown when this many places or fewer are left
+  payHours: 0,             // hours an unpaid team keeps its place; 0 = no deadline. Only affects teams that register after it is set
+  claimHours: 0,           // hours a team from the waiting list has to pay; 0 = no deadline
+  autoPromote: false,      // give a freed place to the next waiting team without an organiser
+  maintenance: '',         // a message here pauses every student action and is shown on the site; organisers can still work
   registrationsOpen: true,
   paymentsOpen: true,
   checkinOpen: true,
@@ -209,7 +244,8 @@ export async function audit(actor: string, action: string, registrationId: strin
 }
 
 export class HttpError extends Error {
-  constructor(public status: number, message: string) {
+  /** `extra` is sent along with the message, e.g. when to try again. */
+  constructor(public status: number, message: string, public extra: object = {}) {
     super(message);
   }
 }

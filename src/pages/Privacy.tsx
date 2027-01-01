@@ -47,6 +47,8 @@ export const Privacy: React.FC = () => (
             ['If you book accommodation', 'who is staying, male or female, food preference, room type, nights and any note you add.'],
             ['If you use the college bus', 'the morning and evening stop each person chose.'],
             ['At the event', 'when and at which gate each person checked in, and your team\'s judging marks.'],
+            ['If the website didn\'t work for you', 'an organiser can enter your team by hand from the details and payment screenshot you send us by phone, WhatsApp or email. They are kept in the same way as on the website.'],
+            ['If a page has an error', 'the error message, the page it happened on and your browser\'s name and version, never what you typed.'],
             ['To keep the site working', 'a record of the emails we sent you and the actions taken on your registration. Your internet (IP) address is used for a short time to block misuse, and our hosting companies may keep it in their logs.'],
           ]} />
         </Section>
@@ -84,7 +86,7 @@ export const Privacy: React.FC = () => (
         </Section>
 
         <Section title="How long we keep it">
-          <p>Registrations, payment screenshots, accommodation details and entry passes are deleted by 20 April 2027, along with any copies the organisers downloaded.</p>
+          <p>Registrations, payment screenshots, accommodation details and entry passes are deleted by 20 April 2027, along with our safety backups and any copies the organisers downloaded. If you cancel and register again, we keep a record of the earlier registration until then.</p>
         </Section>
 
         <Section title="Your choices">

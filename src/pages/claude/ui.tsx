@@ -6,7 +6,7 @@ import { PAY_LABEL, REG_LABEL } from '../../lib/hk.ts';
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
 export const Card: React.FC<{ title?: React.ReactNode; action?: React.ReactNode; className?: string; children: React.ReactNode }> = ({ title, action, className, children }) => (
-  <section className={cx('rounded-xl border border-white/[0.08] bg-[#11142a] p-4 sm:p-5', className)}>
+  <section className={cx('min-w-0 rounded-xl border border-white/[0.08] bg-[#11142a] p-4 sm:p-5', className)}>
     {(title || action) && (
       <div className="mb-4 flex items-center justify-between gap-3">
         {title && <h2 className="text-sm font-semibold text-white">{title}</h2>}
@@ -34,8 +34,8 @@ const PAY_TONE: Record<string, string> = { not_paid: 'slate', pending: 'amber', 
 const REG_TONE: Record<string, string> = { draft: 'slate', submitted: 'sky', waitlisted: 'orange', confirmed: 'emerald', cancelled: 'rose' };
 export const PayBadge: React.FC<{ s: string }> = ({ s }) => <Badge tone={PAY_TONE[s]}>{PAY_LABEL[s] || s}</Badge>;
 export const RegBadge: React.FC<{ s: string }> = ({ s }) => <Badge tone={REG_TONE[s]}>{REG_LABEL[s] || s}</Badge>;
-const JOB_TONE: Record<string, string> = { ok: 'emerald', sent: 'emerald', mock: 'violet', failed: 'rose', pending: 'amber', none: 'slate', skipped: 'slate' };
-const JOB_LABEL: Record<string, string> = { ok: 'Sent', sent: 'Sent', mock: 'Mock (not sent)', failed: 'Failed', pending: 'Pending', none: '—', skipped: 'Skipped' };
+const JOB_TONE: Record<string, string> = { ok: 'emerald', sent: 'emerald', mock: 'violet', failed: 'rose', pending: 'amber', processing: 'sky', delivered: 'emerald', queued: 'amber', none: 'slate', skipped: 'slate' };
+const JOB_LABEL: Record<string, string> = { ok: 'Sent', sent: 'Sent', mock: 'Mock (not sent)', failed: 'Failed', pending: 'Waiting', processing: 'Sending', delivered: 'Delivered', queued: 'Waiting', none: '—', skipped: 'Skipped' };
 export const JobBadge: React.FC<{ s: string; okLabel?: string }> = ({ s, okLabel }) => <Badge tone={JOB_TONE[s]}>{s === 'ok' && okLabel ? okLabel : JOB_LABEL[s] || s}</Badge>;
 /** Result of the automatic OCR pre-check of the screenshot. Advisory: approval stays manual. */
 export const AutoBadge: React.FC<{ a?: { status: string } | null }> = ({ a }) =>
@@ -49,7 +49,7 @@ export const Btn: React.FC<BtnProps> = ({ variant = 'ghost', size = 'md', busy, 
     disabled={disabled || busy}
     className={cx(
       'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 disabled:cursor-not-allowed disabled:opacity-50',
-      size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-3.5 py-2 text-sm',
+      size === 'sm' ? 'px-2.5 py-1.5 text-xs max-sm:min-h-11' : 'px-3.5 py-2 text-sm max-sm:min-h-11', // thumbs need 44px
       variant === 'primary' && 'bg-gradient-to-r from-cyan-400 to-violet-500 text-[#0b0d19] hover:brightness-110',
       variant === 'ghost' && 'border border-white/15 text-slate-200 hover:bg-white/5',
       variant === 'subtle' && 'text-slate-300 hover:bg-white/5',
@@ -63,7 +63,8 @@ export const Btn: React.FC<BtnProps> = ({ variant = 'ghost', size = 'md', busy, 
   </button>
 );
 
-export const input = 'w-full rounded-lg border border-white/10 bg-[#0b0d19] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-cyan-400/60 focus:outline-none focus:ring-1 focus:ring-cyan-400/40 [color-scheme:dark]';
+// 16px on phones: iPhones zoom the page into any smaller field.
+export const input = 'w-full rounded-lg border border-white/10 bg-[#0b0d19] px-3 py-2 text-base sm:text-sm max-sm:min-h-11 text-white placeholder:text-slate-500 focus:border-cyan-400/60 focus:outline-none focus:ring-1 focus:ring-cyan-400/40 [color-scheme:dark]';
 export const Field: React.FC<{ label: string; hint?: string; children: React.ReactNode; className?: string }> = ({ label, hint, children, className }) => (
   <label className={cx('block', className)}>
     <span className="mb-1 block text-xs font-medium text-slate-400">{label}</span>

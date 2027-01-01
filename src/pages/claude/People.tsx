@@ -1,7 +1,8 @@
 // Participants table, teams list, and the full registration profile (edit, passes, check-in, emails, audit).
 import React, { useEffect, useState } from 'react';
 import { Search, Download, Mail, ChevronUp, ChevronDown, FileDown, Ban, RotateCcw, LogIn, Undo2, Pencil, Send, RefreshCw } from 'lucide-react';
-import { api, useApi, inr, when } from '../../lib/hk.ts';
+import { api, useApi, useSettings, inr, when } from '../../lib/hk.ts';
+import { AddPayment } from './Manual.tsx';
 import { Card, Badge, PayBadge, RegBadge, JobBadge, Btn, Modal, Empty, Skeleton, ErrorLine, input, Field, useToast, cx, downloadUrl } from './ui.tsx';
 import { ReceiptViewer } from './Payments.tsx';
 
@@ -38,6 +39,7 @@ export const Profile: React.FC<{ id: string; perms: string[]; onChanged?: () => 
   const [mail, setMail] = useState({ subject: '', body: '' });
   const [busy, setBusy] = useState('');
   const [receipt, setReceipt] = useState<any>(null);
+  const [adding, setAdding] = useState(false);
   const refresh = () => { d.reload(); onChanged?.(); };
   const act = async (key: string, fn: () => Promise<any>, ok: string) => {
     setBusy(key);
@@ -58,9 +60,12 @@ export const Profile: React.FC<{ id: string; perms: string[]; onChanged?: () => 
         </div>
         <div className="ml-auto flex flex-wrap gap-1.5"><RegBadge s={r.status} /><PayBadge s={r.payment_status} /></div>
       </div>
-      {r.cancel_reason && <p className="text-xs text-rose-300">Cancelled: {r.cancel_reason}</p>}
+      {r.status === 'cancelled' && <p className="text-xs text-rose-300">Cancelled {r.cancelled_by === 'student' ? 'by the team' : r.cancelled_by === 'expired' ? 'automatically (not paid in time)' : 'by an organiser'}{r.cancelled_at && ` · ${when(r.cancelled_at)}`}{r.cancel_reason && ` · ${r.cancel_reason}`}</p>}
+      {r.source === 'manual' && <p className="text-xs text-violet-200">Entered by an organiser. See History for who and why.</p>}
+      {r.pay_by && r.status === 'submitted' && <p className="text-xs text-amber-200">Has to pay by {when(r.pay_by)}, or the place is given back.</p>}
 
       <div className="flex flex-wrap gap-2">
+        {can(perms, 'regs.manual') && r.status === 'submitted' && ['not_paid', 'rejected', 'resubmit'].includes(r.payment_status) && <Btn size="sm" onClick={() => setAdding(true)}>Add their payment</Btn>}
         {r.payment_status === 'approved' && <Btn size="sm" onClick={() => downloadUrl(`/api/admin/registrations/${r.id}/passes.pdf`)}><FileDown className="h-3.5 w-3.5" /> Entry passes PDF</Btn>}
         {r.payment_status === 'approved' && can(perms, 'mail.send') && <Btn size="sm" busy={busy === 'resend'} onClick={() => act('resend', () => api(`/admin/registrations/${r.id}/retry`, { method: 'POST', body: { job: 'email', force: true } }), 'Confirmation email re-sent (see email log for status)')}><RefreshCw className="h-3.5 w-3.5" /> Resend confirmation</Btn>}
         {can(perms, 'regs.edit') && r.status === 'waitlisted' && <Btn size="sm" busy={busy === 'promote'} onClick={() => act('promote', () => api(`/admin/registrations/${r.id}/action`, { method: 'POST', body: { action: 'promote' } }), 'Promoted from waiting list')}>Promote from waitlist</Btn>}
@@ -153,6 +158,7 @@ export const Profile: React.FC<{ id: string; perms: string[]; onChanged?: () => 
         </ul>
       </Card>
 
+      {adding && <AddPayment id={r.id} fee={r.fee_expected} onClose={() => setAdding(false)} onSaved={refresh} />}
       <Modal open={!!editing} onClose={() => setEditing(null)} title={`Edit ${editing?.name || ''}`}>{editing && <EditMember m={editing} onSaved={refresh} onClose={() => setEditing(null)} />}</Modal>
       <Modal open={!!receipt} wide onClose={() => setReceipt(null)} title="Payment receipt">{receipt && <ReceiptViewer fileId={receipt.file_id} mime={receipt.mime} />}</Modal>
     </div>
@@ -229,7 +235,7 @@ export const Participants: React.FC<{ demo: string; perms: string[]; preset?: Re
                 <th className="w-8 px-3"><input type="checkbox" aria-label="Select page" checked={rows.length > 0 && rows.every((r) => sel.has(r.member_id))} onChange={(e) => setSel(e.target.checked ? new Set(rows.map((r) => r.member_id)) : new Set())} /></th>
                 {COLS.map((c) => (
                   <th key={c.key} className="whitespace-nowrap px-3 py-2.5 font-medium">
-                    {c.sort ? <button className="inline-flex items-center gap-0.5 hover:text-white" onClick={() => sortBy(c.sort!)}>{c.label}{f.sort === c.sort && (f.dir === 'asc' ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />)}</button> : c.label}
+                    {c.sort ? <button className="inline-flex items-center gap-0.5 hover:text-white max-sm:min-h-11" onClick={() => sortBy(c.sort!)}>{c.label}{f.sort === c.sort && (f.dir === 'asc' ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />)}</button> : c.label}
                   </th>
                 ))}
               </tr>
@@ -290,25 +296,50 @@ const BulkEmail: React.FC<{ open: boolean; onClose: () => void; registrationIds:
 };
 
 /* ---------------- Teams ---------------- */
-export const Teams: React.FC<{ demo: string; perms: string[] }> = ({ demo, perms }) => {
+const PAGE = 60; // the server sends this many
+export const Teams: React.FC<{ demo: string; perms: string[]; status?: string }> = ({ demo, perms, status: first = '' }) => {
+  const toast = useToast();
   const [q, setQ] = useState('');
   const [deb, setDeb] = useState('');
-  useEffect(() => { const t = setTimeout(() => setDeb(q), 300); return () => clearTimeout(t); }, [q]);
-  const list = useApi<any[]>(`/admin/teams?demo=${demo}&q=${encodeURIComponent(deb)}`, []);
+  const [status, setStatus] = useState(first);
+  const [page, setPage] = useState(0);
+  useEffect(() => { const t = setTimeout(() => { setDeb(q); setPage(0); }, 300); return () => clearTimeout(t); }, [q]);
+  useEffect(() => { setStatus(first); setPage(0); }, [first]);
+  const list = useApi<any[]>(`/admin/teams?demo=${demo}&q=${encodeURIComponent(deb)}&status=${status}&page=${page}`, []);
+  const event = useSettings();
   const [open, setOpen] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const waiting = status === 'waitlisted';
+  const next = waiting && page === 0 && !deb ? list.data?.[0] : null;
+  const free = event.data?.spotsLeft; // null = no limit
   return (
     <div className="space-y-4">
-      <div className="relative w-full sm:w-72">
-        <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" />
-        <input className={cx(input, 'pl-8')} placeholder="Team name or ID" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search teams" />
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-72">
+          <Search className="pointer-events-none absolute left-2.5 top-3.5 h-4 w-4 text-slate-500 sm:top-2.5" />
+          <input className={cx(input, 'pl-8')} placeholder="Team name or ID" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search teams" />
+        </div>
+        <select className={cx(input, '!w-auto')} value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }} aria-label="Status">
+          <option value="">All teams</option><option value="submitted">Registered, not confirmed</option><option value="confirmed">Confirmed</option><option value="waitlisted">Waiting list</option><option value="cancelled">Cancelled</option>
+        </select>
       </div>
+      {next && can(perms, 'regs.edit') && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-cyan-400/20 bg-cyan-400/5 px-4 py-3 text-sm text-cyan-100">
+          <span className="min-w-0 flex-1">{free === 0 ? 'No place is free. Cancel a team or raise "Max teams" in Settings first.' : <>{free == null ? 'There is no limit on teams.' : `${free} ${free === 1 ? 'place is' : 'places are'} free.`} Next in line: <b className="text-white">{next.team_name || next.ref}</b></>}</span>
+          <Btn size="sm" variant="primary" busy={busy} disabled={free === 0} onClick={async () => {
+            if (!window.confirm(`Give a place to ${next.team_name || next.ref}? Their leader gets an email asking them to pay.`)) return;
+            setBusy(true);
+            try { await api(`/admin/registrations/${next.id}/action`, { method: 'POST', body: { action: 'promote' } }); toast(`${next.team_name || next.ref} has a place now`); list.reload(); event.reload(); } catch (e: any) { toast(e.message, 'err'); } finally { setBusy(false); }
+          }}>Give them the place</Btn>
+        </div>
+      )}
       <ErrorLine error={list.error} retry={list.reload} />
-      {list.loading && !list.data ? <Skeleton /> : !list.data?.length ? <Empty title="No teams yet" /> : (
+      {list.loading && !list.data ? <Skeleton /> : !list.data?.length ? <Empty title={deb || status || page ? 'No team matches' : 'No teams yet'} /> : (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {list.data.map((t) => (
+          {list.data.map((t, i) => (
             <button key={t.id} onClick={() => setOpen(t.id)} className="rounded-xl border border-white/[0.08] bg-[#11142a] p-4 text-left hover:border-cyan-400/30">
               <div className="flex items-center justify-between gap-2"><span className="font-semibold text-white">{t.team_name || '—'}</span><span className="font-mono text-xs text-slate-500">{t.ref}</span></div>
-              <div className="mt-2 flex flex-wrap gap-1.5"><RegBadge s={t.status} /><PayBadge s={t.payment_status} /><Badge>{inr(t.fee_expected)}</Badge></div>
+              <div className="mt-2 flex flex-wrap gap-1.5">{waiting && !deb && <Badge tone="cyan">No. {page * PAGE + i + 1}</Badge>}<RegBadge s={t.status} /><PayBadge s={t.payment_status} /><Badge>{inr(t.fee_expected)}</Badge>{t.source === 'manual' && <Badge tone="violet">Manual entry</Badge>}{t.pay_by && t.status === 'submitted' && <Badge tone="amber">Pay by {when(t.pay_by)}</Badge>}</div>
               <ul className="mt-3 space-y-1 text-xs">
                 {t.members.map((m: any) => (
                   <li key={m.id} className="flex items-center justify-between gap-2 text-slate-300">
@@ -319,6 +350,11 @@ export const Teams: React.FC<{ demo: string; perms: string[] }> = ({ demo, perms
               </ul>
             </button>
           ))}
+        </div>
+      )}
+      {(page > 0 || list.data?.length === PAGE) && (
+        <div className="flex items-center justify-end gap-2 text-xs text-slate-400">
+          <Btn size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Btn> Page {page + 1} <Btn size="sm" disabled={(list.data?.length || 0) < PAGE} onClick={() => setPage(page + 1)}>Next</Btn>
         </div>
       )}
       <Modal open={!!open} wide onClose={() => setOpen(null)} title="Team">{open && <Profile id={open} perms={perms} onChanged={list.reload} />}</Modal>

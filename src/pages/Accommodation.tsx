@@ -1,18 +1,20 @@
 // Accommodation: who stays, male/female, food, AC / non-AC, nights, then payment. Hostel details arrive by email on the event day.
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { MapPin, UtensilsCrossed, Users, MailCheck, Loader2, ArrowUpRight, Check, Clock, BedDouble } from 'lucide-react';
+import { Bus, MapPin, UtensilsCrossed, Users, MailCheck, Loader2, Check, Clock, BedDouble } from 'lucide-react';
 import { Shell, ErrorBox, GoogleButton, PayStep } from './Register.tsx';
 import { EVENT } from '../data/event.ts';
-import { api, useApi, useTabState, clearTabState, signInUrl, AUTH_ERRORS, inr } from '../lib/hk.ts';
+import { RegisterCta, RegisterNote } from '../components/Register.tsx';
+import { api, useApi, useSettings, useTabState, clearTabState, signInUrl, AUTH_ERRORS, inr } from '../lib/hk.ts';
 
 const card = 'px p-5 sm:p-7';
 const muted = 'text-[#bdb8e0]';
 const FACTS = [
   { icon: MapPin, title: 'Who can stay', text: 'Students travelling 30 km or more to reach SNIST.' },
   { icon: Users, title: 'Separate hostels', text: 'Boys and girls stay in different hostels, even if they are in the same team.' },
+  { icon: BedDouble, title: 'Separate from your team fee', text: 'The stay has its own price, per person and per night. AC and non-AC rooms cost different amounts. You see the total before you pay.' },
   { icon: UtensilsCrossed, title: 'Food', text: 'Dinner and breakfast are included. Tell us if you eat veg or non-veg.' },
-  { icon: MailCheck, title: 'Hostel details', text: 'Your hostel and its location are shared on the day of the event, by email and on this page. Check your Spam folder too.' },
+  { icon: MailCheck, title: 'Hostel details', text: 'Your hostel and its location are shared on the day of the event, by email to the team leader and on this page. Check your Spam folder too.' },
+  { icon: Bus, title: 'Using the college bus too?', text: 'Choose your bus stops on your dashboard, for the days you travel from home. A hostel booking does not include a bus.' },
 ];
 const ROOM: Record<string, string> = { ac: 'AC', non_ac: 'Non-AC' };
 const GENDER: Record<string, string> = { male: 'Male', female: 'Female' };
@@ -194,17 +196,18 @@ const Booking: React.FC<{ data: any; settings: any; reload: () => void }> = ({ d
 export const Accommodation: React.FC = () => {
   const auth = useApi('/auth/me');
   const user = auth.data?.user;
-  const settings = useApi('/public/settings');
+  const settings = useSettings();
   const stay = useApi(user ? '/student/stay' : null, [user?.id]);
+  const expired = stay.error?.status === 401; // signed out since this page opened
   const email = settings.data?.contactEmail || EVENT.contactEmail;
-  const authError = new URLSearchParams(window.location.search).get('auth_error');
-  const failed = auth.error || settings.error || stay.error;
+  const authError = expired ? 'expired' : new URLSearchParams(window.location.search).get('auth_error');
+  const failed = auth.error || settings.error || (expired ? null : stay.error);
   useEffect(() => { document.title = `Accommodation — ${EVENT.name} ${EVENT.edition}`; }, []);
 
   let body: React.ReactNode;
   if (failed) body = <ErrorBox>{(failed as Error).message} <button className="ml-1 underline" onClick={() => { auth.reload(); settings.reload(); stay.reload(); }}>Retry</button></ErrorBox>;
-  else if ((auth.loading && !auth.data) || (settings.loading && !settings.data) || (user && !stay.data)) body = <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-[#b57bff]" aria-label="Loading" /></div>;
-  else if (!user) {
+  else if ((auth.loading && !auth.data) || (settings.loading && !settings.data) || (user && !stay.data && !expired)) body = <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-[#b57bff]" aria-label="Loading" /></div>;
+  else if (!user || expired) {
     body = (
       <section className={`${card} text-center`}>
         <h2 className="text-xl font-semibold">Book your stay</h2>
@@ -218,7 +221,8 @@ export const Accommodation: React.FC = () => {
       <section className={`${card} text-center`}>
         <h2 className="text-xl font-semibold">Register your team first</h2>
         <p className={`mt-2 text-sm ${muted}`}>Then come back here to book a stay for your team.</p>
-        <Link to="/register" className="px-btn mt-5 inline-flex items-center gap-2 px-6 py-3 font-semibold">Register your team <ArrowUpRight className="h-4 w-4" /></Link>
+        <div className="mt-5"><RegisterCta /></div>
+        <RegisterNote className="mt-3 text-sm font-semibold text-[#5ff0e6]" />
       </section>
     );
   } else body = <Booking key={stay.data.registration.ref} data={stay.data} settings={settings.data} reload={stay.reload} />;

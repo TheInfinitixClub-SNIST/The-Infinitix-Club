@@ -3,6 +3,7 @@
 // a "successful" status and our payee (UPI ID or payee name). All four pass → 'auto_verified' ("partially verified");
 // anything missing → 'needs_review' ("under verification"). An organiser still checks the bank and clicks Approve.
 import os from 'node:os';
+import type { ServerResponse } from 'node:http';
 import { createWorker } from 'tesseract.js';
 import { q, q1, getSettings } from './core';
 
@@ -61,9 +62,30 @@ export const MAX_PIXELS = 5_000_000;
 // ponytail: one OCR at a time, fresh worker per check (frees ~150 MB on the 512 MB free instance between runs).
 // Swap for a long-lived worker pool if uploads ever queue up.
 let chain: Promise<unknown> = Promise.resolve();
+let waiting = 0;
+export const ocrWaiting = () => waiting;
+
+// Reading one screenshot takes about half a second of a full CPU, and our server has half a CPU. It only helps the organisers, so it
+// waits while students are using the site: more than 5 requests still waiting for an answer, or more than 50 in the last 5 seconds.
+// After 10 minutes it goes ahead anyway.
+const times = new Float64Array(50);
+let at = 0;
+let open = 0;
+export const countRequest = (res: ServerResponse) => {
+  times[at] = Date.now(); at = (at + 1) % times.length;
+  open++; res.once('close', () => { open--; });
+};
+let lineWaiting = () => false;
+/** Students who were asked to come back in a moment are not visible as requests, but they are still waiting. */
+export const holdWhile = (fn: () => boolean) => { lineWaiting = fn; };
+async function quiet() {
+  const since = Date.now();
+  while ((open > 5 || Date.now() - times[at] < 5000 || lineWaiting()) && Date.now() - since < 600_000) await new Promise((r) => setTimeout(r, 1000));
+}
 
 export function checkReceipt(paymentId: string): Promise<AutoCheck | null> {
-  const run = chain.then(() => doCheck(paymentId));
+  waiting++;
+  const run = chain.then(quiet).then(() => doCheck(paymentId)).finally(() => { waiting--; });
   chain = run.catch(() => {});
   return run;
 }
@@ -98,6 +120,6 @@ async function doCheck(paymentId: string): Promise<AutoCheck | null> {
 
 /** On boot: check open payments that were uploaded before this feature existed (or while the server was down). */
 export async function backfillReceiptChecks() {
-  const rows = await q(`select id from hk_payments where auto_check is null and status in ('pending','under_review') order by created_at limit 50`);
+  const rows = await q(`select id from hk_payments where auto_check is null and status in ('pending','under_review') order by created_at limit 2000`);
   for (const r of rows) await checkReceipt(r.id).catch((e) => console.error('[receipt-check]', r.id, e.message));
 }

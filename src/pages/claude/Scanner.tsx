@@ -1,16 +1,19 @@
 // Gate scanner: camera QR scan (BarcodeDetector, falling back to jsQR), backup-code entry, search, colour-coded verdict,
 // explicit "Confirm check-in" after the volunteer compares the person with the pass. Works on phones, tablets, laptops.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, CameraOff, Flashlight, Search, KeyRound, CheckCircle2, AlertTriangle, XCircle, Loader2, History, RotateCcw, Users } from 'lucide-react';
-import { api, useApi, when, PAY_LABEL } from '../../lib/hk.ts';
-import { Btn, input, cx, useToast } from './ui.tsx';
+import { Camera, CameraOff, Flashlight, Search, KeyRound, CheckCircle2, AlertTriangle, XCircle, Loader2, History, RotateCcw, Users, WifiOff } from 'lucide-react';
+import { api, useApi, when, signInUrl, PAY_LABEL } from '../../lib/hk.ts';
+import { Btn, input, cx } from './ui.tsx';
 
-type Verdict = { result: 'valid' | 'already' | 'invalid' | 'checked_in'; message: string; person?: any; method: string };
+/** `unsaved`: the server never answered, so nobody knows yet. It must never look like "checked in", and never like "not valid" either. */
+type Verdict = { result: 'valid' | 'already' | 'invalid' | 'checked_in' | 'unsaved'; message: string; person?: any; method: string };
+const noAnswer = (e: any) => !e.status || e.status >= 500 || e.status === 429;
 
 const tone = {
   valid: { bg: 'bg-emerald-500/15 border-emerald-400', icon: CheckCircle2, text: 'text-emerald-200', title: 'VALID — check the person, then confirm' },
   checked_in: { bg: 'bg-emerald-500/25 border-emerald-300', icon: CheckCircle2, text: 'text-emerald-100', title: 'CHECKED IN' },
   already: { bg: 'bg-amber-400/15 border-amber-300', icon: AlertTriangle, text: 'text-amber-100', title: 'ALREADY CHECKED IN' },
+  unsaved: { bg: 'bg-amber-400/20 border-amber-300', icon: WifiOff, text: 'text-amber-100', title: 'NOT SAVED YET — try again' },
   invalid: { bg: 'bg-rose-500/15 border-rose-400', icon: XCircle, text: 'text-rose-100', title: 'NOT VALID — do not admit' },
 };
 
@@ -49,12 +52,17 @@ function useCamera(onCode: (text: string) => void, paused: boolean) {
         s.getTracks().forEach((t) => t.stop());
         s = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: own.deviceId } }, audio: false });
       }
+      // The phone was locked, or another app took the camera: show "Start camera" again instead of a frozen picture.
+      s.getVideoTracks()[0].addEventListener('ended', () => { setStream(null); setError('The camera stopped. Tap Start camera.'); });
       setStream(s);
       setDevices(all);
       const caps: any = s.getVideoTracks()[0].getCapabilities?.() || {};
       setTorch(caps.torch ? false : null);
     } catch (e: any) {
-      setError(e.name === 'NotAllowedError' ? 'Camera permission was denied. Allow camera access in the browser settings, then tap Start camera.' : e.name === 'NotFoundError' ? 'No camera found on this device. Type the backup code instead.' : `Camera error: ${e.message}`);
+      setError(e.name === 'NotAllowedError' ? 'Camera permission was denied. Allow camera access in the browser settings, then tap Start camera.' : e.name === 'NotFoundError' ? 'No camera found on this device. Type the backup code instead.'
+        : e.name === 'NotReadableError' ? 'Another app is using the camera. Close it (WhatsApp, Camera, a video call), then tap Start camera.'
+        : e.name === 'OverconstrainedError' ? 'That camera is not available any more. Tap Start camera again.' : `Camera error: ${e.message}. Type the backup code instead.`);
+      if (e.name === 'OverconstrainedError') { setDeviceId(''); localStorage.removeItem('hk_cam'); } // a remembered camera that is gone
     }
   }, [deviceId, stream]);
 
@@ -136,7 +144,7 @@ const PersonCard: React.FC<{ v: Verdict }> = ({ v }) => {
 };
 
 export const Scanner: React.FC<{ demo: string; standalone?: boolean }> = ({ demo, standalone }) => {
-  const toast = useToast();
+  const [problem, setProblem] = useState<{ text: string; q: string; signIn: boolean } | null>(null);
   const [gate, setGate] = useState(() => localStorage.getItem('hk_gate') || 'Main gate');
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [busy, setBusy] = useState(false);
@@ -166,8 +174,11 @@ export const Scanner: React.FC<{ demo: string; standalone?: boolean }> = ({ demo
         record(out.person?.name || 'Unknown pass', out.result);
         if (navigator.vibrate) navigator.vibrate(out.result === 'valid' ? 80 : [60, 60, 60]);
       }
+      setProblem(null);
     } catch (e: any) {
-      toast(e.message, 'err');
+      last.current = { text: '', at: 0 }; // the same pass may be scanned again straight away
+      setProblem({ text: e.status === 401 ? 'You have been signed out.' : noAnswer(e) ? 'No answer from the server. This pass was NOT checked.' : e.message, q: e.status === 401 ? '' : q, signIn: e.status === 401 });
+      if (navigator.vibrate) navigator.vibrate([60, 60, 60]);
     } finally {
       setBusy(false);
     }
@@ -187,14 +198,17 @@ export const Scanner: React.FC<{ demo: string; standalone?: boolean }> = ({ demo
     if (!verdict?.person) return;
     setBusy(true);
     try {
-      await api('/admin/gate/checkin', { method: 'POST', body: { passId: verdict.person.pass_id, gate, method: verdict.method } });
+      // Safe to repeat: one pass has one check-in, whoever asks and however often.
+      await api('/admin/gate/checkin', { method: 'POST', retry: true, signal: AbortSignal.timeout?.(20_000), body: { passId: verdict.person.pass_id, gate, method: verdict.method } });
       setVerdict({ ...verdict, result: 'checked_in', message: `Welcome in, ${verdict.person.name.split(' ')[0]}!` });
       record(verdict.person.name, 'checked_in');
       stats.reload();
       setTimeout(() => setVerdict((v) => (v?.result === 'checked_in' ? null : v)), 1800);
     } catch (e: any) {
-      // 409 from a second gate: show who got there first.
-      setVerdict({ ...verdict, result: e.status === 409 ? 'already' : 'invalid', message: e.message });
+      if (noAnswer(e) || e.status === 401) {
+        setVerdict({ ...verdict, result: 'unsaved', message: e.status === 401 ? 'You have been signed out. Sign in again, then scan this pass once more.' : 'The pass is valid, but the check-in did not reach the server. Stay on this screen and press Try again. No internet? Write the name on paper and check them in later.' });
+        record(verdict.person.name, 'unsaved');
+      } else setVerdict({ ...verdict, result: e.data?.result === 'already' ? 'already' : 'invalid', message: e.message, person: e.data?.person || verdict.person }); // a second gate got there first: show which one
     } finally {
       setBusy(false);
     }
@@ -205,7 +219,10 @@ export const Scanner: React.FC<{ demo: string; standalone?: boolean }> = ({ demo
     <div className={cx('mx-auto grid max-w-6xl gap-5 lg:grid-cols-[1.1fr_1fr]', standalone && 'p-3 sm:p-6')}>
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2 text-xs text-slate-400">Gate <input className={cx(input, 'w-40 py-1.5')} value={gate} onChange={(e) => setGate(e.target.value)} aria-label="Gate name" /></label>
+          <div className="flex rounded-lg border border-white/10 p-0.5" role="group" aria-label="Your gate">
+            {['Gate 1', 'Gate 2'].map((g) => <button key={g} type="button" aria-pressed={gate === g} onClick={() => setGate(g)} className={cx('min-h-10 rounded-md px-3 text-sm', gate === g ? 'bg-cyan-300 font-semibold text-[#04212a]' : 'text-slate-300')}>{g}</button>)}
+          </div>
+          <input className={cx(input, '!w-32 py-1.5')} value={gate} maxLength={40} onChange={(e) => setGate(e.target.value)} aria-label="Gate name" />
           <span className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-white/5 px-2.5 py-1.5 text-xs text-slate-300"><Users className="h-3.5 w-3.5 text-cyan-300" /> {stats.data ? `${stats.data.checkedIn} / ${stats.data.total} in` : '…'}</span>
         </div>
         <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-white/10 bg-black">
@@ -235,11 +252,21 @@ export const Scanner: React.FC<{ demo: string; standalone?: boolean }> = ({ demo
       </div>
 
       <div className="space-y-4">
+        {problem && !verdict && (
+          <div className="rounded-2xl border-2 border-amber-300 bg-amber-400/15 p-4 text-amber-100" role="alert">
+            <p className="flex items-start gap-2 font-semibold"><WifiOff className="mt-0.5 h-5 w-5 shrink-0" /> {problem.text}</p>
+            <div className="mt-3 flex gap-2">
+              {problem.signIn ? <a className="inline-flex min-h-11 items-center rounded-lg bg-white px-4 text-sm font-semibold text-slate-900" href={signInUrl('/claude/scanner')}>Sign in again</a>
+                : <Btn variant="primary" busy={busy} onClick={() => lookup(problem.q)}>Try again</Btn>}
+              <Btn onClick={() => setProblem(null)}>Close</Btn>
+            </div>
+          </div>
+        )}
         {verdict ? (
           <>
             <PersonCard v={verdict} />
             <div className="grid grid-cols-2 gap-2">
-              {verdict.result === 'valid' && <Btn variant="success" className="col-span-2 py-3 text-base" busy={busy} onClick={confirm}><CheckCircle2 className="h-5 w-5" /> Confirm check-in</Btn>}
+              {['valid', 'unsaved'].includes(verdict.result) && <Btn variant="success" className="col-span-2 py-3 text-base" busy={busy} onClick={confirm}><CheckCircle2 className="h-5 w-5" /> {busy ? 'Saving…' : verdict.result === 'unsaved' ? 'Try again' : 'Confirm check-in'}</Btn>}
               <Btn className="col-span-2 py-2.5" onClick={reset}><RotateCcw className="h-4 w-4" /> Scan next</Btn>
             </div>
           </>
@@ -278,7 +305,7 @@ export const Scanner: React.FC<{ demo: string; standalone?: boolean }> = ({ demo
           <h3 className="mb-2 flex items-center gap-2 text-sm font-medium text-white"><History className="h-4 w-4 text-slate-400" /> This device's scans</h3>
           {history.length === 0 ? <p className="text-xs text-slate-500">Nothing scanned yet.</p> : (
             <ul className="max-h-48 space-y-1 overflow-y-auto text-xs">
-              {history.map((h, i) => <li key={i} className="flex justify-between gap-2"><span className="text-slate-300">{h.name}</span><span className={h.result === 'checked_in' || h.result === 'valid' ? 'text-emerald-300' : h.result === 'already' ? 'text-amber-300' : 'text-rose-300'}>{h.result.replace('_', ' ')} · {when(h.at)}</span></li>)}
+              {history.map((h, i) => <li key={i} className="flex justify-between gap-2"><span className="text-slate-300">{h.name}</span><span className={h.result === 'checked_in' || h.result === 'valid' ? 'text-emerald-300' : ['already', 'unsaved'].includes(h.result) ? 'text-amber-300' : 'text-rose-300'}>{h.result.replace('_', ' ')} · {when(h.at)}</span></li>)}
             </ul>
           )}
         </div>

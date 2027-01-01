@@ -1,7 +1,7 @@
 // Google OAuth 2.0 (authorization-code flow, server side), Redis-backed sessions, roles and permissions.
 import type { Request, Response, NextFunction, Router } from 'express';
 import express from 'express';
-import { env, kv, q1, randomToken, sessionSecret, HttpError, audit } from './core';
+import { env, kv, pool, q1, randomToken, sessionSecret, HttpError, audit } from './core';
 import crypto from 'node:crypto';
 
 export type Role = 'super' | 'payment' | 'coordinator' | 'gate';
@@ -16,6 +16,8 @@ declare global {
 export const PERMS = {
   'regs.view': ['super', 'payment', 'coordinator'],
   'regs.edit': ['super', 'coordinator'],
+  'regs.manual': ['super', 'payment', 'coordinator'], // approving the payment still needs pay.decide
+  'system': ['super', 'coordinator'],
   'pay.view': ['super', 'payment'],
   'pay.decide': ['super', 'payment'],
   'mail.send': ['super', 'payment', 'coordinator'],
@@ -114,21 +116,23 @@ export function csrf(req: Request, _res: Response, next: NextFunction) {
 }
 
 /** Fixed-window limiter backed by Redis. */
-export const rateLimit = (name: string, max: number, windowSec: number, key: (req: Request) => string = (r) => r.ip || 'x') =>
-  async (req: Request, _res: Response, next: NextFunction) => {
-    try {
-      const n = await kv.incr(`rl:${name}:${key(req)}`, windowSec);
-      if (n > max) return next(new HttpError(429, 'Too many attempts. Wait a minute and try again.'));
-      next();
-    } catch (err) {
-      next(err);
+export const rateLimit = (name: string, limit: number, windowSec: number, key: (req: Request) => string = (r) => r.ip || 'x', limitFor?: (req: Request) => number) =>
+  async (req: Request, res: Response, next: NextFunction) => {
+    let n = 0;
+    try { n = await kv.incr(`rl:${name}:${key(req)}`, windowSec); } catch (err: any) {
+      console.error('[kv] rate limit unavailable', err.message); // Redis is down: serving students matters more than counting them
     }
+    if (n <= (limitFor?.(req) ?? limit)) return next();
+    res.setHeader('retry-after', String(Math.min(windowSec, 60)));
+    next(new HttpError(429, 'Too many attempts. Wait a minute and try again.'));
   };
 
 const safeNext = (n: unknown) => (typeof n === 'string' && n.startsWith('/') && !n.startsWith('//') ? n : '/hackathon/me');
 const callbackUrl = () => env.googleCallbackUrl || `${env.appBaseUrl}/api/auth/google/callback`;
 
 async function upsertUser(sub: string, email: string, name: string | null, picture: string | null) {
+  // An organiser registered this person by hand before they ever signed in: Google has just proved the address is theirs, so the account is now theirs.
+  await pool.query(`update hk_users set google_sub = $1 where email = $2 and google_sub = $3`, [sub, email.toLowerCase(), `manual:${email.toLowerCase()}`]);
   return (await q1<{ id: string }>(
     `insert into hk_users (google_sub, email, name, picture, last_login_at) values ($1, $2, $3, $4, now())
      on conflict (google_sub) do update set email = excluded.email, name = excluded.name, picture = excluded.picture, last_login_at = now()
@@ -139,7 +143,8 @@ async function upsertUser(sub: string, email: string, name: string | null, pictu
 
 export function authRoutes(): Router {
   const r = express.Router();
-  r.use(rateLimit('auth', 1000, 600)); // per IP, and a whole campus shares one; Google handles passwords, so nothing here can be guessed
+  // Per IP, and a whole campus (1,500 teams) can share one address. Google handles passwords, so nothing here can be guessed.
+  r.use(rateLimit('auth', 20_000, 600));
 
   r.get('/google', async (req, res) => {
     const next = safeNext(req.query.next);
@@ -162,10 +167,17 @@ export function authRoutes(): Router {
   });
 
   r.get('/google/callback', async (req, res) => {
-    const fail = (why: string, next = '/register') => res.redirect(`${env.appBaseUrl}${next}?auth_error=${why}`);
+    const fail = (why: string, next = '/register') => {
+      const [path, query = ''] = next.split('#')[0].split('?');
+      const q = new URLSearchParams(query);
+      q.set('auth_error', why);
+      res.redirect(`${env.appBaseUrl}${path}?${q}`);
+    };
     const state = String(req.query.state || '');
     const saved = state && cookies(req)[STATE_COOKIE] === state ? await kv.take(`oauth:${state}`) : null;
     setCookie(res, STATE_COOKIE, '', 0);
+    // Google's page was opened twice, or Back was pressed after signing in: they are already signed in, so there is nothing to complain about.
+    if (!saved && req.user) return res.redirect(`${env.appBaseUrl}/hackathon/me`);
     if (!saved) return fail('state');
     const { next } = JSON.parse(saved);
     if (req.query.error || !req.query.code) return fail('cancelled', next);

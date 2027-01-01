@@ -2,13 +2,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft, ArrowRight, Plus, Trash2, ShieldCheck, Loader2, Copy, Check, Download, Smartphone, Upload, FileText,
-  RefreshCw, Lock, AlertTriangle, CloudCheck, LogOut,
+  RefreshCw, Lock, AlertTriangle, Clock, CloudCheck, LogOut,
 } from 'lucide-react';
+import { Help, RegisterNote } from '../components/Register.tsx';
+import { MaintenanceBar } from '../components/Fallback.tsx';
 import { InfinitixBadge } from '../components/PixelArt.tsx';
 import { QrImage } from '../components/QrImage.tsx';
 import { EVENT } from '../data/event.ts';
 import { COLLEGES } from '../data/colleges.ts';
-import { api, upload, useApi, signInUrl, devSignInUrl, signOut, useProblems, useTabState, clearTabState, AUTH_ERRORS, inr, upiLink } from '../lib/hk.ts';
+import { api, upload, useApi, useSettings, loadSettings, registration, inIST, signInUrl, devSignInUrl, signOut, useProblems, useTabState, clearTabState, AUTH_ERRORS, inr, upiLink } from '../lib/hk.ts';
 
 /* ============================================================================
    Registration: Google sign-in → team details (autosaved) → review → submit →
@@ -124,6 +126,7 @@ export const Shell: React.FC<{ children: React.ReactNode; user?: any }> = ({ chi
         </button>
       ) : <span className="w-16" />}
     </nav>
+    <MaintenanceBar />
     <div className="mx-auto max-w-3xl px-4 py-10 sm:py-14">{children}</div>
     <footer className="flex flex-wrap justify-center pb-8 text-sm">
       {([['/terms', 'Terms'], ['/privacy', 'Privacy policy'], ['/privacy#cookies', 'Cookies']] as const).map(([to, text]) => (
@@ -160,12 +163,20 @@ export const ErrorBox: React.FC<{ children: React.ReactNode }> = ({ children }) 
 );
 
 /* ---------- Sign in ---------- */
-export const GoogleButton: React.FC<{ href: string }> = ({ href }) => (
+// Google refuses to sign anyone in inside these apps' own browsers ("disallowed_useragent"), and its error page doesn't say what to do.
+const IN_APP = /Instagram|FBAN|FBAV|FB_IAB|Snapchat|LinkedInApp|Line\/|; wv\)/.test(typeof navigator === 'undefined' ? '' : navigator.userAgent);
+export const GoogleButton: React.FC<{ href: string }> = ({ href }) => (IN_APP ? (
+  <div className="border-2 border-[#ffcb47]/60 bg-[#ffcb47]/10 p-4 text-left text-sm leading-relaxed">
+    <p className="font-semibold text-white">Open this page in Chrome or Safari</p>
+    <p className="mt-1 text-[#d6d1f5]">Google sign-in doesn't work inside this app. Tap the menu (⋮ or •••) and choose "Open in browser", or copy the link and paste it there.</p>
+    <p className="mt-2"><CopyBtn text={window.location.href.split('#')[0]} label="link to this page" /></p>
+  </div>
+) : (
   <a href={href} className="inline-flex w-full items-center justify-center gap-3 bg-white text-[#1f1f1f] font-semibold px-5 py-3 border-2 border-white hover:bg-[#f1f1f1] transition-colors">
     <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
     Continue with Google
   </a>
-);
+));
 
 const PICKED = 'hk-tab:ps';
 const SignIn: React.FC<{ devLogin: boolean; error: string | null }> = ({ devLogin, error }) => {
@@ -177,7 +188,8 @@ const SignIn: React.FC<{ devLogin: boolean; error: string | null }> = ({ devLogi
   return (
     <div className={`${card} max-w-md mx-auto text-center`}>
       <ShieldCheck className="w-10 h-10 mx-auto text-[#5ff0e6]" />
-      <h2 className="mt-4 text-2xl">Sign in to register</h2>
+      <h2 className="mt-4 text-2xl">{registration(useSettings().data).cta === 'Join waiting list' ? 'Sign in to join the waiting list' : 'Sign in to register'}</h2>
+      <RegisterNote className="mt-2 text-sm font-semibold text-[#5ff0e6]" />
       <p className="mt-2 text-sm text-[#bdb8e0]">We use your Google account so your registration, payment and entry pass stay linked to you. Sign in again any time to check your status.</p>
       {error && <div className="mt-5 text-left"><ErrorBox>{AUTH_ERRORS[error] || 'Sign-in failed. Please try again.'}</ErrorBox></div>}
       <div className="mt-6"><GoogleButton href={signInUrl('/register')} /></div>
@@ -196,32 +208,35 @@ const SignIn: React.FC<{ devLogin: boolean; error: string | null }> = ({ devLogi
 };
 
 /* ---------- Team details ---------- */
-const MemberFields: React.FC<{ m: MemberForm; i: number; locked?: boolean; onChange: (m: MemberForm) => void; onRemove?: () => void; err: Record<string, string> }> = ({ m, i, locked, onChange, onRemove, err }) => {
+const MemberFields: React.FC<{ m: MemberForm; i: number; locked?: boolean; missing: number; onChange: (m: MemberForm) => void; onRemove?: () => void; err: Record<string, string>; onLeave: (key: string) => void }> = ({ m, i, locked, missing, onChange, onRemove, err, onLeave }) => {
   const set = (k: keyof MemberForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => onChange({ ...m, [k]: e.target.value });
   const id = (k: string) => `m${i}-${k}`;
-  const msg = (k: string) => (err[`${i}.${k}`] ? <p className="mt-1 text-xs text-rose-300">{err[`${i}.${k}`]}</p> : null);
+  const msg = (k: string) => (err[`${i}.${k}`] ? <p id={`${id(k)}-err`} className="mt-1 text-sm text-rose-300">{err[`${i}.${k}`]}</p> : null);
+  /** Ties a field to its message, for screen readers, and marks it red. Checked when the student leaves the field, not while typing. */
+  const tie = (k: string) => ({ onBlur: () => onLeave(`${i}.${k}`), ...(err[`${i}.${k}`] ? { 'aria-invalid': true, 'aria-describedby': `${id(k)}-err` } : {}) });
   return (
-    <fieldset className="border-2 border-[#2b2160] p-4 sm:p-5">
-      <legend className="px-2 text-sm text-[#b57bff]">{i === 0 ? 'Team leader (you)' : `Member ${i + 1}`}</legend>
+    <fieldset className="min-w-0 border-2 border-[#2b2160] p-4 sm:p-5">
+      <legend className="px-2 text-sm text-[#b57bff]">{i === 0 ? 'Team leader (you)' : `Member ${i + 1}`}{missing === 0 && <span className="ml-2 text-[#5ff0e6]"><Check className="inline h-4 w-4" aria-hidden /> Complete</span>}</legend>
       {onRemove && (
-        <button type="button" onClick={onRemove} className="float-right -mt-1 text-xs text-[#bdb8e0] hover:text-rose-300 inline-flex items-center gap-1">
-          <Trash2 className="w-3.5 h-3.5" /> Remove
+        <button type="button" onClick={onRemove} aria-label={`Remove ${m.name || `member ${i + 1}`}`} className="float-right -mr-2 -mt-3 inline-flex min-h-11 items-center gap-1 px-2 text-sm text-[#bdb8e0] hover:text-rose-300">
+          <Trash2 className="w-4 h-4" /> Remove
         </button>
       )}
+      <div className="contents" onBlur={(e) => { if (e.target.id === id('college')) onLeave(`${i}.college`); }}>
       <div className="grid sm:grid-cols-2 gap-4 clear-both">
         <div>
           <label className={label} htmlFor={id('name')}>Full name</label>
-          <input id={id('name')} className={field} value={m.name} onChange={set('name')} autoComplete={i === 0 ? 'name' : 'off'} />
+          <input id={id('name')} className={field} value={m.name} onChange={set('name')} {...tie('name')} maxLength={80} autoComplete={i === 0 ? 'name' : 'off'} autoCapitalize="words" />
           {msg('name')}
         </div>
         <div>
           <label className={label} htmlFor={id('email')}>Email {locked && <Lock className="inline w-3 h-3 ml-1 text-[#8f89bf]" aria-label="locked" />}</label>
-          <input id={id('email')} className={field} type="email" value={m.email} onChange={set('email')} disabled={locked} />
-          {locked ? <p className="mt-1 text-xs text-[#8f89bf]">From your Google account — can't be changed.</p> : msg('email')}
+          <input id={id('email')} className={field} type="email" value={m.email} onChange={set('email')} {...tie('email')} disabled={locked} maxLength={120} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+          {locked ? <p className="mt-1 text-xs text-[#a49fcf]">From your Google account, so it can't be changed.</p> : msg('email') || <p className="mt-1 text-xs text-[#a49fcf]">The Google account they will sign in with to open their entry pass.</p>}
         </div>
         <div>
           <label className={label} htmlFor={id('phone')}>Mobile number</label>
-          <input id={id('phone')} className={field} type="tel" inputMode="numeric" maxLength={14} placeholder="10 digits" value={m.phone} onChange={set('phone')} autoComplete={i === 0 ? 'tel-national' : 'off'} />
+          <input id={id('phone')} className={field} type="tel" inputMode="numeric" maxLength={18} placeholder="10 digits" value={m.phone} onChange={set('phone')} {...tie('phone')} autoComplete={i === 0 ? 'tel-national' : 'off'} />
           {msg('phone')}
         </div>
         <div className="sm:col-span-2">
@@ -239,12 +254,13 @@ const MemberFields: React.FC<{ m: MemberForm; i: number; locked?: boolean; onCha
         </div>
         <div>
           <label className={label} htmlFor={id('year')}>Year of study</label>
-          <select id={id('year')} className={field} value={m.year} onChange={set('year')}>
+          <select id={id('year')} className={field} value={m.year} onChange={set('year')} {...tie('year')}>
             <option value="">Select…</option>
             {[1, 2, 3, 4].map((y) => <option key={y} value={y}>{['1st', '2nd', '3rd', '4th'][y - 1]} year</option>)}
           </select>
           {msg('year')}
         </div>
+      </div>
       </div>
     </fieldset>
   );
@@ -256,14 +272,20 @@ function check(d: Draft, s: any) {
   d.members.forEach((m, i) => {
     if (m.name.trim().length < 2) e[`${i}.name`] = 'Enter the full name.';
     if (!EMAIL_RE.test(m.email.trim())) e[`${i}.email`] = 'Enter a valid email.';
-    if (!/^(\+?91)?[6-9]\d{9}$/.test(m.phone.replace(/[\s-]/g, ''))) e[`${i}.phone`] = 'Enter a 10-digit mobile number.';
+    if (!/^[6-9]\d{9}$/.test(phone10(m.phone))) e[`${i}.phone`] = 'Enter a 10-digit mobile number.';
     if (m.college.trim().length < 2) e[`${i}.college`] = 'Enter the college.';
     if (!m.year) e[`${i}.year`] = 'Choose the year.';
   });
   const emails = d.members.map((m) => m.email.trim().toLowerCase());
   emails.forEach((em, i) => { if (em && emails.indexOf(em) !== i) e[`${i}.email`] = 'Each member needs a different email.'; });
+  const phones = d.members.map((m) => phone10(m.phone));
+  phones.forEach((p, i) => { if (p && phones.indexOf(p) !== i) e[`${i}.phone`] = 'Each member needs a different mobile number.'; });
   return e;
 }
+/** Walking past an empty field is not a mistake yet; typing something wrong in it is. */
+const filled = (d: Draft, key: string) => (key === 'team_name' ? !!d.team_name : !!d.members[Number(key.split('.')[0])]?.[key.split('.')[1] as keyof MemberForm]);
+/** The same rule as the server: +91, 0, spaces and dashes don't matter. */
+const phone10 = (v: string) => v.replace(/[^\d+]/g, '').replace(/^(\+?91|0)(?=\d{10}$)/, '');
 
 export const ideaBy = (s: { ideaDeadline?: string }) =>
   s.ideaDeadline ? new Date(s.ideaDeadline).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'the deadline';
@@ -334,14 +356,17 @@ function sendDraft(uid: string) {
 }
 
 function useAutosave(uid: string, d: Draft, unsent: boolean) {
-  const [state, setState] = useState<SaveState>(() => (queue.clash ? { clash: queue.clash } : 'idle'));
+  const [state, draw] = useState<SaveState>(() => (queue.clash ? { clash: queue.clash } : 'idle'));
+  // Draws only when the label really changes. Setting it again for every letter made React redo the form after each one, and very fast typing hit its limit.
+  const shown = useRef(state);
+  const setState = (x: SaveState) => { if (shown.current !== x) { shown.current = x; draw(x); } };
   const first = useRef(true);
   useEffect(() => {
     if (first.current) { first.current = false; if (!unsent && !queue.next) return; }
     queue.local = JSON.stringify({ ...d, _seen: queue.seen });
     try { localStorage.setItem(draftKey(uid), queue.local); } catch { /* private mode / full: the server copy still saves */ }
     queue.next = d;
-    setState((x) => (x === 'signed-out' || typeof x === 'object' ? x : 'saving'));
+    if (shown.current !== 'signed-out' && typeof shown.current !== 'object') setState('saving');
     clearTimeout(queue.timer);
     queue.timer = window.setTimeout(() => sendDraft(uid), 700);
   }, [d]);
@@ -419,10 +444,17 @@ const DetailsForm: React.FC<{ s: any; user: any; live: Draft | null; server: Sav
   const [d, setD] = useState<Draft>(() => {
     const start = fill(live || unsent || queue.next || server);
     if (!live) { queue.seen = unsent ? unsent._seen || '' : stamp(server); queue.base = same(start); }
-    return picked ? { ...start, problem: picked } : start;
+    return picked && !start.problem ? { ...start, problem: picked } : start;
   });
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [saved, settle] = useAutosave(user.id, d, !!unsent || !!picked);
+  // They already had a problem statement saved and picked another one on the hackathon page: never swap it without asking.
+  const [swap, setSwap] = useState(() => (picked && d.problem && d.problem !== picked ? picked : ''));
+  const title = (id: string) => `${id}${problems.find((p) => p.id === id) ? ` · ${problems.find((p) => p.id === id)!.title}` : ''}`;
+  const wrong = check(d, s);
+  const [left, setLeft] = useState<Set<string>>(() => new Set()); // fields the student has been in and left
+  const [tried, setTried] = useState(false); // pressed Review once: now show everything that is missing
+  const errors = Object.fromEntries(Object.entries(wrong).filter(([k]) => tried || (left.has(k) && filled(d, k))));
+  const leave = (key: string) => setLeft((x) => (x.has(key) ? x : new Set(x).add(key)));
+  const [saved, settle] = useAutosave(user.id, d, !!unsent || (!!picked && d.problem === picked));
   useEffect(() => { onEdit(d); }, [d]);
   useEffect(() => {
     clearTabState('ps');
@@ -434,12 +466,15 @@ const DetailsForm: React.FC<{ s: any; user: any; live: Draft | null; server: Sav
   return (
     <form className="space-y-6" noValidate onSubmit={(e) => {
       e.preventDefault();
-      const errs = check(d, s);
-      setErrors(errs);
-      const firstKey = Object.keys(errs)[0];
+      setTried(true);
+      const firstKey = Object.keys(wrong)[0];
       if (firstKey) { document.getElementById(firstKey === 'team_name' ? 'team_name' : `m${firstKey.replace('.', '-')}`)?.focus(); return; }
       onReview();
     }}>
+      <section className="border-2 border-[#3d2f85] bg-[#0f0c26] p-4 text-sm leading-relaxed text-[#d6d1f5] sm:p-5" aria-label="How it works">
+        <p><b className="text-white">You are the team leader.</b> You register and pay once for the whole team, and our emails come to you.</p>
+        <p className="mt-2">Your members don't need to register. After the payment is approved, each of them signs in with the email you enter here and opens their own entry pass. So please check every email twice.</p>
+      </section>
       <div className={card}>
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-xl">Team details</h2>
@@ -449,13 +484,13 @@ const DetailsForm: React.FC<{ s: any; user: any; live: Draft | null; server: Sav
           {s.teamMode === 'team' && (
             <div>
               <label className={label} htmlFor="team_name">Team name</label>
-              <input id="team_name" className={field} value={d.team_name} maxLength={40} onChange={(e) => setD({ ...d, team_name: e.target.value })} />
-              {errors.team_name && <p className="mt-1 text-xs text-rose-300">{errors.team_name}</p>}
+              <input id="team_name" className={field} value={d.team_name} maxLength={40} onBlur={() => leave('team_name')} aria-invalid={!!errors.team_name} aria-describedby={errors.team_name ? 'team_name-err' : undefined} onChange={(e) => setD({ ...d, team_name: e.target.value })} />
+              {errors.team_name && <p id="team_name-err" className="mt-1 text-sm text-rose-300">{errors.team_name}</p>}
             </div>
           )}
           <div className={s.teamMode === 'team' ? '' : 'sm:col-span-2'}>
             <label className={label} htmlFor="problem">Problem statement {opt}</label>
-            <select id="problem" className={field} value={d.problem} onChange={(e) => setD({ ...d, problem: e.target.value })}>
+            <select id="problem" className={field} value={d.problem} onChange={(e) => { setSwap(''); setD({ ...d, problem: e.target.value }); }}>
               <option value="">Decide later</option>
               {d.problem && !problems.length && <option value={d.problem}>{d.problem}</option>}
               {[...new Set(problems.map((p) => p.track))].map((track) => (
@@ -465,6 +500,15 @@ const DetailsForm: React.FC<{ s: any; user: any; live: Draft | null; server: Sav
               ))}
             </select>
           </div>
+          {swap && (
+            <div className="border-2 border-[#ffcb47]/60 bg-[#ffcb47]/10 p-4 text-sm sm:col-span-2" role="alert">
+              <p className="break-words">Your saved problem statement is <b>{title(d.problem)}</b>. Change it to <b>{title(swap)}</b>?</p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <button type="button" onClick={() => setSwap('')} className={`${ghostBtn} min-h-11`}>Keep {d.problem}</button>
+                <button type="button" onClick={() => { setD({ ...d, problem: swap }); setSwap(''); }} className={`${ghostBtn} min-h-11`}>Change to {swap}</button>
+              </div>
+            </div>
+          )}
           {(() => {
             const p = problems.find((x) => x.id === d.problem);
             return p ? (
@@ -482,7 +526,7 @@ const DetailsForm: React.FC<{ s: any; user: any; live: Draft | null; server: Sav
       </div>
 
       {d.members.map((m, i) => (
-        <MemberFields key={i} m={m} i={i} locked={i === 0} err={errors} onChange={setMember(i)}
+        <MemberFields key={i} m={m} i={i} locked={i === 0} err={errors} onLeave={leave} missing={Object.keys(wrong).filter((k) => k.startsWith(`${i}.`)).length} onChange={setMember(i)}
           onRemove={i >= minM ? () => setD({ ...d, members: d.members.filter((_, j) => j !== i) }) : undefined} />
       ))}
 
@@ -496,8 +540,14 @@ const DetailsForm: React.FC<{ s: any; user: any; live: Draft | null; server: Sav
         <span className="text-sm text-[#bdb8e0]">Registration fee{s.feeMode === 'per_member' ? ` (${inr(s.fee)} × ${d.members.length})` : ' (whole team)'}</span>
         <span className="text-xl font-extrabold tabular-nums">{inr(s.feeMode === 'per_team' ? s.fee : s.fee * d.members.length)}</span>
       </div>
+      {tried && Object.keys(wrong).length > 0 && (
+        <ErrorBox>
+          <p className="font-semibold">Please fix {Object.keys(wrong).length === 1 ? 'this' : `these ${Object.keys(wrong).length} things`} first:</p>
+          <ul className="mt-1 list-disc pl-5">{Object.entries(wrong).slice(0, 6).map(([k, text]) => <li key={k}>{k === 'team_name' ? '' : k.startsWith('0.') ? 'Team leader: ' : `Member ${Number(k.split('.')[0]) + 1}: `}{text}</li>)}{Object.keys(wrong).length > 6 && <li>and {Object.keys(wrong).length - 6} more</li>}</ul>
+        </ErrorBox>
+      )}
       <button className={primaryBtn}>Review details <ArrowRight className="w-4 h-4" /></button>
-      <SaveStatus state={saved} onKeep={settle} onTake={(other) => { queue.next = null; settle(other); setD(fill(other)); setErrors({}); }} />
+      <SaveStatus state={saved} onKeep={settle} onTake={(other) => { queue.next = null; settle(other); setD(fill(other)); setTried(false); setLeft(new Set()); }} />
     </form>
   );
 };
@@ -507,6 +557,9 @@ const Review: React.FC<{ d: Draft; s: any; onBack: () => void; onSubmitted: () =
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const fee = s.feeMode === 'per_team' ? s.fee : s.fee * d.members.length;
+  const [inLine, setInLine] = useState(0); // above 0 while many teams submit together and we wait for our turn
+  const [justFilled, setJustFilled] = useState(false); // the last place went while they were on this page
+  const waiting = s.window.waitlist || justFilled;
   const submit = async () => {
     setBusy(true);
     setErr('');
@@ -516,12 +569,14 @@ const Review: React.FC<{ d: Draft; s: any; onBack: () => void; onSubmitted: () =
       queue.next = null;
       await queue.loop;
       await saveDraft(d).catch((e) => { queue.next = d; throw e; }); // still unsent: the form sends it if they go back
-      await api('/student/submit', { method: 'POST' });
+      await api(`/student/submit${waiting ? '?waitlist=1' : ''}`, { method: 'POST', retry: true, onLine: setInLine });
       onSubmitted();
     } catch (e: any) {
-      setErr(e.message);
+      if (e.status === 409 && /join the waiting list/.test(e.message)) { setJustFilled(true); loadSettings(); }
+      else setErr(e.status === 401 ? 'You have been signed out. Go back to the form and sign in again. Your details are kept on this device.' : e.message);
     } finally {
       setBusy(false);
+      setInLine(0);
     }
   };
   return (
@@ -532,7 +587,7 @@ const Review: React.FC<{ d: Draft; s: any; onBack: () => void; onSubmitted: () =
         <dl className="mt-5 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
           {s.teamMode === 'team' && <><dt className="text-[#8f89bf]">Team</dt><dd className="font-semibold">{d.team_name}</dd></>}
           <dt className="text-[#8f89bf]">Problem</dt><dd>{d.problem ? `${d.problem} · ${problems.find((p) => p.id === d.problem)?.title || ''}` : 'Decide later'}</dd>
-          <dt className="text-[#8f89bf]">Fee</dt><dd className="font-bold">{inr(fee)}</dd>
+          <dt className="text-[#8f89bf]">Fee</dt><dd className="font-bold">{waiting ? <>{inr(fee)}, <span className="text-[#ffcb47]">only if a place opens</span></> : inr(fee)}</dd>
         </dl>
         <ul className="mt-5 grid sm:grid-cols-2 gap-3">
           {d.members.map((m, i) => (
@@ -546,11 +601,27 @@ const Review: React.FC<{ d: Draft; s: any; onBack: () => void; onSubmitted: () =
           ))}
         </ul>
       </div>
+      {waiting && (
+        <div className="border-2 border-[#ffcb47]/60 bg-[#ffcb47]/10 p-4 text-sm leading-relaxed" role="alert">
+          <p className="font-semibold text-white">{justFilled ? 'The last place was taken a moment ago.' : s.spotsLeft ? 'Other teams are already waiting, and free places go to them first.' : 'All places are taken.'} You can join the waiting list.</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-[#d6d1f5]">
+            <li>It's free. Please don't pay anything now.</li>
+            <li>Places go to waiting teams in order. If one opens, we email you, and then you pay.</li>
+            <li>You can leave the list any time from your dashboard.</li>
+          </ul>
+        </div>
+      )}
+      {inLine > 0 && (
+        <div className="flex gap-2.5 border-2 border-[#5ff0e6]/50 bg-[#0f2430] px-4 py-3 text-sm" role="status">
+          <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#5ff0e6]" aria-hidden />
+          <p><b>You're in line.</b> Many teams are registering right now. Your details are saved. Keep this page open; it goes on by itself, usually within a few minutes.</p>
+        </div>
+      )}
       {err && <ErrorBox>{err}</ErrorBox>}
       <p className="text-sm leading-relaxed text-[#bdb8e0]">By submitting, you confirm your teammates agreed to share these details with us, and that your team accepts our <Link to="/terms" target="_blank" className="text-[#5ff0e6] underline">terms</Link> (including refunds) and <Link to="/privacy" target="_blank" className="text-[#5ff0e6] underline">privacy policy</Link>. We delete everything by 20 April 2027.</p>
       <div className="grid sm:grid-cols-[auto_1fr] gap-3">
-        <button onClick={onBack} className={ghostBtn}><ArrowLeft className="w-4 h-4" /> Edit</button>
-        <button onClick={submit} disabled={busy} className={primaryBtn}>{busy && <Loader2 className="w-4 h-4 animate-spin" />} Submit & proceed to pay</button>
+        <button onClick={onBack} disabled={busy} className={`${ghostBtn} min-h-11`}><ArrowLeft className="w-4 h-4" /> Edit</button>
+        <button onClick={submit} disabled={busy} className={primaryBtn}>{busy && <Loader2 className="w-4 h-4 animate-spin" />} {busy ? 'Submitting…' : waiting ? 'Join the waiting list' : 'Submit & proceed to pay'}</button>
       </div>
     </div>
   );
@@ -559,8 +630,20 @@ const Review: React.FC<{ d: Draft; s: any; onBack: () => void; onSubmitted: () =
 /* ---------- Payment ---------- */
 const CopyBtn: React.FC<{ text: string; label: string }> = ({ text, label: what }) => {
   const [ok, setOk] = useState(false);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); } catch {
+      // Some phone browsers don't allow the modern way.
+      const t = Object.assign(document.createElement('textarea'), { value: text, readOnly: true });
+      t.style.cssText = 'position:fixed;opacity:0';
+      document.body.append(t); t.select();
+      const done = document.execCommand('copy');
+      t.remove();
+      if (!done) return void window.prompt(`Copy the ${what}:`, text);
+    }
+    setOk(true); setTimeout(() => setOk(false), 1500);
+  };
   return (
-    <button type="button" onClick={() => navigator.clipboard.writeText(text).then(() => { setOk(true); setTimeout(() => setOk(false), 1500); })}
+    <button type="button" onClick={copy}
       className="-my-3 inline-flex min-h-11 items-center gap-1 px-2 align-middle text-sm text-[#5ff0e6] hover:underline" aria-label={`Copy ${what}`}>
       {ok ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />} {ok ? 'Copied' : 'Copy'}
     </button>
@@ -619,7 +702,7 @@ export const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () 
     try {
       setProgress(0);
       const up = await upload<{ fileId: string }>('/student/receipt', await shrinkIfHuge(file), setProgress);
-      await api(endpoint, { method: 'POST', body: { fileId: up.fileId, utr: u, amount: Number(claimed), paidOn } });
+      await api(endpoint, { method: 'POST', retry: true, body: { fileId: up.fileId, utr: u, amount: Number(claimed), paidOn } });
       clearTabState(kept);
       onDone();
     } catch (e: any) {
@@ -635,6 +718,12 @@ export const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () 
     <div className="space-y-6">
       {lastPayment && ['rejected', 'resubmit'].includes(lastPayment.status) && (
         <ErrorBox><b>{lastPayment.status === 'rejected' ? 'Your last payment was not verified.' : 'Please resubmit your payment details.'}</b> {lastPayment.reason}{lastPayment.status === 'resubmit' && ' You do not need to pay again — just upload a clear receipt with the correct details.'}</ErrorBox>
+      )}
+      {reg.pay_by && (
+        <div className="flex gap-2.5 border-2 border-[#ffcb47]/60 bg-[#ffcb47]/10 px-4 py-3 text-sm" role="status">
+          <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#ffcb47]" aria-hidden />
+          <p>Your place is held until <b>{inIST(reg.pay_by)} IST</b>. Pay and upload your proof before then. Once it is uploaded, your place stays yours while we check it.</p>
+        </div>
       )}
       <div className={card}>
         {reg.idea_status === 'shortlisted' && <p className="mb-4 text-sm text-[#5ff0e6]">🎉 Your team is shortlisted! Pay the hackathon fee to confirm your place.</p>}
@@ -745,8 +834,9 @@ export const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () 
             <p className="mt-1 text-xs text-[#8f89bf]">{progress < 100 ? `Uploading… ${progress}%` : 'Saving…'}</p>
           </div>
         )}
-        <button className={primaryBtn} disabled={progress !== null}>Submit payment for verification</button>
+        <button className={primaryBtn} disabled={progress !== null}>{progress !== null && <Loader2 className="h-4 w-4 animate-spin" />} {progress !== null ? 'Sending…' : 'Submit payment for verification'}</button>
       </form>
+      <Help regRef={reg.ref} title="Paid, but something went wrong?" text="Don't pay a second time. Keep your screenshot and contact us. We can add the payment for you." />
     </div>
   );
 };
@@ -756,12 +846,14 @@ export const Register: React.FC = () => {
   const nav = useNavigate();
   const [params] = useSearchParams();
   const auth = useApi('/auth/me');
-  const settings = useApi('/public/settings');
+  const settings = useSettings();
   const user = auth.data?.user;
   const me = useApi(user ? '/student/me' : null, [user?.id]);
+  const expired = me.error?.status === 401; // signed out since this page opened
   // Review is its own history entry, so the phone's Back button returns to the form instead of leaving the page.
   const inReview = params.get('step') === 'review';
-  const [live, setLive] = useState<Draft | null>(null); // the form's latest content, kept here so the review step always shows it
+  // The form's latest content, kept here so the review step always shows it. Not state: that would draw the whole page again for every letter typed.
+  const live = useRef<Draft | null>(null);
   const reg = me.data?.registration;
   const s = settings.data;
 
@@ -774,20 +866,32 @@ export const Register: React.FC = () => {
   }, [me.data, reg, nav]);
 
   const loading = auth.loading || settings.loading || (user && !me.data && !me.error);
-  const failed = auth.error || settings.error || me.error;
+  const failed = auth.error || settings.error || (me.data || expired ? null : me.error);
+  const notNow = s && !s.window.open;
 
   let body: React.ReactNode;
   let step = 0;
   if (loading) body = <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-[#b57bff]" aria-label="Loading" /></div>;
   else if (failed) body = <ErrorBox>{(failed as Error).message} <button className="underline ml-1" onClick={() => { auth.reload(); settings.reload(); me.reload(); }}>Retry</button></ErrorBox>;
-  else if (!user) body = <SignIn devLogin={!!auth.data?.devLogin} error={params.get('auth_error')} />;
+  else if (!user || expired) body = <SignIn devLogin={!!auth.data?.devLogin} error={expired ? 'expired' : params.get('auth_error')} />;
   else if (!reg || reg.status === 'draft') {
-    if (!s.window.open && !reg) body = <div className={card}><h2 className="text-xl">{s.window.reason}</h2><p className="mt-2 text-sm text-[#bdb8e0]">Questions? {s.contactEmail}</p></div>;
-    else if (inReview && live && !Object.keys(check(live, s)).length) { step = 2; body = <Review d={live} s={s} onBack={() => nav(-1)} onSubmitted={() => { dropLocal(user.id, true); nav('/register', { replace: true }); me.reload(); }} />; }
-    else { step = 1; body = <DetailsForm s={s} user={user} live={live} server={reg?.draft || null} onEdit={setLive} onReview={() => { nav('/register?step=review'); window.scrollTo(0, 0); }} />; }
+    if (notNow) {
+      body = (
+        <div className="space-y-6">
+          <div className={`${card} text-center`}>
+            <h2 className="text-xl">{registration(s).cta}</h2>
+            <p className="mt-2 text-[15px] text-[#d6d1f5]">{s.window.reason}</p>
+            {reg && <p className="mt-2 text-sm text-[#bdb8e0]">The details you typed are saved, but your team is <b className="text-white">not registered</b>.</p>}
+            <Link to="/hackathon" className={`${ghostBtn} mt-5 min-h-11`}>Back to {EVENT.name}</Link>
+          </div>
+          <Help regRef={reg?.ref} />
+        </div>
+      );
+    } else if (inReview && live.current && !Object.keys(check(live.current, s)).length) { step = 2; body = <Review d={live.current} s={s} onBack={() => nav(-1)} onSubmitted={() => { dropLocal(user.id, true); nav('/register', { replace: true }); me.reload(); }} />; }
+    else { step = 1; body = <DetailsForm s={s} user={user} live={live.current} server={reg?.draft || null} onEdit={(d) => { live.current = d; }} onReview={() => { nav('/register?step=review'); window.scrollTo(0, 0); }} />; }
   } else if (reg.status === 'waitlisted') {
     step = 3;
-    body = <div className={card}><h2 className="text-xl">You're on the waiting list</h2><p className="mt-2 text-sm text-[#bdb8e0]">All {s.maxTeams} team slots are taken. Your registration <b className="font-mono text-white">{reg.ref}</b> is saved — please <b>don't pay yet</b>. We'll email you if a slot opens.</p><Link to="/hackathon/me" className={`${ghostBtn} mt-5`}>Open my dashboard</Link></div>;
+    body = <div className={card}><h2 className="text-xl">You're {me.data.waitingPosition ? `number ${me.data.waitingPosition} ` : ''}on the waiting list</h2><p className="mt-2 text-[15px] text-[#d6d1f5]">Your details are saved with the ID <b className="font-mono text-white">{reg.ref}</b>. Please <b>don't pay yet</b>. If a place opens for you, we'll email {user.email}.</p><Link to="/hackathon/me" className={`${ghostBtn} mt-5 min-h-11`}>Open my dashboard</Link></div>;
   } else {
     step = 3;
     body = <PayStep s={s} reg={reg} lastPayment={me.data?.payments?.[0]} onDone={() => nav('/hackathon/me')} />;
@@ -796,9 +900,11 @@ export const Register: React.FC = () => {
   return (
     <Shell user={user}>
       <h1 className="hk-title text-center text-xl sm:text-3xl leading-snug">Register your team</h1>
+      {user && step > 0 && step < 3 && <RegisterNote className="mt-3 text-center text-sm font-semibold text-[#5ff0e6]" />}
       {s?.demoMode && <p className="mt-3 text-center text-xs text-amber-300">Demo mode — registrations here are test data.</p>}
       <div className="mt-8"><Steps at={user ? step : 0} /></div>
       {body}
+      {(step === 1 || step === 2 || (!user && !loading)) && !notNow && <div className="mt-8"><Help regRef={reg?.ref} title="Problem with the website?" /></div>}
     </Shell>
   );
 };

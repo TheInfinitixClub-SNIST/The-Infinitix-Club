@@ -1,6 +1,8 @@
 import { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { ErrorBoundary, NotFound, OfflineBar } from './components/Fallback.tsx';
+import { reportError } from './lib/hk.ts';
 import './index.css';
 
 // Every page is its own download: a student opening /register on mobile data shouldn't fetch the club site and admin panel.
@@ -33,8 +35,14 @@ if (url.searchParams.get('iss') === 'https://accounts.google.com') {
   window.history.replaceState(null, '', url);
 }
 
+// Errors outside React (a button's code, a promise). Browser extensions and lost connections are not ours to fix.
+window.addEventListener('error', (e) => { if (e.filename?.startsWith(location.origin)) reportError(e.message, e.error?.stack); });
+window.addEventListener('unhandledrejection', (e) => { if (e.reason instanceof Error && !('status' in e.reason) && !/fetch|network|abort|dynamically imported/i.test(e.reason.message)) reportError(e.reason.message, e.reason.stack); });
+
 createRoot(document.getElementById('root')!).render(
   <BrowserRouter>
+    <OfflineBar />
+    <ErrorBoundary>
     <Suspense fallback={<div className="min-h-screen bg-[#0b0d19]" />}>
     <Routes>
       <Route path="/" element={<App />} />
@@ -47,8 +55,9 @@ createRoot(document.getElementById('root')!).render(
       <Route path="/infinite"element={<AdminPortal />} />
       <Route path="/claude" element={<ClaudeAdmin />} />
       <Route path="/claude/scanner" element={<ClaudeScanner />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<NotFound />} />
     </Routes>
     </Suspense>
+    </ErrorBoundary>
   </BrowserRouter>
 );

@@ -73,7 +73,7 @@ export const Stays: React.FC<{ demo: string; perms: string[] }> = ({ demo, perms
         <input className={cx(input, 'mb-3 sm:max-w-xs')} aria-label="Find team or name" placeholder="Find team or name…" value={find} onChange={(e) => setFind(e.target.value)} />
         <div className="mb-4 flex flex-wrap gap-2">
           {FILTERS.map(([k, label, f]) => (
-            <button key={k} onClick={() => setFilter(k)} aria-pressed={filter === k} className={cx('rounded-full border px-3 py-1 text-xs', filter === k ? 'border-cyan-400/60 bg-cyan-400/10 text-white' : 'border-white/10 text-slate-400 hover:text-slate-200')}>
+            <button key={k} onClick={() => setFilter(k)} aria-pressed={filter === k} className={cx('rounded-full border px-3 py-1 text-xs max-sm:min-h-11', filter === k ? 'border-cyan-400/60 bg-cyan-400/10 text-white' : 'border-white/10 text-slate-400 hover:text-slate-200')}>
               {label} <span className="tabular-nums text-slate-500">{rows.filter(f).length}</span>
             </button>
           ))}

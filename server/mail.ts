@@ -1,18 +1,7 @@
-// Email: Gmail SMTP (app password) via nodemailer. Without SMTP settings every send is logged as "mock" —
+// What each email says. Sending, retrying and logging are in outbox.ts. Without SMTP settings every send is logged as "mock":
 // the email is rendered and stored for preview, and nothing claims it was delivered.
-import nodemailer from 'nodemailer';
-import { env, pool, Settings } from './core';
-
-const transport = env.smtp.host && env.smtp.user && env.smtp.pass
-  ? nodemailer.createTransport({
-      host: env.smtp.host,
-      port: env.smtp.port,
-      secure: env.smtp.port === 465,
-      auth: { user: env.smtp.user, pass: env.smtp.pass },
-      connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 30_000, // the defaults wait up to 10 minutes
-    })
-  : null;
-export const mailReady = () => !!transport;
+import { env, Settings } from './core';
+import type { Mail } from './outbox';
 
 const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -43,15 +32,30 @@ const kvTable = (rows: [string, unknown][]) =>
     .map(([k, v]) => `<tr><td style="padding:7px 0;border-bottom:1px solid #eceef5;font-size:13px;color:#6a6f85;width:42%">${esc(k)}</td><td style="padding:7px 0;border-bottom:1px solid #eceef5;font-size:14px;font-weight:bold">${esc(v)}</td></tr>`)
     .join('')}</table>`;
 
-export interface Mail { subject: string; html: string; text: string }
 const dash = () => `${env.appBaseUrl}/hackathon/me`;
+const ist = (d: string | Date) => `${new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })} IST`;
 
 export const templates = {
-  registration_received: (s: Settings, r: { name: string; ref: string; team: string | null; fee: number }): Mail => ({
+  registration_received: (s: Settings, r: { name: string; ref: string; team: string | null; fee: number; payBy?: string | Date | null }): Mail => ({
     subject: `Registration received – ${s.name} ${s.edition}`,
-    html: layout(s, 'We have your registration', p(`Hi ${esc(r.name)},`) + p('Your registration is saved. Next step: pay the fee and upload your payment receipt from your dashboard.') +
-      kvTable([['Registration ID', r.ref], ['Team', r.team || 'Individual'], ['Amount to pay', `Rs. ${r.fee}`]]), { label: 'Open my dashboard', url: dash() }),
-    text: `Hi ${r.name}, your registration ${r.ref} is saved. Pay Rs. ${r.fee} and upload the receipt at ${dash()}`,
+    html: layout(s, 'We have your registration', p(`Hi ${esc(r.name)},`) + p('Your registration is saved, but your place is not confirmed yet. Next step: pay the fee and upload your payment receipt from your dashboard.') +
+      kvTable([['Registration ID', r.ref], ['Team', r.team || 'Individual'], ['Amount to pay', `Rs. ${r.fee}`], ...(r.payBy ? [['Pay before', ist(r.payBy)] as [string, unknown]] : [])]), { label: 'Open my dashboard', url: dash() }),
+    text: `Hi ${r.name}, your registration ${r.ref} is saved but not confirmed yet. Pay Rs. ${r.fee}${r.payBy ? ` before ${ist(r.payBy)}` : ''} and upload the receipt at ${dash()}`,
+  }),
+  waitlist_promoted: (s: Settings, r: { name: string; ref: string; team: string | null; fee: number; payBy?: string | Date | null }): Mail => ({
+    subject: `A place has opened for your team – ${r.ref}`,
+    html: layout(s, 'A place has opened for your team', p(`Hi ${esc(r.name)},`) +
+      p(`Good news: your team is off the waiting list for <b>${esc(s.name)} ${esc(s.edition)}</b>. Pay the fee and upload your receipt to confirm your place.`) +
+      kvTable([['Registration ID', r.ref], ['Team', r.team || 'Individual'], ['Amount to pay', `Rs. ${r.fee}`], ...(r.payBy ? [['Pay before', ist(r.payBy)] as [string, unknown]] : [])]) +
+      (r.payBy ? p('If we do not receive your payment proof by then, the place goes to the next team.') : ''), { label: `Pay Rs. ${r.fee}`, url: `${env.appBaseUrl}/register` }),
+    text: `Hi ${r.name}, your team is off the waiting list (${r.ref}). Pay Rs. ${r.fee}${r.payBy ? ` before ${ist(r.payBy)}` : ''} at ${env.appBaseUrl}/register to confirm your place.`,
+  }),
+  reservation_expired: (s: Settings, r: { name: string; ref: string; team: string | null }): Mail => ({
+    subject: `Your reserved place has ended – ${r.ref}`,
+    html: layout(s, 'Your reserved place has ended', p(`Hi ${esc(r.name)},`) + p('We did not receive a payment for your team in time, so its place was released. Your details are saved: you can register again from your dashboard while places are left.') +
+      p('<b>Already paid?</b> Do not pay again. Reply to this email with your registration ID and the payment screenshot, and we will sort it out.') +
+      kvTable([['Registration ID', r.ref], ['Team', r.team || 'Individual']]), { label: 'Open my dashboard', url: dash() }),
+    text: `Hi ${r.name}, we did not receive a payment for ${r.ref} in time, so its place was released. You can register again at ${dash()}. Already paid? Do not pay again: reply to this email with your payment screenshot.`,
   }),
   payment_approved: (s: Settings, r: { name: string; ref: string; team: string | null; amount: number; passes: { name: string; code: string; cid: string }[] }): Mail => ({
     subject: 'Payment Confirmed – Your Hackathon Entry Pass',
@@ -132,40 +136,4 @@ export const templates = {
 };
 export type TemplateName = keyof typeof templates;
 
-/** Sends (or, without SMTP, records as mock) and logs every attempt. */
-export async function sendMail(opts: {
-  to: string;
-  mail: Mail;
-  template: string;
-  registrationId: string | null;
-  by: string;
-  attachments?: { filename: string; content: Buffer | Uint8Array; cid?: string; contentType?: string }[];
-}): Promise<{ status: 'sent' | 'mock' | 'failed'; error?: string }> {
-  let status: 'sent' | 'mock' | 'failed' = 'mock';
-  let error: string | undefined;
-  let providerId: string | undefined;
-  if (transport) {
-    try {
-      const info = await transport.sendMail({
-        from: env.smtp.from,
-        to: opts.to,
-        replyTo: env.smtp.from.match(/<([^>]+)>/)?.[1] || env.smtp.user, // relay logins (e.g. Brevo) aren't real inboxes
-        subject: opts.mail.subject,
-        html: opts.mail.html,
-        text: opts.mail.text,
-        attachments: opts.attachments?.map((a) => ({ ...a, content: Buffer.from(a.content) })),
-      });
-      status = 'sent';
-      providerId = info.messageId;
-    } catch (err: any) {
-      status = 'failed';
-      error = String(err.message || err).slice(0, 500);
-    }
-  }
-  await pool.query(
-    `insert into hk_email_log (registration_id, to_email, subject, template, status, error, provider_id, html, sent_by)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-    [opts.registrationId, opts.to, opts.mail.subject, opts.template, status, error || null, providerId || null, opts.mail.html, opts.by],
-  );
-  return { status, error };
-}
+export { sendMail, queueMail, mailReady } from './outbox';

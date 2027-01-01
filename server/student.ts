@@ -1,18 +1,19 @@
 // Student-facing API: draft → submit → pay → upload receipt → status, passes and PDF. Only ever the caller's own data.
-import express, { Router, Request, Response } from 'express';
-import crypto from 'node:crypto';
-import { q, q1, tx, pool, audit, randomCode, getSettings, feeFor, bad, HttpError, Settings, env } from './core';
+import express, { Router, Request, RequestHandler, Response } from 'express';
+import { q, q1, tx, pool, audit, randomCode, getSettings, feeFor, bad, HttpError, env } from './core';
 import { mountStudentIdeas } from './ideas';
 import { mountStudentStays } from './stays';
 import { mountStudentBuses } from './buses';
 import { requireUser, rateLimit, can } from './auth';
 import { passPdf } from './pdf';
 import { passesFor } from './approve';
-import { sendMail, templates } from './mail';
-import { checkReceipt } from './receiptCheck';
+import { queueMail, templates } from './mail';
+import { wake } from './outbox';
+import { checkReceipt, holdWhile } from './receiptCheck';
 import { fileUpload, isPictureBomb } from './uploads';
-
-const ACTIVE = ['submitted', 'waitlisted', 'confirmed'];
+import { ACTIVE, counts, dropPublicInfo, lockPlaces, lookForSubmit, placesChanged, placeTeam, planTidy, publicInfo, refuseClash, refuseClashes, registrationWindow, reopen, validateTeam } from './places';
+import { readPayment, recordPayment, storeReceipt } from './payments';
+import { logEvent } from './events';
 
 // Server-side file check by magic bytes — the browser's MIME type is not trusted.
 export function sniff(buf: Buffer): string | null {
@@ -24,94 +25,90 @@ export function sniff(buf: Buffer): string | null {
   return null;
 }
 
-export function registrationWindow(s: Settings, taken: number) {
-  const now = Date.now();
-  if (!s.registrationsOpen) return { open: false, reason: 'Registrations are paused right now.' };
-  if (s.regOpensAt && now < Date.parse(s.regOpensAt)) return { open: false, reason: `Registrations open on ${new Date(s.regOpensAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}.` };
-  if (s.regClosesAt && now > Date.parse(s.regClosesAt)) return { open: false, reason: 'Registrations are closed.' };
-  return { open: true, reason: '', waitlist: s.maxTeams > 0 && taken >= s.maxTeams };
-}
-/** Hackathon places taken. Ideathon teams don't hold one until they're shortlisted. */
-export const takenCount = async (isDemo: boolean) =>
-  Number((await q1(`select count(*) n from hk_registrations where is_demo = $1 and status in ('submitted','confirmed') and stage = 'hackathon'`, [isDemo]))!.n);
-
-interface MemberIn { name: string; email: string; phone: string; college: string; branch: string; roll: string; year: number }
 const clean = (v: unknown, max: number) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
 
-/** Full validation used at submit. Returns cleaned members or throws with a message the student can act on. */
-function validate(s: Settings, d: any, leaderEmail: string) {
-  const members: MemberIn[] = (Array.isArray(d.members) ? d.members : []).map((m: any, i: number) => ({
-    name: clean(m?.name, 80),
-    email: i === 0 ? leaderEmail : clean(m?.email, 120).toLowerCase(),
-    phone: clean(m?.phone, 20).replace(/[\s-]/g, '').replace(/^\+?91(?=\d{10}$)/, ''),
-    college: clean(m?.college, 120),
-    branch: clean(m?.branch, 60), // optional
-    roll: clean(m?.roll, 30).toUpperCase(), // optional
-    year: Number(m?.year),
-  }));
-  const min = s.teamMode === 'individual' ? 1 : s.teamMin;
-  const max = s.teamMode === 'individual' ? 1 : s.teamMax;
-  if (members.length < min || members.length > max) throw bad(min === max ? `Exactly ${min} participant(s) needed.` : `A team needs ${min}–${max} members.`);
-  members.forEach((m, i) => {
-    const who = i === 0 ? 'Team leader' : `Member ${i + 1}`;
-    if (m.name.length < 2) throw bad(`${who}: enter the full name.`);
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m.email)) throw bad(`${who}: enter a valid email.`);
-    if (!/^[6-9]\d{9}$/.test(m.phone)) throw bad(`${who}: enter a 10-digit Indian mobile number.`);
-    if (m.college.length < 2) throw bad(`${who}: enter the college name.`);
-    if (!Number.isInteger(m.year) || m.year < 1 || m.year > 6) throw bad(`${who}: choose the year of study.`);
-  });
-  if (new Set(members.map((m) => m.email)).size !== members.length) throw bad('Each member needs a different email.');
-  if (new Set(members.map((m) => m.phone)).size !== members.length) throw bad('Each member needs a different phone number.');
-  const teamName = s.teamMode === 'team' ? clean(d.team_name, 40) : null;
-  if (s.teamMode === 'team' && (!teamName || teamName.length < 2)) throw bad('Enter a team name.');
-  return { members, teamName, problem: clean(d.problem, 120) || null };
-}
-
-/** The caller's registration (as leader), or the team they belong to as a member (read-only, own pass only). */
-async function myRegistration(user: { id: string; email: string }) {
+/**
+ * The team this person belongs to. An ACTIVE team always wins: their own if they lead it, otherwise the one a leader added them to
+ * (read-only, own pass only). Only then an unfinished or cancelled registration of their own, which is kept either way.
+ */
+async function myRegistration(user: { id: string; email: string }): Promise<{ reg: any; asMember: string | null; ownDraft: boolean }> {
   const own = await q1(`select * from hk_registrations where user_id = $1`, [user.id]);
-  if (own) return { reg: own, asMember: null as string | null };
+  if (own && ACTIVE.includes(own.status)) return { reg: own, asMember: null, ownDraft: false };
   const m = await q1(
     `select r.*, m.id as member_id from hk_members m join hk_registrations r on r.id = m.registration_id
-      where m.email = $1 and m.position > 0 and r.status in ('submitted','waitlisted','confirmed') order by r.created_at desc limit 1`,
-    [user.email],
+      where m.email = $1 and m.position > 0 and r.status = any($2) order by r.created_at desc limit 1`,
+    [user.email, ACTIVE],
   );
-  return m ? { reg: m, asMember: m.member_id as string } : { reg: null, asMember: null };
+  if (m) return { reg: m, asMember: m.member_id, ownDraft: own?.status === 'draft' };
+  return { reg: own, asMember: null, ownDraft: false };
 }
 
-// What every visitor's page loads, kept in memory so visitors don't wake the database (Neon's free plan has 400 running
-// hours a month). Dropped after any change made through the API (see index.ts); the hour limit picks up direct database edits.
-// ponytail: one server process; with several, share it through Redis.
-let publicInfo: { full: Settings; taken: number; at: number } | null = null;
-export const dropPublicInfo = () => { publicInfo = null; };
+// Submits wait here in line instead of each holding a database connection while it waits for the places lock.
+// With 1,500 teams at once the database would otherwise run out of connections, and even reading a page would fail.
+// Three at a time: the lock in the database still lets only one decide, but the next ones are ready the moment it is free.
+const lines: Promise<unknown>[] = [Promise.resolve(), Promise.resolve(), Promise.resolve()];
+let turn = 0;
+let inLine = 0;
+let pace = 40; // milliseconds between two finished submits, measured while there is a line
+let lastDone = 0;
+let turnedAway = 0;
+/** More than we can answer within the 26 seconds Netlify allows: the page waits a random while and asks again by itself. */
+const comeBack = () => {
+  turnedAway = Date.now();
+  return new HttpError(503, 'Many teams are registering right now. Your details are saved. Please try again in a minute.', { retryIn: 8 + Math.round(Math.random() * 17) });
+};
+/** Comes before everything else, even the sign-in check: with 1,500 teams, saying "not yet" must cost next to nothing. */
+export const turnAwayWhenFull: RequestHandler = (_req, _res, next) => next(inLine > Math.max(20, 12_000 / pace) ? comeBack() : undefined);
+holdWhile(() => inLine > 0 || Date.now() - turnedAway < 30_000);
+async function oneByOne<T>(work: () => Promise<T>): Promise<T> {
+  const since = Date.now();
+  inLine++;
+  const k = turn++ % lines.length;
+  const mine = lines[k].then(async () => {
+    const from = Date.now();
+    if (from - since > 18_000) throw comeBack(); // slower than expected; nothing was changed
+    try { return await work(); } finally {
+      const now = Date.now();
+      pace = Math.min(1000, Math.max(5, pace * 0.9 + (now - Math.max(lastDone, from)) * 0.1)); // only time spent working, not time without work
+      lastDone = now;
+    }
+  });
+  lines[k] = mine.catch(() => {});
+  return mine.finally(() => { inLine--; });
+}
+export const submitsWaiting = () => inLine;
 
 export function publicRoutes(): Router {
   const r = express.Router();
   r.get('/settings', async (_req, res) => {
-    if (!publicInfo || Date.now() - publicInfo.at > 3600e3) {
-      const now = await getSettings();
-      publicInfo = { full: now, taken: await takenCount(now.demoMode), at: Date.now() };
-    }
-    const { full, taken } = publicInfo;
+    const { full, taken, waiting } = await publicInfo();
     const { upiAccountName, stayBoys, stayGirls, ...s } = full; // private: the bank holder's name, and where students sleep
-    res.json({ ...s, taken, window: registrationWindow(full, taken), spotsLeft: s.maxTeams ? Math.max(0, s.maxTeams - taken) : null });
+    res.json({ ...s, taken, window: registrationWindow(full, { taken, waiting }), spotsLeft: s.maxTeams ? Math.max(0, s.maxTeams - taken) : null, now: new Date().toISOString() });
   });
   r.get('/announcements', async (_req, res) => {
-    const s = await getSettings();
-    res.json(await q(`select id, title, body, urgent, created_at from hk_announcements where is_demo = $1 order by created_at desc limit 20`, [s.demoMode]));
+    res.json((await publicInfo()).announcements);
   });
   return r;
 }
 
+const FULL = 'All places were taken a moment ago. You can still join the waiting list: no payment is needed, and we will email you if a place opens.';
+
 export function studentRoutes(): Router {
   const r = express.Router();
   r.use(requireUser);
+  // Maintenance: everything can still be read (passes too), but nothing can be changed.
+  r.use(async (req, _res, next) => {
+    if (req.method === 'GET') return next();
+    const { full } = await publicInfo();
+    next(full.maintenance ? new HttpError(503, full.maintenance) : undefined);
+  });
 
   r.get('/me', async (req, res) => {
     const u = req.user!;
     const s = await getSettings();
-    const { reg, asMember } = await myRegistration(u);
+    const { reg, asMember, ownDraft } = await myRegistration(u);
     if (!reg) return res.json({ user: u, registration: null, asMember: false });
+    const stay = await q1(`select pay_status, amount, allotted_at is not null as allotted from hk_stays where registration_id = $1`, [reg.id]);
     const members = await q(`select id, position, name, email, phone, college, branch, roll_no, year from hk_members where registration_id = $1 order by position`, [reg.id]);
     const payments = asMember ? [] : await q(
       `select id, file_id, utr, claimed_amount, paid_on, expected_amount, status, verified_amount, reason, created_at, decided_at, stage, auto_check->>'status' as auto_status
@@ -122,7 +119,13 @@ export function studentRoutes(): Router {
     const checkins = await q(
       `select ps.member_id, c.created_at from hk_checkins c join hk_passes ps on ps.id = c.pass_id where ps.registration_id = $1 and c.reversed_at is null`, [reg.id]);
     const { draft, user_id, ...rest } = reg;
-    res.json({ user: u, asMember: !!asMember, registration: { ...rest, draft: asMember ? {} : draft }, members, payments, passes, checkins, fee: reg.fee_expected ?? feeFor(s, Math.max(1, (draft?.members || []).length)) });
+    const ahead = reg.status === 'waitlisted'
+      ? Number((await q1(`select count(*) n from hk_registrations where status = 'waitlisted' and is_demo = $1 and (submitted_at, id) < ($2, $3)`, [reg.is_demo, reg.submitted_at, reg.id]))!.n) : null;
+    res.json({
+      user: u, asMember: !!asMember, memberId: asMember, ownDraft, stay, waitingPosition: ahead === null ? null : ahead + 1,
+      canRestart: !asMember && reg.status === 'cancelled' && ['student', 'expired'].includes(reg.cancelled_by) && !payments.some((p: any) => p.status !== 'rejected' && p.status !== 'resubmit'),
+      registration: { ...rest, draft: asMember ? {} : draft }, members, payments, passes, checkins, fee: reg.fee_expected ?? feeFor(s, Math.max(1, (draft?.members || []).length)),
+    });
   });
 
   // Autosave: the form calls this as the student types, so a refresh or a later sign-in resumes where they left off.
@@ -132,8 +135,7 @@ export function studentRoutes(): Router {
     const existing = await q1(`select id, status from hk_registrations where user_id = $1`, [u.id]);
     if (existing && existing.status !== 'draft') throw new HttpError(409, 'This registration is already submitted. Contact the organisers to change it.');
     if (!existing) {
-      const taken = await takenCount(s.demoMode);
-      const w = registrationWindow(s, taken);
+      const w = registrationWindow(s, await publicInfo());
       if (!w.open) throw new HttpError(409, w.reason);
     }
     // Each save is stamped with the browser tab it came from and a number that only goes up. Nothing typed is ever replaced silently:
@@ -170,66 +172,81 @@ export function studentRoutes(): Router {
   r.post('/submit', rateLimit('submit', 20, 600, (req) => req.user!.id), async (req, res) => {
     const u = req.user!;
     const s = await getSettings();
-    const out = await tx(async (c) => {
-      const reg = (await c.query(`select * from hk_registrations where user_id = $1 for update`, [u.id])).rows[0];
-      if (!reg) throw bad('Fill in the form first.');
-      if (reg.status !== 'draft') return { already: true, reg };
-      const { members, teamName, problem } = validate(s, reg.draft, u.email);
-      // One submit at a time, so two simultaneous ones can't both take the final slot or the same person.
-      await c.query('select pg_advisory_xact_lock(724002)');
-      // Nobody can be on two active teams: same email or same phone number blocks the submit.
-      const clash = (await c.query(
-        `select m.email, m.phone, coalesce(r.team_name, r.ref) as team from hk_members m join hk_registrations r on r.id = m.registration_id
-          where (m.email = any($1) or m.phone = any($5)) and r.status = any($2) and r.is_demo = $3 and r.id <> $4`,
-        [members.map((m) => m.email), ACTIVE, reg.is_demo, reg.id, members.map((m) => m.phone)],
-      )).rows;
-      if (clash.length) {
-        const x = clash[0];
-        const mine = members.find((m) => m.email === x.email) ? x.email : `Phone ${x.phone}`;
-        throw new HttpError(409, `${mine} is already registered in team "${x.team}". One person can only be in one team.`);
-      }
-      const taken = Number((await c.query(`select count(*) n from hk_registrations where is_demo = $1 and status in ('submitted','confirmed') and stage = 'hackathon'`, [reg.is_demo])).rows[0].n);
-      const w = registrationWindow(s, taken);
+    // What can be refused without waiting in line is refused first.
+    const draft = await q1(`select status, draft, is_demo from hk_registrations where user_id = $1`, [u.id]);
+    if (!draft) throw bad('Fill in the form first.');
+    let checked: ReturnType<typeof validateTeam> | null = null;
+    if (draft.status === 'draft') {
+      checked = validateTeam(s, draft.draft, u.email);
+      // The page shows "Join the waiting list" when it's full. If the last place went while they were reading, ask before putting them on the list.
+      const w = registrationWindow(s, await publicInfo());
       if (!w.open) throw new HttpError(409, w.reason);
-      const status = w.waitlist ? 'waitlisted' : 'submitted';
-      const fee = feeFor(s, members.length);
-      const stage = 'hackathon';
-      for (const [i, m] of members.entries()) {
-        await c.query(
-          `insert into hk_members (registration_id, position, name, email, phone, college, branch, roll_no, year) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-          [reg.id, i, m.name, m.email, m.phone, m.college, m.branch, m.roll, m.year],
-        );
-      }
-      try {
-        await c.query('savepoint s');
-        const updated = (await c.query(
-          `update hk_registrations set status = $2, team_name = $3, problem = $4, fee_expected = $5, stage = $6,
-             idea_status = null, submitted_at = now(), updated_at = now() where id = $1 returning *`,
-          [reg.id, status, teamName, problem, fee, stage],
-        )).rows[0];
-        await audit(u.email, 'registration.submit', reg.id, { status, fee, stage }, c);
-        return { already: false, reg: updated, leader: members[0] };
-      } catch (err: any) {
-        if (err.code === '23505') throw new HttpError(409, 'That team name is taken. Pick another one.');
-        throw err;
-      }
-    });
-    if (!out.already && out.leader && out.reg.status === 'submitted') { // not the waiting list: this email asks them to pay
-      sendMail({
-        to: u.email, template: 'registration_received', registrationId: out.reg.id, by: 'system',
-        mail: templates.registration_received(s, { name: out.leader.name, ref: out.reg.ref, team: out.reg.team_name, fee: out.reg.fee_expected }),
-      }).catch((err) => console.error('[mail] registration_received', err.message));
     }
+    const submit = () => tx(async (c) => {
+      // One at a time, so two simultaneous submits can't both take the last place or the same person.
+      // (The places lock always comes before a registration's own lock. Mixing the order could make two requests wait for each other.)
+      await lockPlaces(c);
+      const { reg, counts: n, clash } = await lookForSubmit(c, u.id, checked?.members || [], draft.is_demo);
+      if (reg.status !== 'draft') return { already: true, reg }; // a double click or a retry: same answer, nothing done twice
+      const team = validateTeam(s, reg.draft, u.email);
+      // The form was saved again while this was waiting in line: check the people who are in it now.
+      if (JSON.stringify(team.members) === JSON.stringify(checked?.members)) refuseClash(team.members, clash);
+      else await refuseClashes(c, team.members, reg.is_demo, reg.id);
+      const w = registrationWindow(s, n);
+      if (!w.open) throw new HttpError(409, w.reason);
+      if (w.waitlist && req.query.waitlist !== '1') throw new HttpError(409, FULL);
+      const row = await placeTeam(c, s, reg.id, team, w.waitlist ? 'waitlisted' : 'submitted', 'online');
+      if (row.status === 'submitted') { // not the waiting list: this email asks them to pay
+        await queueMail({
+          to: u.email, template: 'registration_received', registrationId: reg.id, by: 'system', priority: 4, key: `received:${reg.id}:${new Date(row.submitted_at).getTime()}`,
+          mail: templates.registration_received(s, { name: team.members[0].name, ref: row.ref, team: row.team_name, fee: row.fee_expected, payBy: row.pay_by }),
+        }, c);
+      }
+      await audit(u.email, 'registration.submit', reg.id, { status: row.status, fee: row.fee_expected, members: team.members.length }, c);
+      return { already: false, reg: row };
+    });
+    const out = await oneByOne(submit).catch((err) => {
+      // Organisers see who is stuck and why (console → System), without the form's contents.
+      if (err instanceof HttpError && err.message !== FULL) logEvent('warn', 'submit', err.message, { email: u.email });
+      throw err;
+    });
+    if (!out.already) { void dropPublicInfo(true); wake(); if (out.reg.pay_by) planTidy().catch(() => {}); }
     res.json({ ok: true, status: out.reg.status, ref: out.reg.ref });
   });
 
   r.post('/cancel', express.json(), async (req, res) => {
     const u = req.user!;
-    const reg = await q1(`select * from hk_registrations where user_id = $1`, [u.id]);
-    if (!reg || reg.status === 'cancelled') throw bad('Nothing to cancel.');
-    if (['approved', 'pending', 'under_review'].includes(reg.payment_status)) throw new HttpError(409, 'Your payment is being processed or already approved. Contact the organisers to cancel.');
-    await pool.query(`update hk_registrations set status = 'cancelled', cancelled_at = now(), cancel_reason = 'Cancelled by student', updated_at = now() where id = $1`, [reg.id]);
-    await audit(u.email, 'registration.cancel', reg.id, {});
+    await tx(async (c) => {
+      await lockPlaces(c);
+      const reg = (await c.query(`select * from hk_registrations where user_id = $1 for update`, [u.id])).rows[0];
+      if (reg?.status === 'confirmed') throw new HttpError(409, 'Your team is confirmed and paid. Contact the organisers to cancel.');
+      if (!reg || !['submitted', 'waitlisted'].includes(reg.status)) throw bad('There is no registration to cancel.');
+      if (!['not_paid', 'rejected', 'resubmit'].includes(reg.payment_status)) throw new HttpError(409, 'Your payment is being checked or already approved. Contact the organisers to cancel.');
+      await c.query(`update hk_registrations set status = 'cancelled', cancelled_by = 'student', cancelled_at = now(), cancel_reason = 'Cancelled by student', pay_by = null, updated_at = now() where id = $1`, [reg.id]);
+      await audit(u.email, 'registration.cancel', reg.id, {}, c);
+    });
+    placesChanged();
+    res.json({ ok: true });
+  });
+
+  // Register again after cancelling (or after the payment deadline passed). Same registration ID; the old version is kept in hk_reg_history.
+  r.post('/restart', rateLimit('restart', 10, 3600, (req) => req.user!.id), express.json(), async (req, res) => {
+    const u = req.user!;
+    const s = await getSettings();
+    await tx(async (c) => {
+      const reg = (await c.query(`select * from hk_registrations where user_id = $1 for update`, [u.id])).rows[0];
+      if (!reg || reg.status === 'draft') return; // already restarted, e.g. a double click
+      if (reg.status !== 'cancelled') throw new HttpError(409, 'Your registration is still active.');
+      const team = (await c.query(`select coalesce(r.team_name, r.ref) as team from hk_members m join hk_registrations r on r.id = m.registration_id where m.email = $1 and r.status = any($2) limit 1`, [u.email, ACTIVE])).rows[0];
+      if (team) throw new HttpError(409, `You are already in team "${team.team}", so you can't register another one.`);
+      if (!['student', 'expired'].includes(reg.cancelled_by)) throw new HttpError(409, 'An organiser cancelled this registration. Please contact us to register again.');
+      const money = (await c.query(
+        `select 1 from hk_payments where registration_id = $1 and status in ('pending', 'under_review', 'approved', 'refunded') union all select 1 from hk_stays where registration_id = $1 and pay_status in ('pending', 'approved')`, [reg.id])).rowCount;
+      if (money) throw new HttpError(409, 'There is a payment on this registration. Please contact us, so it is not lost.');
+      const w = registrationWindow(s, await publicInfo());
+      if (!w.open) throw new HttpError(409, w.reason);
+      await reopen(c, reg, u.email);
+    });
     res.json({ ok: true });
   });
 
@@ -241,12 +258,7 @@ export function studentRoutes(): Router {
     const mime = sniff(buf);
     if (!mime) throw bad('Only PNG, JPG, WEBP or PDF files are accepted.');
     if (isPictureBomb(buf, mime)) throw bad('That picture is far too large to open. Please upload a normal phone screenshot.');
-    const sha = crypto.createHash('sha256').update(buf).digest('hex');
-    // Keep one unused upload per person: the free database holds 1 GB, and repeated uploads could fill it.
-    await pool.query(`delete from hk_files f where f.owner_id = $1 and f.kind = 'receipt'
-      and not exists (select 1 from hk_payments p where p.file_id = f.id) and not exists (select 1 from hk_stays x where x.file_id = f.id)`, [u.id]);
-    const f = await q1(`insert into hk_files (owner_id, kind, mime, size, sha256, bytes) values ($1, 'receipt', $2, $3, $4, $5) returning id`, [u.id, mime, buf.length, sha, buf]);
-    res.json({ fileId: f!.id, mime, size: buf.length });
+    res.json({ fileId: await storeReceipt(u.id, buf, mime), mime, size: buf.length });
   });
 
   // Step 2: attach the transaction details. Never auto-approves — an admin checks it against the bank account.
@@ -254,35 +266,34 @@ export function studentRoutes(): Router {
     const u = req.user!;
     const s = await getSettings();
     if (!s.paymentsOpen) throw new HttpError(409, 'Payments are closed right now.');
-    const utr = clean(req.body?.utr, 40).replace(/\s/g, '').toUpperCase();
-    const amount = Number(req.body?.amount);
-    const paidOn = String(req.body?.paidOn || '');
-    if (!/^[A-Z0-9]{8,35}$/.test(utr)) throw bad('Enter the UPI transaction ID / UTR exactly as shown in your payment app (letters and numbers only).');
-    if (!Number.isInteger(amount) || amount <= 0 || amount > 100000) throw bad('Enter the amount you paid, in rupees.');
-    const day = Date.parse(paidOn);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn) || !day || day > Date.now() + 86400000 || day < Date.parse('2026-01-01')) throw bad('Enter the date you paid.');
+    const p = readPayment(req.body);
+    const late = (await q1(`select status from hk_registrations where user_id = $1`, [u.id]))?.status === 'cancelled';
     const out = await tx(async (c) => {
-      const reg = (await c.query(`select * from hk_registrations where user_id = $1 for update`, [u.id])).rows[0];
+      if (late) await lockPlaces(c);
+      let reg = (await c.query(`select * from hk_registrations where user_id = $1 for update`, [u.id])).rows[0];
       if (!reg || reg.status === 'draft') throw bad('Submit your registration first.');
-      if (reg.status === 'waitlisted') throw new HttpError(409, "You're on the waiting list. Don't pay until we email you that a spot opened.");
-      if (reg.status === 'cancelled') throw new HttpError(409, 'This registration was cancelled.');
-      if (!['not_paid', 'rejected', 'resubmit'].includes(reg.payment_status)) throw new HttpError(409, 'Your payment is already submitted.');
-      const file = (await c.query(`select id, sha256 from hk_files where id = $1 and owner_id = $2 and kind = 'receipt'`, [req.body?.fileId, u.id])).rows[0];
-      if (!file) throw bad('Upload the receipt again.');
-      if ((await c.query(`select 1 from hk_payments where file_id = $1`, [file.id])).rowCount) throw bad('Upload the receipt again.');
-      const flags: string[] = [];
-      if ((await c.query(`select 1 from hk_payments where upper(utr) = $1 and registration_id <> $2 and status <> 'superseded' union all select 1 from hk_stays where upper(utr) = $1`, [utr, reg.id])).rowCount) flags.push('duplicate_utr');
-      if ((await c.query(`select 1 from hk_payments p join hk_files f on f.id = p.file_id where f.sha256 = $1 and p.registration_id <> $2`, [file.sha256, reg.id])).rowCount) flags.push('duplicate_receipt');
-      if (amount !== reg.fee_expected) flags.push('amount_mismatch');
-      await c.query(`update hk_payments set status = 'superseded' where registration_id = $1 and status in ('rejected','resubmit')`, [reg.id]);
-      const pay = (await c.query(
-        `insert into hk_payments (registration_id, file_id, utr, claimed_amount, paid_on, expected_amount, flags, stage) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
-        [reg.id, file.id, utr, amount, paidOn, reg.fee_expected, flags, reg.stage],
-      )).rows[0];
-      await c.query(`update hk_registrations set payment_status = 'pending', updated_at = now() where id = $1`, [reg.id]);
-      await audit(u.email, 'payment.submit', reg.id, { paymentId: pay.id, utr, amount, flags }, c);
-      return { reg, flags, paymentId: pay.id as string };
+      if (reg.status === 'waitlisted') throw new HttpError(409, "You're on the waiting list. Don't pay until we email you that a place has opened.");
+      // The same payment sent again (a retry after the connection dropped): it is already here, so say so instead of showing an error.
+      const same = (await c.query(`select id from hk_payments where registration_id = $1 and upper(utr) = $2 and status in ('pending', 'under_review', 'approved')`, [reg.id, p.utr])).rows[0];
+      if (same) return { paymentId: null };
+      if (reg.status === 'cancelled') {
+        // They paid, but the deadline passed first. If their place is still free it is theirs again; if not, an organiser has to decide.
+        if (reg.cancelled_by !== 'expired') throw new HttpError(409, 'This registration was cancelled, so a payment can\'t be added. If you have already paid, please contact us.');
+        if (!late) throw new HttpError(503, 'Please try again in a few seconds.'); // the deadline passed in this very moment
+        const people = (await c.query(`select email, phone from hk_members where registration_id = $1`, [reg.id])).rows;
+        await refuseClashes(c, people, reg.is_demo, reg.id);
+        const n = await counts(reg.is_demo, c);
+        if (s.maxTeams > 0 && n.taken >= s.maxTeams) {
+          logEvent('error', 'payment', `Team ${reg.ref} paid after its deadline, and no place is free. Transaction ID ${p.utr}. Contact them.`, { email: u.email });
+          throw new HttpError(409, 'Your payment arrived after the deadline and all places are now taken. Don\'t pay again. Please contact us with your registration ID and screenshot, and we will help you.');
+        }
+        reg = (await c.query(`update hk_registrations set status = 'submitted', cancelled_at = null, cancelled_by = null, cancel_reason = null, pay_by = null, updated_at = now() where id = $1 returning *`, [reg.id])).rows[0];
+        await audit('system', 'registration.reinstate', reg.id, { why: 'paid after the deadline, place still free' }, c);
+      }
+      if (!['not_paid', 'rejected', 'resubmit'].includes(reg.payment_status)) throw new HttpError(409, 'Your payment is already submitted, and an organiser is checking it. Please don\'t pay again.');
+      return { paymentId: await recordPayment(c, reg, p, String(req.body?.fileId), u.id, u.email, false) };
     });
+    if (!out.paymentId) return void res.json({ ok: true, status: 'pending', already: true });
     checkReceipt(out.paymentId).catch((err) => console.error('[receipt-check]', err.message)); // advisory, runs in the background
     // No email here: the dashboard shows "Under verification", and the free mail plan allows about 300 a day.
     res.json({ ok: true, status: 'pending' });

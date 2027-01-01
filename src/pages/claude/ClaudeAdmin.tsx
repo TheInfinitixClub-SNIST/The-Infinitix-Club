@@ -3,8 +3,10 @@ import React, { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import {
   LayoutDashboard, Users, UsersRound, Wallet, ScanLine, ClipboardCheck, Mail, Megaphone, Sheet, FileDown, Settings as Cog,
-  ShieldCheck, ScrollText, LogOut, Menu, X, Loader2, AlertTriangle, Info, CheckCircle2, ExternalLink, Trophy, Lightbulb, BedDouble, Bus,
+  ShieldCheck, ScrollText, LogOut, Menu, X, Loader2, AlertTriangle, Info, CheckCircle2, ExternalLink, Trophy, Lightbulb, BedDouble, Bus, UserPlus, Activity,
 } from 'lucide-react';
+import { Manual } from './Manual.tsx';
+import { System } from './System.tsx';
 import { Stays } from './Stays.tsx';
 import { Buses } from './Buses.tsx';
 import { Ideas } from './Ideas.tsx';
@@ -24,6 +26,7 @@ const SECTIONS: Section[] = [
   { key: 'overview', label: 'Overview', icon: LayoutDashboard, perm: 'regs.view' },
   { key: 'participants', label: 'Participants', icon: Users, perm: 'regs.view' },
   { key: 'teams', label: 'Teams', icon: UsersRound, perm: 'regs.view' },
+  { key: 'manual', label: 'Manual entry', icon: UserPlus, perm: 'regs.manual' },
   { key: 'payments', label: 'Payment verification', icon: Wallet, perm: 'pay.view', badge: 'pending' },
   { key: 'stays', label: 'Accommodation', icon: BedDouble, perm: 'stays' },
   { key: 'buses', label: 'College buses', icon: Bus, perm: 'stays' },
@@ -35,6 +38,7 @@ const SECTIONS: Section[] = [
   { key: 'announcements', label: 'Announcements', icon: Megaphone, perm: 'regs.view' },
   { key: 'sheets', label: 'Google Sheets', icon: Sheet, perm: 'sheets' },
   { key: 'reports', label: 'Reports & exports', icon: FileDown, perm: 'export' },
+  { key: 'system', label: 'System health', icon: Activity, perm: 'system' },
   { key: 'settings', label: 'Settings', icon: Cog, perm: 'settings' },
   { key: 'admins', label: 'Admins & roles', icon: ShieldCheck, perm: 'admins' },
   { key: 'audit', label: 'Audit log', icon: ScrollText, perm: 'audit' },
@@ -90,7 +94,7 @@ const Overview: React.FC<{ demo: string; perms: string[]; go: (s: string, preset
         <Stat label="Entry passes" value={s.passes} sub={`${s.refunded} refunded`} />
         <Stat label="Checked in" value={s.checkedIn} tone="text-cyan-300" sub={`${s.yetToArrive} yet to arrive`} onClick={() => go('attendance')} />
         <Stat label="Slots left" value={s.slotsLeft ?? '∞'} sub={s.maxTeams ? `of ${s.maxTeams} teams` : 'no cap'} />
-        <Stat label="Waiting list" value={s.waitlisted} onClick={() => go('participants', { status: 'waitlisted' })} />
+        <Stat label="Waiting list" value={s.waitlisted} onClick={() => go('teams', { status: 'waitlisted' })} />
         <Stat label="Cancelled" value={s.cancelled} onClick={() => go('participants', { status: 'cancelled' })} />
       </div>
       <div className="grid gap-5 lg:grid-cols-2">
@@ -131,8 +135,8 @@ const Overview: React.FC<{ demo: string; perms: string[]; go: (s: string, preset
   );
 };
 
-const SignIn: React.FC<{ next: string; notAdmin?: string }> = ({ next, notAdmin }) => {
-  const err = new URLSearchParams(location.search).get('auth_error');
+const SignIn: React.FC<{ next: string; notAdmin?: string; expired?: boolean }> = ({ next, notAdmin, expired }) => {
+  const err = expired ? 'expired' : new URLSearchParams(location.search).get('auth_error');
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#0b0d19] p-4">
       <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#11142a] p-7 text-center">
@@ -167,8 +171,11 @@ const Console: React.FC<{ scannerOnly?: boolean }> = ({ scannerOnly }) => {
   const preset = Object.fromEntries([...params.entries()].filter(([k]) => k !== 's'));
   const go = (s: string, p: Record<string, string> = {}) => { setParams({ s, ...p }); setNav(false); window.scrollTo(0, 0); };
 
-  if (me.loading) return <div className="flex min-h-screen items-center justify-center bg-[#0b0d19]"><Loader2 className="h-6 w-6 animate-spin text-cyan-300" /></div>;
+  if (me.loading && !me.data) return <div className="flex min-h-screen items-center justify-center bg-[#0b0d19]"><Loader2 className="h-6 w-6 animate-spin text-cyan-300" /></div>;
   const next = scannerOnly ? '/claude/scanner' : '/claude';
+  // No internet or the server is restarting is not the same as being signed out.
+  if (!me.data && me.error) return <div className="flex min-h-screen items-center justify-center bg-[#0b0d19] p-4"><div className="w-full max-w-md"><ErrorLine error={me.error} retry={me.reload} /></div></div>;
+  if (badges.error?.status === 401) return <SignIn next={next} expired />;
   if (!me.data?.user) return <SignIn next={next} />;
   if (!role) return <SignIn next={next} notAdmin={me.data.user.email} />;
 
@@ -183,8 +190,8 @@ const Console: React.FC<{ scannerOnly?: boolean }> = ({ scannerOnly }) => {
           <span className="text-sm font-semibold">Gate scanner</span>
           {demo === '1' && <Badge tone="amber">DEMO DATA</Badge>}
           <span className="ml-auto hidden text-xs text-slate-500 sm:inline">{me.data.user.email}</span>
-          {allowed.length > 1 && <Link to="/claude?s=attendance&full=1" className="text-xs text-cyan-300 hover:underline">Attendance</Link>}
-          <button onClick={() => signOut(next)} className="text-xs text-slate-400 hover:text-white">Sign out</button>
+          {allowed.length > 1 && <Link to="/claude?s=attendance&full=1" className="inline-flex min-h-11 items-center px-1 text-xs text-cyan-300 hover:underline">Attendance</Link>}
+          <button onClick={() => signOut(next)} className="min-h-11 px-1 text-xs text-slate-400 hover:text-white">Sign out</button>
         </header>
         <Scanner demo={demo} standalone />
       </div>
@@ -197,12 +204,12 @@ const Console: React.FC<{ scannerOnly?: boolean }> = ({ scannerOnly }) => {
         <div className="flex items-center gap-2.5 px-4 py-4">
           <InfinitixBadge size={30} />
           <div className="leading-tight"><div className="text-sm font-semibold text-white">HACK-INFI</div><div className="text-[11px] text-slate-500">Organiser console</div></div>
-          <button className="ml-auto rounded p-1 text-slate-400 lg:hidden" onClick={() => setNav(false)} aria-label="Close menu"><X className="h-4 w-4" /></button>
+          <button className="ml-auto flex h-11 w-11 items-center justify-center rounded text-slate-400 lg:hidden" onClick={() => setNav(false)} aria-label="Close menu"><X className="h-5 w-5" /></button>
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto px-2" aria-label="Sections">
           {allowed.map((s) => (
             <button key={s.key} onClick={() => go(s.key)} aria-current={section === s.key ? 'page' : undefined}
-              className={cx('flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm', section === s.key ? 'bg-white/[0.07] text-white' : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-200')}>
+              className={cx('flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm max-lg:min-h-11', section === s.key ? 'bg-white/[0.07] text-white' : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-200')}>
               <s.icon className="h-4 w-4" /> {s.label}
               {count(s.badge) > 0 && <span className={cx('ml-auto rounded-full px-1.5 text-[11px] font-semibold', s.badge === 'failed' ? 'bg-rose-500 text-white' : 'bg-amber-300 text-[#1a1300]')}>{count(s.badge)}</span>}
             </button>
@@ -212,7 +219,7 @@ const Console: React.FC<{ scannerOnly?: boolean }> = ({ scannerOnly }) => {
           <div className="flex items-center gap-2.5">
             {me.data.user.picture ? <img src={me.data.user.picture} alt="" referrerPolicy="no-referrer" className="h-8 w-8 rounded-full" /> : <span className="h-8 w-8 rounded-full bg-white/10" />}
             <div className="min-w-0 flex-1"><div className="truncate text-xs text-slate-200">{me.data.user.email}</div><div className="text-[11px] text-slate-500">{ROLE_LABEL[role]}</div></div>
-            <button onClick={() => signOut('/claude')} className="rounded p-1.5 text-slate-400 hover:bg-white/10 hover:text-white" aria-label="Sign out" title="Sign out"><LogOut className="h-4 w-4" /></button>
+            <button onClick={() => signOut('/claude')} className="flex items-center justify-center rounded p-1.5 text-slate-400 hover:bg-white/10 hover:text-white max-lg:h-11 max-lg:w-11" aria-label="Sign out" title="Sign out"><LogOut className="h-4 w-4" /></button>
           </div>
         </div>
       </aside>
@@ -220,13 +227,13 @@ const Console: React.FC<{ scannerOnly?: boolean }> = ({ scannerOnly }) => {
 
       <main className="min-w-0 flex-1">
         <header className="sticky top-0 z-20 flex flex-wrap items-center gap-3 border-b border-white/[0.06] bg-[#0b0d19]/90 px-4 py-3 backdrop-blur sm:px-6">
-          <button className="rounded p-1 text-slate-300 lg:hidden" onClick={() => setNav(true)} aria-label="Open menu"><Menu className="h-5 w-5" /></button>
+          <button className="-my-1 -ml-2 flex h-11 w-11 items-center justify-center rounded text-slate-300 lg:hidden" onClick={() => setNav(true)} aria-label="Open menu"><Menu className="h-5 w-5" /></button>
           <h1 className="text-base font-semibold text-white">{current?.label}</h1>
           <div className="ml-auto flex items-center gap-2 text-xs">
             <span className="text-slate-500">Data:</span>
             <div className="flex rounded-lg border border-white/10 p-0.5" role="group" aria-label="Show demo or real data">
               {[['0', 'Real'], ['1', 'Demo']].map(([v, l]) => (
-                <button key={v} onClick={() => setDemoView(v)} className={cx('rounded-md px-2.5 py-1', demo === v ? (v === '1' ? 'bg-amber-300 text-[#1a1300]' : 'bg-emerald-400 text-[#04110b]') : 'text-slate-400')}>{l}</button>
+                <button key={v} onClick={() => setDemoView(v)} className={cx('rounded-md px-2.5 py-1 max-sm:min-h-10', demo === v ? (v === '1' ? 'bg-amber-300 text-[#1a1300]' : 'bg-emerald-400 text-[#04110b]') : 'text-slate-400')}>{l}</button>
               ))}
             </div>
             <a href="/hackathon" target="_blank" rel="noreferrer" className="hidden items-center gap-1 text-slate-400 hover:text-white sm:inline-flex">Public page <ExternalLink className="h-3 w-3" /></a>
@@ -240,7 +247,9 @@ const Console: React.FC<{ scannerOnly?: boolean }> = ({ scannerOnly }) => {
         <div className="p-4 sm:p-6">
           {section === 'overview' && <Overview demo={demo} perms={perms} go={go} />}
           {section === 'participants' && <Participants demo={demo} perms={perms} preset={preset} />}
-          {section === 'teams' && <Teams demo={demo} perms={perms} />}
+          {section === 'teams' && <Teams demo={demo} perms={perms} status={preset.status} />}
+          {section === 'manual' && <Manual perms={perms} go={go} />}
+          {section === 'system' && <System perms={perms} go={go} />}
           {section === 'payments' && <Payments demo={demo} preset={preset.preset} />}
           {section === 'stays' && <Stays demo={demo} perms={perms} />}
           {section === 'buses' && <Buses demo={demo} perms={perms} />}
