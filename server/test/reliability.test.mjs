@@ -490,7 +490,9 @@ test('a normal stop waits for the work in progress; signing in, drafts and place
   await sleep(20);
   await stop('SIGTERM');
   assert.ok((await busy).every((r) => r.status === 200));
+  sql(`update hk_settings set data = data || '{"venue":"Changed while it was off"}'`);
   await start();
+  await until('visitors get fresh settings after a restart', async () => (await (await fetch(`${BASE}/api/public/settings`)).json()).venue === 'Changed while it was off');
   assert.equal((await s.get('/student/me')).body.registration.draft.team_name, 'Typing'); // same cookie, still signed in
   assert.equal((await t.me()).registration.status, 'submitted');
 });

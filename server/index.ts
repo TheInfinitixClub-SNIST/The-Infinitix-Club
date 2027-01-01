@@ -103,6 +103,7 @@ prepare()
     process.once('SIGTERM', stop);
     process.once('SIGINT', stop);
 
+    void dropPublicInfo(); // the copy of the settings that visitors get may have been made by the version before this one
     // Pick up whatever the last stop or crash interrupted: unsent emails, unread screenshots, passed deadlines, a missed backup.
     wake();
     backfillReceiptChecks().catch((err) => console.error('[receipt-check] backfill', err.message));
