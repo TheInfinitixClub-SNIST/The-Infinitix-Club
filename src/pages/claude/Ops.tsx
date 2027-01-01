@@ -306,7 +306,9 @@ export const Settings: React.FC<{ onSaved: () => void }> = ({ onSaved }) => {
       </Card>
       <Card title="Help for students">
         <div className="grid gap-4 md:grid-cols-3">
-          {text('contactPhone', 'Phone number for calls', 'Public, shown on the registration pages. Empty = not shown.')}{text('supportWhatsapp', 'WhatsApp number', 'Public. Opens a chat with their registration ID filled in. Empty = not shown.')}{text('contactEmail', 'Contact email')}
+          <p className="text-xs text-slate-400 md:col-span-3">Everything here is public. Empty = not shown.</p>
+          {text('contactPhone', 'Payment & website problems: phone')}{text('supportWhatsapp', 'Payment & website problems: WhatsApp', 'Opens a chat with their registration ID filled in')}{text('helpEmail', 'Payment & website problems: email')}
+          {text('eventPhone', 'Event questions: phone and WhatsApp')}{text('contactEmail', 'Event questions: email')}
           <Field label="Maintenance message" className="md:col-span-3" hint="While there is text here, students can read everything and open their passes, but can't register, edit or pay. Empty = normal."><input className={input} value={f.maintenance ?? ''} maxLength={300} onChange={(e) => set('maintenance', e.target.value)} placeholder="We are fixing something. Registration is back at 6 PM." /></Field>
         </div>
       </Card>
@@ -329,7 +331,7 @@ export const Settings: React.FC<{ onSaved: () => void }> = ({ onSaved }) => {
           {f.qrFileId ? <img src={`/api/files/${f.qrFileId}`} alt="Current payment QR" className="h-28 w-28 rounded bg-white object-contain p-1" /> : <div className="flex h-28 w-28 items-center justify-center rounded bg-white/5 text-xs text-slate-500">No QR</div>}
           <div className="text-sm">
             <div className="text-white">Official payment QR image</div>
-            <div className="text-xs text-slate-500">Shown to students next to the exact-amount QR. PNG/JPG/WEBP.</div>
+            <div className="text-xs text-slate-500">The only QR students see for the team fee. If the fee changes, upload a new QR.</div>
             <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-xs text-slate-200 hover:bg-white/5">
               {qrBusy ? 'Uploading…' : <><Upload className="h-3.5 w-3.5" /> Replace QR</>}
               <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={async (e) => {

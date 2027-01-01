@@ -22,7 +22,7 @@ export function layout(s: Settings, title: string, inner: string, cta?: { label:
   ${cta ? `<p style="margin:26px 0 6px"><a href="${esc(cta.url)}" style="display:inline-block;background:#6d3fe0;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:8px">${esc(cta.label)}</a></p>` : ''}
 </td></tr>
 <tr><td style="padding:18px 28px;background:#f6f7fb;font-size:12px;color:#6a6f85">
-  ${esc(s.venue)} · ${esc(s.dateLabel)}<br>Questions? Reply to this email or write to ${esc(s.contactEmail)}${s.contactPhone ? ` · ${esc(s.contactPhone)}` : ''}
+  ${esc(s.venue)} · ${esc(s.dateLabel)}<br>Event questions: ${esc(s.contactEmail)}${s.eventPhone ? ` · ${esc(s.eventPhone)}` : ''}<br>Payment or website problem: ${esc(s.helpEmail || s.contactEmail)}${s.contactPhone ? ` · ${esc(s.contactPhone)}` : ''}
 </td></tr></table></td></tr></table></body></html>`;
 }
 

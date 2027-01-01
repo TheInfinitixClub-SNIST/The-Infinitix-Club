@@ -25,19 +25,30 @@ const digits = (v: string) => { const d = v.replace(/\D/g, ''); return d.length 
 /** Phone and WhatsApp appear once an organiser adds them in the console; email is always there. */
 export const Help: React.FC<{ regRef?: string; title?: string; text?: string }> = ({ regRef, title = 'Need help?', text = "If something doesn't work, tell us. We can register your team for you." }) => {
   const s = useSettings().data;
-  const email = s?.contactEmail || EVENT.contactEmail;
-  const hello = `Hi, I need help with ${EVENT.name} registration.${regRef ? ` My registration ID is ${regRef}.` : ''}`;
-  const link = 'px-ghost inline-flex min-h-11 flex-1 items-center justify-center gap-2 px-4 text-sm font-semibold';
+  const eventEmail = s?.contactEmail || EVENT.contactEmail;
+  const id = regRef ? ` My registration ID is ${regRef}.` : '';
+  const link = 'px-ghost inline-flex min-h-11 items-center justify-center gap-1.5 px-2 text-sm font-semibold';
+  const people = [
+    { what: 'Payment or website problem', phone: s?.contactPhone, whatsapp: s?.supportWhatsapp, email: s?.helpEmail || eventEmail, hello: `Hi, I need help with my ${EVENT.name} payment or the website.${id}`, subject: `${EVENT.name} payment or website` },
+    { what: 'Questions about the event', phone: s?.eventPhone, whatsapp: s?.eventPhone, email: eventEmail, hello: `Hi, I have a question about ${EVENT.name}.${id}`, subject: `${EVENT.name} question` },
+  ];
   return (
     <section className="border-2 border-[#3d2f85] bg-[#0f0c26] p-4 sm:p-5" aria-label="Help">
       <h2 className="flex items-center gap-2 text-lg"><LifeBuoy className="h-5 w-5 shrink-0 text-[#5ff0e6]" aria-hidden /> {title}</h2>
       <p className="mt-1 text-sm text-[#bdb8e0]">{text}{regRef && <> Your registration ID is <b className="font-mono text-white">{regRef}</b>.</>}</p>
-      <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-        {s?.contactPhone && <a className={link} href={`tel:+${digits(s.contactPhone)}`}><Phone className="h-4 w-4 shrink-0" aria-hidden /> Call {s.contactPhone}</a>}
-        {s?.supportWhatsapp && <a className={link} target="_blank" rel="noreferrer" href={`https://wa.me/${digits(s.supportWhatsapp)}?text=${encodeURIComponent(hello)}`}><MessageCircle className="h-4 w-4 shrink-0" aria-hidden /> WhatsApp</a>}
-        <a className={link} href={`mailto:${email}?subject=${encodeURIComponent(`${EVENT.name} registration${regRef ? ` ${regRef}` : ''}`)}`}><Mail className="h-4 w-4 shrink-0" aria-hidden /> Email us</a>
+      <div className="mt-4 grid gap-5 sm:grid-cols-2">
+        {people.map((p) => (
+          <div key={p.what} className="min-w-0">
+            <h3 className="text-base text-[#5ff0e6]">{p.what}</h3>
+            <p className="mt-1 break-words text-sm text-[#d6d1f5]">{p.phone && <>{p.phone}<br /></>}<span className="break-all">{p.email}</span></p>
+            <div className="mt-3 grid auto-cols-fr grid-flow-col gap-2">
+              {p.phone && <a className={link} href={`tel:+${digits(p.phone)}`} aria-label={`Call ${p.phone}, ${p.what}`}><Phone className="h-4 w-4 shrink-0" aria-hidden /> Call</a>}
+              {p.whatsapp && <a className={link} target="_blank" rel="noreferrer" href={`https://wa.me/${digits(p.whatsapp)}?text=${encodeURIComponent(p.hello)}`} aria-label={`WhatsApp, ${p.what}`}><MessageCircle className="h-4 w-4 shrink-0 max-[379px]:hidden" aria-hidden /> WhatsApp</a>}
+              <a className={link} href={`mailto:${p.email}?subject=${encodeURIComponent(p.subject + (regRef ? ` ${regRef}` : ''))}`} aria-label={`Email ${p.email}, ${p.what}`}><Mail className="h-4 w-4 shrink-0" aria-hidden /> Email</a>
+            </div>
+          </div>
+        ))}
       </div>
-      {!s?.contactPhone && !s?.supportWhatsapp && <p className="mt-3 break-all text-center text-sm text-[#bdb8e0]">{email}</p>}
     </section>
   );
 };

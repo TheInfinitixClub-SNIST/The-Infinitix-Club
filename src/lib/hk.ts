@@ -223,4 +223,4 @@ export const when = (v?: string | null) => (v ? new Date(v).toLocaleString('en-I
 
 /** UPI deep link with the exact amount and the registration reference as the note. */
 export const upiLink = (s: { upiId: string; upiName: string }, amount: number, ref: string) =>
-  `upi://pay?${new URLSearchParams({ pa: s.upiId, pn: s.upiName, am: amount.toFixed(2), cu: 'INR', tn: `HACK-INFI ${ref}` }).toString()}`;
+  `upi://pay?${new URLSearchParams({ pa: s.upiId, pn: s.upiName, am: amount.toFixed(2), cu: 'INR', tn: `HACK-INFI ${ref}` }).toString().replace(/\+/g, '%20')}`; // UPI apps don't read + as a space

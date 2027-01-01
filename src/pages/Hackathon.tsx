@@ -13,7 +13,6 @@ import {
   HeartPulse,
   Cpu,
   ShieldCheck,
-  Mail,
   Award,
   Medal,
   Users,
@@ -32,7 +31,7 @@ import {
 import { HeroScene, PixelTree, PixelCloud, PixelSunset, PixelBush, Signpost, InfinitixBadge } from '../components/PixelArt.tsx';
 import PROBLEMS from '../data/problems.json';
 import { EVENT } from '../data/event.ts';
-import { RegisterCta, RegisterNote } from '../components/Register.tsx';
+import { Help, RegisterCta, RegisterNote } from '../components/Register.tsx';
 import { useSettings } from '../lib/hk.ts';
 
 /** One official problem statement (src/data/problems.json, parsed from the HACK-INFI 2027 dossier PDF). CSDP entries carry only title + core. */
@@ -806,12 +805,9 @@ export const Hackathon: React.FC = () => {
             <RegisterNote className="mt-5 text-sm font-semibold text-[#5ff0e6]" />
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-5">
               <RegisterCta ps={selectedPs} />
-              <a href={`mailto:${H.contactEmail}`} className="px-ghost inline-flex items-center gap-2 px-6 py-3 text-base font-semibold">
-                <Mail className="w-4 h-4 text-[#5ff0e6]" />
-                Ask a question
-              </a>
             </div>
           </div>
+          <div id="contact" className="mx-auto mt-8 max-w-3xl scroll-mt-28"><Help title="Contact us" text="Call, WhatsApp or email us. We can also register your team for you if the website doesn't work." /></div>
         </section>
       </div>
 

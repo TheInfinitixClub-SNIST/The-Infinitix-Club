@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  ArrowLeft, ArrowRight, Plus, Trash2, ShieldCheck, Loader2, Copy, Check, Download, Smartphone, Upload, FileText,
+  ArrowLeft, ArrowRight, Plus, Trash2, ShieldCheck, Loader2, Copy, Check, Download, Upload, FileText,
   RefreshCw, Lock, AlertTriangle, Clock, CloudCheck, LogOut,
 } from 'lucide-react';
 import { Help, RegisterNote } from '../components/Register.tsx';
@@ -678,9 +678,9 @@ export const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () 
   const [paidOn, setPaidOn] = useTabState(`${kept}date`, () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10));
   const [progress, setProgress] = useState<number | null>(null);
   const [err, setErr] = useState('');
-  const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad/i.test(navigator.userAgent);
-  const link = s.upiId ? upiLink(s, amount, reg.ref) : '';
-  const ownQr: string | undefined = s.qrByAmount?.[String(amount)]; // organiser's own fixed-amount QR images, one per team size
+  // The organisers' own QR has a fixed amount, so it is shown only for that amount. Other amounts (hostel stays) get a QR made here.
+  const ownQr: string = amount === (s.qrFee || s.fee) ? s.qrFileId : '';
+  const link = s.upiId && !ownQr ? upiLink(s, amount, reg.ref) : '';
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
@@ -712,7 +712,7 @@ export const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () 
   };
 
   if (!s.paymentsOpen) return <div className={card}><h2 className="text-xl">Payments are closed right now</h2><p className="mt-2 text-sm text-[#bdb8e0]">Your registration {reg.ref} is saved. Please come back here later to pay.</p></div>;
-  if (!link && !ownQr && !s.qrFileId) return <div className={card}><h2 className="text-xl">Payment details are coming soon</h2><p className="mt-2 text-sm text-[#bdb8e0]">Your registration <b className="font-mono text-white">{reg.ref}</b> is saved. The payment QR hasn't been published yet, so please don't pay anyone. Come back to this page soon to pay {inr(amount)}.</p></div>;
+  if (!link && !ownQr) return <div className={card}><h2 className="text-xl">Payment details are coming soon</h2><p className="mt-2 text-sm text-[#bdb8e0]">Your registration <b className="font-mono text-white">{reg.ref}</b> is saved. The payment QR hasn't been published yet, so please don't pay anyone. Come back to this page soon to pay {inr(amount)}.</p></div>;
 
   return (
     <div className="space-y-6">
@@ -733,17 +733,11 @@ export const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () 
         </div>
         <div className="mt-5 grid md:grid-cols-2 gap-6 items-start">
           <div className="text-center">
-            {isMobile && link && (
-              // You can't scan a QR with the phone that shows it, so on phones the app button comes first.
-              <div className="mb-6 border-b border-white/10 pb-5">
-                <a href={link} className={primaryBtn}><Smartphone className="w-5 h-5" /> Pay {inr(amount)} in a UPI app</a>
-                <p className="mt-3 text-xs text-[#a49fcf]">Doesn't open, or your app refuses? Download the QR below, then choose "Upload from gallery" in your UPI app's scanner.</p>
-              </div>
-            )}
+            {/* No "open my UPI app" button: links to a personal UPI ID are refused by some apps (PhonePe: "Verification Failed"). */}
             {ownQr && (
               <>
-                <img src={`/api/files/${ownQr}`} alt={`Payment QR for ${inr(amount)}`} className="inline-block w-56 h-auto rounded" />
-                <p className="mt-2 text-xs text-[#8f89bf]">This QR already has the exact amount ({inr(amount)}). Add your registration ID in the payment note if your app allows it.</p>
+                <img src={`/api/files/${ownQr}`} alt={`Payment QR for ${inr(amount)}`} width={1152} height={1600} className="inline-block h-auto w-64 rounded" />
+                <p className="mt-2 text-sm text-[#bdb8e0]">The amount, {inr(amount)}, is already in this QR.</p>
                 <div className="mt-3 flex flex-wrap justify-center gap-2">
                   <a href={`/api/files/${ownQr}?download=1`} className={ghostBtn}><Download className="w-4 h-4" /> Download QR</a>
                 </div>
@@ -758,13 +752,6 @@ export const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () 
                 </div>
               </>
             )}
-            {s.qrFileId && !ownQr && (
-              <div className={link ? 'mt-6 pt-5 border-t border-white/10' : ''}>
-                <p className="text-xs text-[#bdb8e0] mb-2">{link ? 'Or scan our official QR and type the amount:' : 'Scan our official QR and pay exactly this amount:'}</p>
-                <img src={`/api/files/${s.qrFileId}`} alt="Official Infinitix payment QR" className="inline-block w-52 h-auto bg-white p-2" />
-                <div className="mt-2"><a href={`/api/files/${s.qrFileId}?download=1`} className={ghostBtn}><Download className="w-4 h-4" /> Download QR</a></div>
-              </div>
-            )}
           </div>
           <div className="space-y-3 text-sm">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
@@ -774,7 +761,8 @@ export const PayStep: React.FC<{ s: any; reg: any; lastPayment: any; onDone: () 
               <dt className="text-[#8f89bf]">Note</dt><dd className="font-mono">HACK-INFI {reg.ref}</dd>
             </dl>
             <ol className="list-decimal pl-5 space-y-1.5 text-[#d6d1f5]">
-              <li>Scan with PhonePe, Google Pay, Paytm or any UPI app.</li>
+              <li>Open PhonePe, Google Pay, Paytm or any UPI app <b>first</b>, and use the scanner inside it. Your phone's own camera or code scanner may not work.</li>
+              <li>Paying on this same phone? Download the QR, then choose it from the gallery in your app's scanner.{s.upiId && ' Or copy the UPI ID and send the amount to it.'}</li>
               <li>Pay <b>exactly {inr(amount)}</b>. Some apps let you edit the amount — please don't.</li>
               <li>Add <b className="font-mono">{reg.ref}</b> in the payment note if your app allows it.</li>
               <li>Screenshot the success screen and upload it below with the UTR.</li>

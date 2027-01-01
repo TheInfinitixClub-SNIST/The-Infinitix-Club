@@ -195,9 +195,14 @@ export const DEFAULT_SETTINGS = {
   upiAccountName: '',      // bank account holder's name payers see on their receipt; used by the screenshot check, never sent to the public site
   evalCriteria: ['Innovation', 'Technical depth', 'Design / UX', 'Presentation', 'Impact'] as string[], // judging sheet, 10 marks each
   qrFileId: '',            // official QR uploaded in /claude → Settings
-  contactEmail: 'hackinfi26@gmail.com',
-  contactPhone: '',        // support number for calls; empty = the page shows the email address only
+  qrFee: 0,                // the fee when that QR was uploaded: its amount is fixed, so it is only shown for that amount
+  // Two contacts on the site. Payments and website problems:
+  contactPhone: '',        // for calls; empty = not shown
   supportWhatsapp: '',     // 10 digits or with country code; empty = no WhatsApp button
+  helpEmail: '',           // empty = the event email below is used for this too
+  // Questions about the event:
+  contactEmail: 'hackinfi26@gmail.com',
+  eventPhone: '',          // for calls and WhatsApp; empty = not shown
   limitedSpots: 20,        // "Limited slots" is shown when this many places or fewer are left
   payHours: 0,             // hours an unpaid team keeps its place; 0 = no deadline. Only affects teams that register after it is set
   claimHours: 0,           // hours a team from the waiting list has to pay; 0 = no deadline

@@ -589,7 +589,7 @@ export function adminRoutes(): Router {
     const next: any = { ...cur };
     for (const [k, def] of Object.entries(DEFAULT_SETTINGS)) {
       // The hostel addresses are edited on the Accommodation page; an old Settings tab must not overwrite them.
-      if (!(k in b) || ['qrFileId', 'ideathon', 'stayBoys', 'stayGirls'].includes(k)) continue;
+      if (!(k in b) || ['qrFileId', 'qrFee', 'ideathon', 'stayBoys', 'stayGirls'].includes(k)) continue;
       const v = b[k];
       if (typeof def === 'number') { if (!Number.isFinite(Number(v)) || Number(v) < 0) throw bad(`${k} must be a number`); next[k] = Math.round(Number(v)); }
       else if (typeof def === 'boolean') next[k] = v === true;
@@ -600,7 +600,8 @@ export function adminRoutes(): Router {
     if (next.teamMin < 1 || next.teamMax < next.teamMin || next.teamMax > 6) throw bad('Team size must be 1–6, min ≤ max');
     for (const k of ['startsAt', 'endsAt', 'regOpensAt', 'regClosesAt', 'ideaDeadline']) if (next[k] && Number.isNaN(Date.parse(next[k]))) throw bad(`${k} is not a valid date`);
     if (next.upiId && !/^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(next.upiId)) throw bad('UPI ID looks wrong (expected name@bank)');
-    for (const k of ['contactPhone', 'supportWhatsapp']) if (next[k] && phone10(next[k]).replace(/\D/g, '').length < 10) throw bad('Support numbers need at least 10 digits.');
+    for (const k of ['contactPhone', 'supportWhatsapp', 'eventPhone']) if (next[k] && phone10(next[k]).replace(/\D/g, '').length < 10) throw bad('Support numbers need at least 10 digits.');
+    for (const k of ['contactEmail', 'helpEmail']) if (next[k] && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(next[k])) throw bad(`${next[k]} is not a valid email address.`);
     if (next.payHours > 720 || next.claimHours > 720) throw bad('Payment deadlines can be at most 720 hours (30 days).');
     const changed = Object.keys(next).filter((k) => JSON.stringify(next[k]) !== JSON.stringify((cur as any)[k]));
     await pool.query(`update hk_settings set data = $1, updated_at = now(), updated_by = $2 where id = 1`, [JSON.stringify(next), req.user!.email]);
@@ -614,7 +615,7 @@ export function adminRoutes(): Router {
     if (!mime || mime === 'application/pdf') throw bad('Upload the QR as PNG, JPG or WEBP.');
     const f = await q1(`insert into hk_files (owner_id, kind, mime, size, sha256, bytes) values ($1, 'payment_qr', $2, $3, $4, $5) returning id`,
       [req.user!.id, mime, buf.length, crypto.createHash('sha256').update(buf).digest('hex'), buf]);
-    await pool.query(`update hk_settings set data = jsonb_set(data, '{qrFileId}', to_jsonb($1::text)), updated_at = now(), updated_by = $2 where id = 1`, [f!.id, req.user!.email]);
+    await pool.query(`update hk_settings set data = data || jsonb_build_object('qrFileId', $1::text, 'qrFee', $3::int), updated_at = now(), updated_by = $2 where id = 1`, [f!.id, req.user!.email, (await getSettings()).fee]);
     await audit(req.user!.email, 'settings.qr', null, { fileId: f!.id });
     res.json({ fileId: f!.id });
   });
