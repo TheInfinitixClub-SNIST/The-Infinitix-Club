@@ -269,32 +269,62 @@ export const ideaBy = (s: { ideaDeadline?: string }) =>
   s.ideaDeadline ? new Date(s.ideaDeadline).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'the deadline';
 
 const draftKey = (uid: string) => `hk-draft:${uid}`;
-const localDraft = (uid: string): Partial<Draft> | null => {
+type Saved = Partial<Draft> & { _save?: { tab: string; n: number }; _seen?: string };
+const localDraft = (uid: string): Saved | null => {
   try { return JSON.parse(localStorage.getItem(draftKey(uid)) || 'null'); } catch { return null; }
-};
-
-/** Forgets this device's copy, but only if nothing newer was typed (in another tab, say) since `sent`. */
-const dropLocal = (uid: string, sent?: Draft) => {
-  try { if (!sent || localStorage.getItem(draftKey(uid)) === JSON.stringify(sent)) localStorage.removeItem(draftKey(uid)); } catch { /* private mode */ }
 };
 
 /* Autosave. Every keystroke is copied to this device; 700 ms after the last one it goes to the server, and once the
    server has it the device's copy is removed. So a copy on the device always means "typed here, not sent yet".
-   One queue for the whole page and one request at a time: on a slow network an older save can't land after a newer one. */
-type SaveState = 'idle' | 'saving' | 'saved' | 'retrying' | 'signed-out' | { problem: string };
-const queue = { next: null as Draft | null, loop: null as Promise<void> | null, timer: 0, tell: (_: SaveState) => {} };
+   One queue for the whole page and one request at a time. Every save says which tab it is from, a number that only goes
+   up, and the last version this form has seen: the server uses them to ignore a late save and to spot another device's changes. */
+type SaveState = 'idle' | 'saving' | 'saved' | 'retrying' | 'signed-out' | { problem: string } | { clash: Saved };
+const TAB_ID = (() => {
+  const fresh = Math.random().toString(36).slice(2, 12);
+  try { const id = sessionStorage.getItem('hk-tab-id') || fresh; sessionStorage.setItem('hk-tab-id', id); return id; } catch { return fresh; }
+})();
+const stamp = (d: Saved | null) => (d?._save ? `${d._save.tab}:${d._save.n}` : '');
+const same = (d: Saved | null) => JSON.stringify([d?.team_name, d?.problem, d?.members?.map((m) => [m.name, m.email, m.phone, m.college, m.branch, m.roll, m.year])]);
+const queue = {
+  next: null as Draft | null, loop: null as Promise<void> | null, timer: 0, tell: (_: SaveState) => {},
+  local: '', // what this tab last copied to the device
+  n: 0, seen: '', base: '', clash: null as Saved | null,
+};
+/** Forgets this device's copy, unless another tab has typed something newer into it. */
+const dropLocal = (uid: string, always = false) => {
+  try { if (always || localStorage.getItem(draftKey(uid)) === queue.local) localStorage.removeItem(draftKey(uid)); } catch { /* private mode */ }
+};
+
+async function saveDraft(d: Draft) {
+  for (;;) {
+    const n = (queue.n = Math.max(Date.now(), queue.n + 1));
+    try {
+      // keepalive: still delivered when the student closes the page or switches to another app.
+      const r = await api('/student/draft', { method: 'PUT', body: { ...d, _save: { tab: TAB_ID, n, seen: queue.seen } }, keepalive: true, signal: AbortSignal.timeout?.(25_000) });
+      if (r.stale) { queue.n = r.n; continue; } // this device's clock went backwards
+      queue.seen = `${TAB_ID}:${n}`;
+      return;
+    } catch (e: any) {
+      const other: Saved | undefined = e.data?.draft;
+      if (!other) throw e;
+      if (same(other) !== same(d) && same(other) !== queue.base) { queue.clash = other; throw e; }
+      queue.seen = stamp(other); // only our own earlier save, whose reply never reached us
+    }
+  }
+}
+
 function sendDraft(uid: string) {
   clearTimeout(queue.timer);
-  if (queue.loop || !queue.next) return;
+  if (queue.loop || !queue.next || queue.clash) return;
   queue.loop = (async () => {
     while (queue.next) {
       const body = queue.next;
       try {
-        // keepalive: still delivered when the student closes the page or switches to another app.
-        await api('/student/draft', { method: 'PUT', body, keepalive: true, signal: AbortSignal.timeout?.(25_000) });
-        if (queue.next === body) { queue.next = null; dropLocal(uid, body); queue.tell('saved'); }
+        await saveDraft(body);
+        if (queue.next === body) { queue.next = null; dropLocal(uid); queue.tell('saved'); }
       } catch (e: any) {
-        if (e.status === 401) queue.tell('signed-out');
+        if (queue.clash) queue.tell({ clash: queue.clash });
+        else if (e.status === 401) queue.tell('signed-out');
         else if (e.status >= 400 && e.status < 500 && e.status !== 429) queue.tell({ problem: e.message });
         else { queue.tell('retrying'); queue.timer = window.setTimeout(() => sendDraft(uid), 4000); } // no internet, or the server is waking up
         break;
@@ -304,11 +334,12 @@ function sendDraft(uid: string) {
 }
 
 function useAutosave(uid: string, d: Draft, unsent: boolean) {
-  const [state, setState] = useState<SaveState>('idle');
+  const [state, setState] = useState<SaveState>(() => (queue.clash ? { clash: queue.clash } : 'idle'));
   const first = useRef(true);
   useEffect(() => {
-    if (first.current) { first.current = false; if (!unsent) return; }
-    try { localStorage.setItem(draftKey(uid), JSON.stringify(d)); } catch { /* private mode / full: the server copy still saves */ }
+    if (first.current) { first.current = false; if (!unsent && !queue.next) return; }
+    queue.local = JSON.stringify({ ...d, _seen: queue.seen });
+    try { localStorage.setItem(draftKey(uid), queue.local); } catch { /* private mode / full: the server copy still saves */ }
     queue.next = d;
     setState((x) => (x === 'signed-out' || typeof x === 'object' ? x : 'saving'));
     clearTimeout(queue.timer);
@@ -329,12 +360,27 @@ function useAutosave(uid: string, d: Draft, unsent: boolean) {
       now();
     };
   }, [uid]);
-  return state;
+  const settle = (other: Saved) => { queue.seen = stamp(other); queue.clash = null; setState('saving'); sendDraft(uid); };
+  return [state, settle] as const;
 }
 
 /** Stays in view while scrolling through four members, so a student always knows whether their typing is safe. */
-const SaveStatus: React.FC<{ state: SaveState }> = ({ state }) => {
+const SaveStatus: React.FC<{ state: SaveState; onKeep: (other: Saved) => void; onTake: (other: Saved) => void }> = ({ state, onKeep, onTake }) => {
   if (state === 'idle') return null;
+  if (typeof state === 'object' && 'clash' in state) {
+    const o = state.clash;
+    const filled = o.members?.map((m) => m.name).filter(Boolean).join(', ');
+    return (
+      <div className="px sticky bottom-3 z-20 space-y-3 p-4 text-sm" style={{ ['--pc' as string]: '#ffcb47' }} role="alert">
+        <p><b>You also changed this form on another device or tab.</b> Which one should we keep?</p>
+        <p className="break-words text-[#bdb8e0]">The other one{o._save && `, saved ${new Date(o._save.n).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`}: <span className="text-white">{o.team_name || 'no team name'}</span>{filled && ` · ${filled}`}</p>
+        <div className="grid grid-cols-2 gap-3">
+          <button type="button" onClick={() => onKeep(o)} className={`${ghostBtn} min-h-11`}>Keep this one</button>
+          <button type="button" onClick={() => onTake(o)} className={`${ghostBtn} min-h-11`}>Use the other</button>
+        </div>
+      </div>
+    );
+  }
   const bad = state !== 'saving' && state !== 'saved';
   return (
     <div className="pointer-events-none sticky bottom-3 z-20 flex justify-center pb-[env(safe-area-inset-bottom)]" role="status">
@@ -350,7 +396,7 @@ const SaveStatus: React.FC<{ state: SaveState }> = ({ state }) => {
   );
 };
 
-const DetailsForm: React.FC<{ s: any; user: any; live: Draft | null; server: Partial<Draft> | null; onEdit: (d: Draft) => void; onReview: () => void }> = ({ s, user, live, server, onEdit, onReview }) => {
+const DetailsForm: React.FC<{ s: any; user: any; live: Draft | null; server: Saved | null; onEdit: (d: Draft) => void; onReview: () => void }> = ({ s, user, live, server, onEdit, onReview }) => {
   const [params, setParams] = useSearchParams();
   const problems = useProblems();
   const minM =s.teamMode === 'individual' ? 1 : s.teamMin;
@@ -364,15 +410,19 @@ const DetailsForm: React.FC<{ s: any; user: any; live: Draft | null; server: Par
     try { ps ||= sessionStorage.getItem(PICKED); } catch { /* private mode */ }
     return ps && /^[A-Z]{3,4}-\d{2}$/.test(ps) ? ps : '';
   });
-  const [d, setD] = useState<Draft>(() => {
-    const from = live || unsent || server;
+  const fill = (from: Saved | null): Draft => {
     const members = (from?.members?.length ? from.members : [blankMember()]).map((m) => ({ ...blankMember(), ...m }));
     members[0] = { ...members[0], email: user.email, name: members[0].name || user.name || '' };
     while (members.length < minM) members.push(blankMember());
-    return { team_name: from?.team_name || '', problem: picked || from?.problem || '', members: members.slice(0, maxM) };
+    return { team_name: from?.team_name || '', problem: from?.problem || '', members: members.slice(0, maxM) };
+  };
+  const [d, setD] = useState<Draft>(() => {
+    const start = fill(live || unsent || queue.next || server);
+    if (!live) { queue.seen = unsent ? unsent._seen || '' : stamp(server); queue.base = same(start); }
+    return picked ? { ...start, problem: picked } : start;
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const saved = useAutosave(user.id, d, !!unsent || !!picked);
+  const [saved, settle] = useAutosave(user.id, d, !!unsent || !!picked);
   useEffect(() => { onEdit(d); }, [d]);
   useEffect(() => {
     clearTabState('ps');
@@ -447,7 +497,7 @@ const DetailsForm: React.FC<{ s: any; user: any; live: Draft | null; server: Par
         <span className="text-xl font-extrabold tabular-nums">{inr(s.feeMode === 'per_team' ? s.fee : s.fee * d.members.length)}</span>
       </div>
       <button className={primaryBtn}>Review details <ArrowRight className="w-4 h-4" /></button>
-      <SaveStatus state={saved} />
+      <SaveStatus state={saved} onKeep={settle} onTake={(other) => { queue.next = null; settle(other); setD(fill(other)); setErrors({}); }} />
     </form>
   );
 };
@@ -465,7 +515,7 @@ const Review: React.FC<{ d: Draft; s: any; onBack: () => void; onSubmitted: () =
       clearTimeout(queue.timer);
       queue.next = null;
       await queue.loop;
-      await api('/student/draft', { method: 'PUT', body: d });
+      await saveDraft(d).catch((e) => { queue.next = d; throw e; }); // still unsent: the form sends it if they go back
       await api('/student/submit', { method: 'POST' });
       onSubmitted();
     } catch (e: any) {
@@ -717,7 +767,7 @@ export const Register: React.FC = () => {
 
   useEffect(() => { document.title = `Register — ${EVENT.name} ${EVENT.edition}`; }, []);
   // Submitted (maybe on another device): a leftover copy of the form has no use here any more.
-  useEffect(() => { if (user && reg && reg.status !== 'draft') dropLocal(user.id); }, [user, reg]);
+  useEffect(() => { if (user && reg && reg.status !== 'draft') dropLocal(user.id, true); }, [user, reg]);
   useEffect(() => {
     // Anything past payment, or a team member's view, lives on the dashboard.
     if (me.data?.asMember || (reg && (['pending', 'under_review', 'approved', 'refunded'].includes(reg.payment_status) || reg.status === 'cancelled'))) nav('/hackathon/me', { replace: true });
@@ -733,7 +783,7 @@ export const Register: React.FC = () => {
   else if (!user) body = <SignIn devLogin={!!auth.data?.devLogin} error={params.get('auth_error')} />;
   else if (!reg || reg.status === 'draft') {
     if (!s.window.open && !reg) body = <div className={card}><h2 className="text-xl">{s.window.reason}</h2><p className="mt-2 text-sm text-[#bdb8e0]">Questions? {s.contactEmail}</p></div>;
-    else if (inReview && live && !Object.keys(check(live, s)).length) { step = 2; body = <Review d={live} s={s} onBack={() => nav(-1)} onSubmitted={() => { dropLocal(user.id); nav('/register', { replace: true }); me.reload(); }} />; }
+    else if (inReview && live && !Object.keys(check(live, s)).length) { step = 2; body = <Review d={live} s={s} onBack={() => nav(-1)} onSubmitted={() => { dropLocal(user.id, true); nav('/register', { replace: true }); me.reload(); }} />; }
     else { step = 1; body = <DetailsForm s={s} user={user} live={live} server={reg?.draft || null} onEdit={setLive} onReview={() => { nav('/register?step=review'); window.scrollTo(0, 0); }} />; }
   } else if (reg.status === 'waitlisted') {
     step = 3;

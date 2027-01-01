@@ -73,6 +73,33 @@ test('CSRF: state-changing request without our header or from another origin is 
   assert.equal(evil.status, 403);
 });
 
+test('autosave never replaces newer typing silently', async () => {
+  const P = await login('two.devices@student.test');
+  const save = (tab, n, seen, team_name) => P.put('/student/draft', { team_name, members: [], _save: { tab, n, seen } });
+  const team = async () => (await P.get('/student/me')).body.registration.draft.team_name;
+  // The very first saves arriving together: every one is counted, and the newest wins.
+  const first = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => save('phone', n, '', `v${n}`)));
+  assert.ok(first.every((r) => r.status === 200), JSON.stringify(first));
+  assert.equal(await team(), 'v6');
+  // A save that arrives late is ignored, and says so.
+  const late = await save('phone', 3, '', 'old');
+  assert.deepEqual([late.status, late.body.stale, late.body.n], [200, true, 6]);
+  assert.equal(await team(), 'v6');
+  // The same save sent twice (its reply was lost) is fine.
+  assert.equal((await save('phone', 6, '', 'v6')).body.stale, undefined);
+  // Another device that has seen the latest version may continue it...
+  assert.equal((await save('laptop', 1, 'phone:6', 'laptop')).status, 200);
+  // ...but the phone, which hasn't seen that, is asked instead of replacing it.
+  const clash = await save('phone', 7, 'phone:6', 'phone again');
+  assert.equal(clash.status, 409);
+  assert.equal(clash.body.draft.team_name, 'laptop');
+  assert.equal(await team(), 'laptop');
+  assert.equal((await save('phone', 8, 'laptop:1', 'phone chosen')).status, 200);
+  // Pages opened before this existed send no stamp and still save.
+  assert.equal((await P.put('/student/draft', { team_name: 'older page', members: [] })).status, 200);
+  assert.equal(await team(), 'older page');
+});
+
 test('draft autosave, validation and submit', async () => {
   assert.equal((await A.put('/student/draft', { team_name: 'Byte Benders', members: [member(1, 'ignored@x.test')] })).status, 200);
   const me = await A.get('/student/me');
@@ -100,7 +127,8 @@ test('draft autosave, validation and submit', async () => {
   assert.equal(me2.body.members[1].roll_no, '');
   // Leader email is always the Google account, whatever was typed.
   assert.equal(me2.body.members[0].email, 'leader.a@student.test');
-  // Draft is locked after submit.
+  // Draft is locked after submit, for pages that stamp their saves too.
+  assert.equal((await A.put('/student/draft', { team_name: 'x', _save: { tab: 'late', n: 1, seen: '' } })).status, 409);
   assert.equal((await A.put('/student/draft', {})).status, 409);
 });
 

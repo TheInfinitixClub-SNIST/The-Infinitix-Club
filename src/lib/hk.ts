@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public data?: any) {
     super(message);
   }
 }
@@ -17,7 +17,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, json.error || json.message || (res.status === 502 || res.status === 504 ? 'The server is waking up. Try again in a few seconds.' : `Request failed (${res.status})`));
+  if (!res.ok) throw new ApiError(res.status, json.error || json.message || (res.status === 502 || res.status === 504 ? 'The server is waking up. Try again in a few seconds.' : `Request failed (${res.status})`), json);
   return json as T;
 }
 

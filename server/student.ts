@@ -136,19 +136,33 @@ export function studentRoutes(): Router {
       const w = registrationWindow(s, taken);
       if (!w.open) throw new HttpError(409, w.reason);
     }
-    const draft = JSON.stringify(req.body ?? {});
-    if (existing) {
-      await pool.query(`update hk_registrations set draft = $2, updated_at = now() where id = $1`, [existing.id, draft]);
-    } else {
-      for (let i = 0; ; i++) {
-        try {
-          await pool.query(`insert into hk_registrations (ref, user_id, draft, is_demo) values ($1, $2, $3, $4)`, [`HI-${randomCode(6)}`, u.id, draft, s.demoMode]);
-          break;
-        } catch (err: any) {
-          if (err.code !== '23505' || i > 4) throw err;
-          if (/user_id/.test(err.constraint || err.detail || '')) break; // two tabs racing: the other one created it
-        }
+    // Each save is stamped with the browser tab it came from and a number that only goes up. Nothing typed is ever replaced silently:
+    // a save that arrives late is ignored, and one from a form that hasn't seen another device's changes is refused, so the student chooses.
+    // Pages opened before this existed send no stamp, and save as they always did.
+    const { _save, ...form } = req.body ?? {};
+    const tab = typeof _save?.tab === 'string' ? _save.tab.slice(0, 40) : null;
+    const n = Number.isSafeInteger(_save?.n) ? _save.n : 0;
+    const draft = JSON.stringify(tab ? { ...form, _save: { tab, n } } : form);
+    let saved = false;
+    for (let i = 0; ; i++) {
+      try {
+        saved = !!(await pool.query(
+          `insert into hk_registrations as r (ref, user_id, draft, is_demo) values ($1, $2, $3, $4)
+           on conflict (user_id) do update set draft = excluded.draft, updated_at = now()
+            where r.status = 'draft' and ($5::text is null or r.draft->'_save' is null
+               or (r.draft->'_save'->>'tab' = $5 and (r.draft->'_save'->>'n')::numeric <= $6)
+               or (r.draft->'_save'->>'tab' <> $5 and concat(r.draft->'_save'->>'tab', ':', r.draft->'_save'->>'n') = $7))`,
+          [`HI-${randomCode(6)}`, u.id, draft, s.demoMode, tab, n, String(_save?.seen ?? '')])).rowCount;
+        break;
+      } catch (err: any) {
+        if (err.code !== '23505' || i > 4) throw err; // that registration ID is taken: try another
       }
+    }
+    if (!saved) {
+      const now = (await q1(`select status, draft from hk_registrations where user_id = $1`, [u.id]))!;
+      if (now.status !== 'draft') throw new HttpError(409, 'This registration is already submitted. Contact the organisers to change it.');
+      if (now.draft._save?.tab === tab) return void res.json({ ok: true, stale: true, n: now.draft._save.n });
+      return void res.status(409).json({ error: 'This form was also changed on another device or tab. Tap Edit to choose which version to keep.', draft: now.draft });
     }
     res.json({ ok: true, savedAt: new Date().toISOString() });
   });
