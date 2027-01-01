@@ -45,13 +45,14 @@ export const Privacy: React.FC = () => (
             ['When you register', 'each team member\'s name, email, phone number, college and year, plus branch and roll number if you give them. Your form is saved as you type.'],
             ['When you pay', 'the UPI transaction ID, amount, date and your payment screenshot. We never ask for your UPI PIN, card or bank login.'],
             ['If you book accommodation', 'who is staying, male or female, food preference, room type, nights and any note you add.'],
+            ['If you use the college bus', 'the morning and evening stop each person chose.'],
             ['At the event', 'when and at which gate each person checked in, and your team\'s judging marks.'],
             ['To keep the site working', 'a record of the emails we sent you and the actions taken on your registration. Your internet (IP) address is used for a short time to block misuse, and our hosting companies may keep it in their logs.'],
           ]} />
         </Section>
 
         <Section title="Why we use it">
-          <p>To register your team, check your payment, make your entry passes, arrange your stay, contact you about the event and judge the projects. We don't use it for anything else.</p>
+          <p>To register your team, check your payment, make your entry passes, arrange your stay and bus, contact you about the event and judge the projects. We don't use it for anything else.</p>
         </Section>
 
         <Section title="Who can see it">
@@ -73,7 +74,7 @@ export const Privacy: React.FC = () => (
             ['Sign-in cookie (hk_sid)', 'keeps you signed in for up to 7 days. It is removed when you sign out.'],
             ['Google sign-in check (hk_os)', 'protects you while you sign in with Google. It lasts 10 minutes at most.'],
             ['Form copy on your device', 'if your registration form can\'t reach us, for example when your internet drops, your browser keeps what you typed and removes it once it is saved.'],
-            ['Payment and accommodation forms', 'what you type is kept in that browser tab until you send it, sign out or close the tab.'],
+            ['Payment, accommodation and bus forms','what you type is kept in that browser tab until you send it, sign out or close the tab.'],
           ]} />
           <p>You can clear these in your browser settings. You will then need to sign in again, and anything not yet saved is lost.</p>
         </Section>

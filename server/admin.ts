@@ -11,6 +11,7 @@ import { buildReports, toCsv } from './reports';
 import { rawUpload, sniff, takenCount } from './student';
 import { mountAdminIdeas } from './ideas';
 import { mountAdminStays } from './stays';
+import { mountAdminBuses } from './buses';
 
 const demoParam = async (v: unknown) => (v === '1' ? true : v === '0' ? false : (await getSettings()).demoMode);
 const pageOf = (v: unknown, size: number) => Math.max(0, (Number(v) || 1) - 1) * size;
@@ -23,6 +24,7 @@ export function adminRoutes(): Router {
   r.get('/me', (req, res) => res.json({ user: req.user, role: req.role, perms: permsOf(req.role) }));
   mountAdminIdeas(r, demoParam);
   mountAdminStays(r, demoParam);
+  mountAdminBuses(r, demoParam);
 
   // ---------- Overview ----------
   r.get('/overview', requirePerm('regs.view'), async (req, res) => {

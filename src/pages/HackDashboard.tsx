@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Loader2, Download, Check, Clock, AlertTriangle, MapPin, CalendarDays, Mail, Megaphone, FileText, Ticket, Lightbulb, Upload, RefreshCw } from 'lucide-react';
 import { Shell, ErrorBox, GoogleButton, ideaBy } from './Register.tsx';
+import { BusCard } from './BusCard.tsx';
 import { QrImage } from '../components/QrImage.tsx';
 import { api, upload, useApi, useProblems, signInUrl, AUTH_ERRORS, PAY_LABEL, REG_LABEL, inr, when } from '../lib/hk.ts';
 
@@ -262,6 +263,7 @@ export const HackDashboard: React.FC = () => {
             <Link to="/hackathon/accommodation" className={ghostBtn}>Accommodation</Link>
           </section>
         )}
+        {['submitted', 'confirmed'].includes(reg.status) && <BusCard card={card} regRef={reg.ref} />}
 
         {(news.data || []).length > 0 && (
           <section className={card} aria-labelledby="news-h">

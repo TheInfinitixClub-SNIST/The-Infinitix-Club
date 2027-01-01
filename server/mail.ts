@@ -108,6 +108,17 @@ export const templates = {
       text: `Hi ${r.name}, your hostel details for ${r.ref}.\n\n${r.groups.map((g) => `${g.title} (${g.names.join(', ')}):\n${g.details}`).join('\n\n')}\n\nNights: ${nights}. Room type: ${r.room === 'ac' ? 'AC' : 'Non-AC'}.${r.allotment ? ` Room details: ${r.allotment}.` : ''}\nBring your college ID.`,
     };
   },
+  bus_details: (s: Settings, r: { name: string; ref: string; team: string | null; note: string; people: { name: string; am: { stop: string; time: string; bus: string } | null; pm: { stop: string; time: string; bus: string } | null }[] }): Mail => {
+    const line = (x: { stop: string; time: string; bus: string } | null) => (x ? `Bus ${x.bus.replace(/^bus\s*(no\b\.?|number\b)?[\s:-]*/i, '')} · ${x.stop}${x.time ? ` · ${x.time}` : ''}` : 'Own transport');
+    return {
+      subject: `Your college bus details – ${r.ref}`,
+      html: layout(s, 'Your college bus', p(`Hi ${esc(r.name)},`) + p(`Here are your team's college buses for ${esc(s.name)} ${esc(s.edition)} (${esc(s.dateLabel)}). The same stops apply on both days. Please reach your stop 10 minutes early.`) +
+        r.people.map((x) => `<h2 style="font-size:16px;margin:18px 0 0">${esc(x.name)}</h2>${kvTable([['Morning, to college', line(x.am)], ['Evening, going home', line(x.pm)]])}`).join('') +
+        (r.note ? p(esc(r.note).replace(/\n/g, '<br>')) : '') +
+        p(`Registration ID: <b>${esc(r.ref)}</b>${r.team ? ` · Team: <b>${esc(r.team)}</b>` : ''}. Carry your college ID, and share this email with your teammates.`), { label: 'Open my dashboard', url: dash() }),
+      text: `Hi ${r.name}, your team's college buses for ${s.dateLabel} (same stops on both days):\n\n${r.people.map((x) => `${x.name}\n  Morning: ${line(x.am)}\n  Evening: ${line(x.pm)}`).join('\n\n')}\n\n${r.note ? `${r.note}\n\n` : ''}Registration ID: ${r.ref}. Reach your stop 10 minutes early and carry your college ID.`,
+    };
+  },
   checked_in: (s: Settings, r: { name: string }): Mail => ({
     subject: `Checked in – welcome to ${s.name}!`,
     html: layout(s, `Welcome, ${r.name}!`, p(`You're checked in at ${esc(s.name)} ${esc(s.edition)}. Have a great hack!`)),

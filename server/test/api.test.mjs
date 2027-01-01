@@ -462,6 +462,60 @@ test('visitors do not wake the database: public settings come from memory, and a
   assert.equal((await pub()).taken, now.taken + 1);
 });
 
+test('college buses: stops, choices per person, bus numbers later, one email to the leader, and a resend when something changes', async () => {
+  const H = await login('bus.lead@student.test');
+  await H.put('/student/draft', { team_name: 'Bus Riders', members: [0, 1, 2].map((i) => member(0, `rider${i}@student.test`, { phone: `840000000${i}`, name: `Rider ${i}` })) });
+  assert.equal((await H.post('/student/submit')).status, 200);
+  assert.equal((await H.get('/student/bus')).body.open, false);
+  assert.equal((await H.post('/student/bus', { people: [] })).status, 409); // not open yet
+  assert.equal((await gate.get('/admin/buses')).status, 403);
+  assert.equal((await H.put('/admin/buses', { open: true })).status, 403);
+  assert.match((await boss.put('/admin/buses', { open: true, morning: [{ name: 'Uppal' }], evening: [] })).body.error, /evening stop/);
+  assert.match((await boss.put('/admin/buses', { morning: [{ name: ' ' }] })).body.error, /needs a name/);
+  const stops = { open: true, note: 'Call <Ravi>', morning: [{ name: 'Uppal', time: '7:40 AM' }, { name: 'LB Nagar', time: '7:30 AM' }], evening: [{ name: 'Uppal' }] };
+  assert.equal((await boss.put('/admin/buses', stops)).status, 200);
+
+  const d = (await H.get('/student/bus')).body;
+  const [up, lb] = d.morning, [home] = d.evening;
+  const [a, b, c] = d.members;
+  const picks = [{ id: a.id, am: up.id, pm: home.id }, { id: b.id, am: lb.id, pm: home.id }, { id: c.id, am: 'none', pm: 'none' }];
+  assert.match((await H.post('/student/bus', { people: picks.slice(0, 2) })).body.error, /morning stop for Rider 2/);
+  assert.match((await H.post('/student/bus', { people: [{ ...picks[0], pm: up.id }, ...picks.slice(1)] })).body.error, /evening stop for Rider 0/);
+  assert.equal((await H.post('/student/bus', { people: picks })).status, 200);
+
+  const view = async () => (await boss.get('/admin/buses')).body;
+  const row = async () => (await view()).rows.find((x) => x.team_name === 'Bus Riders');
+  const id = (await row()).registration_id;
+  const send = () => boss.post(`/admin/buses/${id}/send`);
+  assert.match((await send()).body.error, /payment first/);
+  execSync(`psql -q -d ${DB} -c "update hk_registrations set status = 'confirmed' where id = '${id}'"`);
+  assert.match((await send()).body.error, /bus number for the morning stop "Uppal"/);
+  // Bus numbers go in later; the stops keep their IDs, so nobody has to choose again.
+  const numbered = { ...stops, morning: [{ ...up, bus: 'Bus No. 12' }, { ...lb, bus: '7A' }], evening: [{ ...home, time: '6:15 PM', bus: '12' }] };
+  assert.equal((await boss.put('/admin/buses', numbered)).status, 200);
+  assert.equal((await send()).body.email, 'mock');
+  const mails = (await boss.get(`/admin/registrations/${id}`)).body.emails.filter((e) => e.template === 'bus_details');
+  assert.deepEqual(mails.map((e) => e.to_email), ['bus.lead@student.test']); // the leader only
+  const html = (await boss.get(`/admin/emails/${mails[0].id}/html`)).body.toString();
+  for (const part of ['Rider 1', 'Bus 12 · Uppal · 7:40 AM', 'Bus 7A · LB Nagar · 7:30 AM', 'Bus 12 · Uppal · 6:15 PM', 'Own transport', 'Call &lt;Ravi&gt;']) assert.ok(html.includes(part), part);
+  assert.equal((await row()).changed, false);
+
+  // A changed bus is flagged for a new email; a removed stop is never emailed.
+  assert.equal((await boss.put('/admin/buses', { ...numbered, morning: [{ ...up, bus: '15' }, { ...lb, bus: '7A' }] })).status, 200);
+  assert.equal((await row()).changed, true);
+  assert.equal((await boss.put('/admin/buses', { ...numbered, morning: [{ ...up, bus: '15' }] })).status, 200);
+  assert.match((await send()).body.error, /Rider 1's morning stop was removed/);
+  const csv = (await boss.get('/admin/export/Buses.csv?demo=1')).body.toString();
+  assert.match(csv, /Rider 0,8400000000,Uppal,7:40 AM,15,Uppal,6:15 PM,12,Yes/);
+  // Saving the Settings page must not disturb the stops.
+  const all = (await boss.get('/admin/settings')).body;
+  assert.equal((await boss.put('/admin/settings', all)).status, 200);
+  assert.equal((await view()).morning[0].bus, '15');
+  assert.equal((await boss.put('/admin/buses', { ...numbered, open: false })).status, 200);
+  assert.equal((await H.post('/student/bus', { people: picks })).status, 409);
+  assert.equal((await H.get('/student/bus')).body.people.length, 3); // they still see what they chose
+});
+
 test('accommodation: book, price, pay, verify, then the hostel email; locations stay private until sent', async () => {
   assert.equal((await boss.put('/admin/settings', { stayAcPrice: 0, stayNonAcPrice: 0, staysOpen: true, paymentsOpen: true })).status, 200);
   const G = await login('stay.lead@student.test');

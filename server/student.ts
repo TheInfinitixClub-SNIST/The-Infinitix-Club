@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { q, q1, tx, pool, audit, randomCode, getSettings, feeFor, bad, HttpError, Settings, env } from './core';
 import { mountStudentIdeas } from './ideas';
 import { mountStudentStays } from './stays';
+import { mountStudentBuses } from './buses';
 import { requireUser, rateLimit, can } from './auth';
 import { passPdf } from './pdf';
 import { passesFor } from './approve';
@@ -301,6 +302,7 @@ export function studentRoutes(): Router {
 
   mountStudentIdeas(r);
   mountStudentStays(r, myRegistration);
+  mountStudentBuses(r, myRegistration);
   return r;
 }
 

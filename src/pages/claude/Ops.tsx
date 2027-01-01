@@ -192,7 +192,7 @@ export const Sheets: React.FC = () => {
 };
 
 /* ---------------- Reports ---------------- */
-const TABS = ['All Registrations', 'Teams', 'Approved Payments', 'Pending Payments', 'Rejected Payments', 'Entry Passes', 'Attendance', 'Accommodation', 'Revenue Summary'];
+const TABS = ['All Registrations', 'Teams', 'Approved Payments', 'Pending Payments', 'Rejected Payments', 'Entry Passes', 'Attendance', 'Accommodation', 'Buses', 'Revenue Summary'];
 const MONEY = new Set(['Approved Payments', 'Pending Payments', 'Rejected Payments', 'Revenue Summary']);
 export const Reports: React.FC<{ demo: string; perms: string[] }> = ({ demo, perms }) => (
   <Card title="Exports (CSV, opens in Excel / Google Sheets)">
