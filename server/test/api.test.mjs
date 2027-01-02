@@ -290,6 +290,12 @@ test('gate: QR scan, simultaneous check-in at two gates, backup code, reverse', 
   const code = passes[1].code.toLowerCase().replace(/(....)/, '$1 ');
   assert.equal((await gate.get(`/admin/gate/lookup?q=${encodeURIComponent(code)}`)).body.result, 'valid');
   assert.equal((await gate.get('/admin/gate/lookup?q=ZZZZZZZZ')).body.result, 'invalid');
+  // A registration ID has 8 characters like a backup code, and so does this name: both must still find the person.
+  for (const what of [look.body.person.ref, 'student 1']) {
+    const found = (await gate.get(`/admin/gate/lookup?q=${encodeURIComponent(what)}`)).body;
+    assert.equal(found.method, 'search', what);
+    assert.ok(found.matches.some((x) => x.person.ref === look.body.person.ref), what);
+  }
   // Reversing needs a reason and the right role.
   const ci = (await boss.get(`/admin/registrations/${regA.id}`)).body.members[0].checkin_id;
   assert.equal((await gate.post(`/admin/checkins/${ci}/reverse`, { reason: 'wrong person' })).status, 403);

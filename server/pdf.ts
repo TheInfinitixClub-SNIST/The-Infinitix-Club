@@ -1,7 +1,7 @@
 // Entry pass PDF: one page per team member, with the entry QR (token only) and the 8-character backup code.
 import fs from 'node:fs';
 import path from 'node:path';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, PDFPage, StandardFonts, rgb, rectangle, fill, pushGraphicsState, popGraphicsState, setFillingRgbColor } from 'pdf-lib';
 import QRCode from 'qrcode';
 import { Settings } from './core';
 
@@ -22,14 +22,32 @@ export const qrPng = (data: string, width = 480) => QRCode.toBuffer(data, { widt
 // The built-in PDF fonts only cover Latin-1; drop anything else rather than crash on an unusual name.
 const safe = (s: string | null | undefined) => (s || '').replace(/[^\x20-\x7E -ÿ–—‘’“”•]/g, '');
 
-let logoBytes: Buffer | null = null;
+// The live server has a tenth of a processor, so this file avoids PNGs: unpacking and packing them again was 95% of the work.
+// The logo is a JPEG (public/infinitix_logo_1.png on white), which goes into the PDF as it is.
+let logoBytes: Uint8Array | null = null;
 const logo = () => {
   if (!logoBytes) {
-    const p = path.join(process.cwd(), 'public/infinitix_logo_1.png');
-    logoBytes = fs.existsSync(p) ? fs.readFileSync(p) : Buffer.alloc(0);
+    const p = path.join(process.cwd(), 'server/pass-logo.jpg');
+    logoBytes = Uint8Array.from(fs.existsSync(p) ? fs.readFileSync(p) : []); // a copy: pdf-lib can't read a Buffer that shares its memory
   }
   return logoBytes;
 };
+
+/** The QR as one shape made of rectangles: sharp at any size, and no picture to pack. */
+function drawQr(page: PDFPage, data: string, x: number, top: number, size: number) {
+  const { modules } = QRCode.create(data, { errorCorrectionLevel: 'M' });
+  const n = modules.size, m = size / (n + 2); // one empty square on every side, like qrPng
+  const ops = [pushGraphicsState(), setFillingRgbColor(0, 0, 0)];
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (!modules.data[r * n + c]) continue;
+      const from = c;
+      while (c + 1 < n && modules.data[r * n + c + 1]) c++;
+      ops.push(rectangle(x + (from + 1) * m, top - (r + 2) * m, (c - from + 1) * m, m));
+    }
+  }
+  page.pushOperators(...ops, fill(), popGraphicsState());
+}
 
 const INK = rgb(0.043, 0.051, 0.098); // #0b0d19, the site's background
 const CYAN = rgb(0, 0.949, 0.996); // #00f2fe
@@ -42,7 +60,7 @@ export async function passPdf(passes: PassInfo[], s: Settings): Promise<Uint8Arr
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const reg = await doc.embedFont(StandardFonts.Helvetica);
   const mono = await doc.embedFont(StandardFonts.CourierBold);
-  const logoImg = logo().length ? await doc.embedPng(logo()) : null;
+  const logoImg = logo().length ? await doc.embedJpg(logo()) : null;
 
   for (const p of passes) {
     const W = 420, H = 595; // A5
@@ -76,9 +94,8 @@ export async function passPdf(passes: PassInfo[], s: Settings): Promise<Uint8Arr
     row('Time', s.timeLabel);
     row('Venue', s.venue);
 
-    const qr = await doc.embedPng(await qrPng(passQrData(p.token)));
     const size = 170;
-    page.drawImage(qr, { x: (W - size) / 2, y: y - size - 8, width: size, height: size });
+    drawQr(page, passQrData(p.token), (W - size) / 2, y - 8, size);
     y -= size + 30;
     page.drawText('BACKUP CODE', { x: (W - bold.widthOfTextAtSize('BACKUP CODE', 7.5)) / 2, y, size: 7.5, font: bold, color: GREY });
     y -= 26;

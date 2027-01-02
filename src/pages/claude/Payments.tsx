@@ -112,7 +112,7 @@ const Review: React.FC<{ p: any; onDone: (next?: boolean) => void }> = ({ p, onD
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-mono text-base text-white">{p.ref}</span> <PayBadge s={p.status} />
           {p.flags.map((f: string) => <Badge key={f} tone="rose"><AlertTriangle className="h-3 w-3" />{FLAG_LABEL[f] || f}</Badge>)}
-          <AutoBadge a={p.auto_check} />
+          {(open || p.auto_check) && <AutoBadge a={p.auto_check} />}
         </div>
         {p.auto_check && (
           <div className="rounded-lg border border-white/10 p-3 text-xs">

@@ -415,17 +415,20 @@ export function adminRoutes(): Router {
       return res.json({ method: 'qr', person: p, ...verdict(p) });
     }
     const code = raw.toUpperCase().replace(/[\s-]/g, '');
-    if (/^[A-Z0-9]{8}$/.test(code)) {
+    const maybeCode = /^[A-Z0-9]{8}$/.test(code);
+    if (maybeCode) {
       const p = /^[A-HJ-NP-Z2-9]{8}$/.test(code) ? await q1(`select ${personFields} ${personJoin} where ps.code = $1`, [code]) : null;
-      if (!p) {
-        // Throttle wrong codes per volunteer so the 8-character space can't be brute-forced.
-        if ((await kv.incr(`gatefail:${req.user!.email}`, 300)) > 25) throw new HttpError(429, 'Too many wrong codes. Wait 5 minutes.');
-      }
-      return res.json({ method: 'code', person: p, ...verdict(p) });
+      if (p) return res.json({ method: 'code', person: p, ...verdict(p) });
     }
     if (raw.length < 3) throw bad('Scan a pass, type the 8-character code, or search 3+ letters.');
     const like = `%${raw}%`;
     const list = await q(`select ${personFields} ${personJoin} where r.is_demo = $2 and (m.name ilike $1 or r.ref ilike $1 or r.team_name ilike $1 or m.phone like $1) order by m.name limit 15`, [like, demo]);
+    // A registration ID (HI-ABCDEF) and many names are 8 characters too, so it is a wrong code only if it finds nobody either.
+    if (maybeCode && !list.length) {
+      // Throttle wrong codes per volunteer so the 8-character space can't be brute-forced.
+      if ((await kv.incr(`gatefail:${req.user!.email}`, 300)) > 25) throw new HttpError(429, 'Too many wrong codes. Wait 5 minutes.');
+      return res.json({ method: 'code', person: null, ...verdict(null) });
+    }
     res.json({ method: 'search', matches: list.map((p) => ({ person: p, ...verdict(p) })) });
   });
 

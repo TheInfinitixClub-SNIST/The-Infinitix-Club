@@ -92,8 +92,8 @@ export function checkReceipt(paymentId: string): Promise<AutoCheck | null> {
 
 async function doCheck(paymentId: string): Promise<AutoCheck | null> {
   const p = await q1(
-    `select p.id, p.utr, p.expected_amount, p.flags, f.mime, f.bytes from hk_payments p join hk_files f on f.id = p.file_id where p.id = $1`, [paymentId]);
-  if (!p) return null;
+    `select p.id, p.utr, p.expected_amount, p.flags, p.status, f.mime, f.bytes from hk_payments p join hk_files f on f.id = p.file_id where p.id = $1`, [paymentId]);
+  if (!p || !['pending', 'under_review'].includes(p.status)) return null; // already decided: don't spend 20 seconds of our small server on it
   const s = await getSettings();
   let result: AutoCheck;
   const pdf = !String(p.mime).startsWith('image/');

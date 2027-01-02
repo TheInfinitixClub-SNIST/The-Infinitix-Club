@@ -5,7 +5,7 @@ import { tx, q, q1, pool, audit, randomCode, randomToken, getSettings, HttpError
 import { passPdf, qrPng, passQrData, PassInfo } from './pdf';
 import { queueMail, sendMail, templates } from './mail';
 import { onBuild, onMailResult, resendMail, wake, mailReady } from './outbox';
-import { syncSheets } from './sheets';
+import { syncSheets, sheetsReady } from './sheets';
 
 export interface Step { step: string; status: 'ok' | 'skipped' | 'mock' | 'failed' | 'queued'; detail?: string }
 
@@ -106,6 +106,12 @@ export async function runSheetsJob(registrationId: string, by: string): Promise<
   };
 }
 
+/** After an approval the sheet is updated in the background, one at a time: the organiser doesn't wait for Google. */
+let sheetsLine: Promise<unknown> = Promise.resolve();
+const sheetsLater = (registrationId: string, by: string) => {
+  sheetsLine = sheetsLine.then(() => runSheetsJob(registrationId, by)).catch((err) => setJob(registrationId, 'sheets', 'failed', String(err.message).slice(0, 500)).catch(() => {}));
+};
+
 export async function approvePayment(paymentId: string, by: string, verifiedAmount: number, notes: string): Promise<{ steps: Step[]; already: boolean; registrationId: string }> {
   const steps: Step[] = [];
   const res = await tx(async (c) => {
@@ -143,7 +149,7 @@ export async function approvePayment(paymentId: string, by: string, verifiedAmou
     steps.push({ step: 'Registration Confirmed', status: 'ok' });
     const created = await ensurePasses(c, reg.id);
     steps.push({ step: 'Entry passes, QR tokens and backup codes', status: 'ok', detail: `${created} created` });
-    await c.query(`insert into hk_jobs (registration_id, kind, status) values ($1, 'approval_email', 'pending'), ($1, 'sheets', 'pending') on conflict do nothing`, [reg.id]);
+    await c.query(`insert into hk_jobs (registration_id, kind, status) values ($1, 'approval_email', 'pending'), ($1, 'sheets', $2) on conflict do nothing`, [reg.id, sheetsReady() ? 'pending' : 'mock']);
     // Saved together with the approval: if the server stops right here, the email still goes out after the restart.
     const l = (await c.query(`select email from hk_members where registration_id = $1 and position = 0`, [reg.id])).rows[0];
     await queueApproval(c, { id: reg.id, email: l.email }, by, `approval:${paymentId}`);
@@ -165,10 +171,11 @@ export async function approvePayment(paymentId: string, by: string, verifiedAmou
     steps.push({ step: 'Confirmation email', status: out.status === 'sent' ? 'ok' : (out.status as Step['status']), detail: out.status === 'sent' ? `Sent to ${r.email}` : out.status === 'mock' ? 'SMTP not configured: email logged, NOT sent' : out.error });
     return { already: false, registrationId: res.regId, steps };
   }
-  // The queue sends the email (and builds the PDF) in the background, so the organiser can go on with the next payment at once.
-  wake();
+  // The email (with its PDF) and the sheet start only after this answer has left: building them keeps our small server busy, and the
+  // organiser should be able to go on with the next payment at once. Nothing may be awaited between here and the return.
+  setImmediate(() => { wake(); if (sheetsReady()) sheetsLater(res.regId, by); });
   steps.push({ step: 'Confirmation email', status: mailReady() ? 'queued' : 'mock', detail: mailReady() ? 'Being sent now; retried automatically if the mail service is down' : 'SMTP not configured: email rendered and logged, NOT sent' });
-  steps.push(await runSheetsJob(res.regId, by).catch((err) => ({ step: 'Google Sheets sync', status: 'failed' as const, detail: err.message })));
+  steps.push({ step: 'Google Sheets sync', status: sheetsReady() ? 'queued' : 'mock', detail: sheetsReady() ? 'Being updated now' : 'Sheets not configured: nothing written' });
   steps.push({ step: 'Dashboard statistics', status: 'ok', detail: 'Read live from the database' });
   return { already: false, registrationId: res.regId, steps };
 }
